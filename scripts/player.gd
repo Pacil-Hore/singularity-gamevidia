@@ -1,0 +1,355 @@
+extends Node2D
+## Grid-based player controller with directional jello spring physics, walking particles,
+## and middle-mouse camera panning with smooth whoosh-back on move.
+##
+## What to edit in the Inspector (Player.tscn):
+## - Body -> Modulate: Color of the player square (default black).
+## - WalkParticles: Amount, lifetime, color, velocity, and spread of step dust.
+## - Camera2D: Camera limits or offset if desired (smoothing stays off, snapped to pixels).
+## - Movement group: step_time, repeat_delay, repeat_rate, diagonal_chord_window.
+## - Camera Pan group: pan_sensitivity, pan_return_speed, max_pan_distance.
+## - Jello Spring group: stiffness, damping, move_kick, stop_kick, bump_kick, draw_kick,
+##   accel_lag, stop_overshoot, lean_skew, max_scale_deviation, max_offset_px.
+
+signal stepped_onto(cell: Vector2i)
+signal action_requested(cell: Vector2i)
+
+const DIR_ACTIONS := {
+	"move_up": Vector2i.UP,
+	"move_down": Vector2i.DOWN,
+	"move_left": Vector2i.LEFT,
+	"move_right": Vector2i.RIGHT,
+}
+
+@export_group("Movement")
+@export_range(0.02, 0.5, 0.01, "suffix:s") var step_time: float = 0.1
+@export_range(0.05, 1.0, 0.01, "suffix:s") var repeat_delay: float = 0.22
+@export_range(0.02, 0.5, 0.01, "suffix:s") var repeat_rate: float = 0.10
+@export_range(0.0, 0.12, 0.005, "suffix:s") var diagonal_chord_window: float = 0.045
+
+@export_group("Camera Pan")
+@export_range(0.2, 3.0, 0.05) var pan_sensitivity: float = 1.0
+@export_range(2.0, 30.0, 0.5) var pan_return_speed: float = 14.0
+@export_range(0.0, 2000.0, 20.0, "suffix:px") var max_pan_distance: float = 500.0
+
+@export_group("Jello Spring")
+@export_range(50.0, 1200.0, 10.0) var stiffness: float = 380.0
+@export_range(1.0, 60.0, 0.5) var damping: float = 14.0
+@export_range(0.0, 0.5, 0.01) var move_kick: float = 0.28
+@export_range(0.0, 0.5, 0.01) var stop_kick: float = 0.24
+@export_range(0.0, 0.5, 0.01) var bump_kick: float = 0.18
+@export_range(0.0, 0.5, 0.01) var draw_kick: float = 0.22
+@export_range(0.0, 4.0, 0.1, "suffix:px") var accel_lag: float = 1.6
+@export_range(0.0, 4.0, 0.1, "suffix:px") var stop_overshoot: float = 1.4
+@export_range(0.0, 0.5, 0.01) var lean_skew: float = 0.12
+@export_range(0.05, 0.45, 0.01) var max_scale_deviation: float = 0.35
+@export_range(0.0, 4.0, 0.1, "suffix:px") var max_offset_px: float = 2.5
+
+@onready var body: Sprite2D = $Body
+@onready var camera: Camera2D = $Camera2D
+@onready var walk_particles: CPUParticles2D = $WalkParticles
+
+## Assigned by the level script to query whether a grid cell is walkable.
+var walk_check: Callable
+
+var grid_cell: Vector2i = Vector2i.ZERO
+var is_moving: bool = false
+var last_move_dir: Vector2i = Vector2i.ZERO
+var step_start_pos: Vector2 = Vector2.ZERO
+var step_target_pos: Vector2 = Vector2.ZERO
+var step_elapsed: float = 0.0
+
+var buffered_dir: Vector2i = Vector2i.ZERO
+var chord_timer: float = 0.0
+var chord_dir: Vector2i = Vector2i.ZERO
+var repeat_timer: float = 0.0
+var auto_bump_timer: float = 0.0
+var walk_emit_timer: float = 0.0
+
+var pan_offset: Vector2 = Vector2.ZERO
+var is_panning: bool = false
+var is_returning_pan: bool = false
+
+var body_scale: Vector2 = Vector2.ONE
+var scale_velocity: Vector2 = Vector2.ZERO
+var body_offset: Vector2 = Vector2.ZERO
+var offset_velocity: Vector2 = Vector2.ZERO
+
+
+func _ready() -> void:
+	_update_camera(0.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("camera_pan"):
+		is_panning = true
+		is_returning_pan = false
+	elif event.is_action_released("camera_pan"):
+		is_panning = false
+	elif is_panning and event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		pan_offset -= (motion.relative * pan_sensitivity) / camera.zoom
+		if max_pan_distance > 0.0 and pan_offset.length() > max_pan_distance:
+			pan_offset = pan_offset.limit_length(max_pan_distance)
+
+
+func _process(delta: float) -> void:
+	if is_panning and not Input.is_action_pressed("camera_pan"):
+		is_panning = false
+
+	_gather_input(delta)
+	_update_step(delta)
+	_handle_held_movement()
+	_update_walk_particles(delta)
+	_update_spring(delta)
+	_update_camera(delta)
+
+
+## Places the player squarely on a grid cell without animation.
+func snap_to_cell(cell: Vector2i) -> void:
+	grid_cell = cell
+	position = cell_to_world(cell)
+	step_start_pos = position
+	step_target_pos = position
+	step_elapsed = 0.0
+	is_moving = false
+	buffered_dir = Vector2i.ZERO
+	chord_timer = 0.0
+	chord_dir = Vector2i.ZERO
+	walk_emit_timer = 0.0
+	walk_particles.emitting = false
+	pan_offset = Vector2.ZERO
+	is_panning = false
+	is_returning_pan = false
+	_update_camera(0.0)
+
+
+## Converts a grid coordinate to the world pixel center of that tile.
+func cell_to_world(cell: Vector2i) -> Vector2:
+	var ts := float(GameConfig.TILE_SIZE)
+	return Vector2(cell) * ts + Vector2(ts * 0.5, ts * 0.5)
+
+
+## Triggers a squash-and-stretch pulse when drawing or erasing a tile.
+func trigger_draw_kick() -> void:
+	_apply_scale_kick(Vector2(1.0, -1.0), draw_kick)
+
+
+func _get_held_dir() -> Vector2i:
+	var x := int(Input.is_action_pressed("move_right")) - int(Input.is_action_pressed("move_left"))
+	var y := int(Input.is_action_pressed("move_down")) - int(Input.is_action_pressed("move_up"))
+	return Vector2i(x, y)
+
+
+func _gather_input(delta: float) -> void:
+	var any_just_pressed := false
+	var just_dir := Vector2i.ZERO
+
+	for action_name: String in DIR_ACTIONS:
+		if Input.is_action_just_pressed(action_name):
+			any_just_pressed = true
+			var d: Vector2i = DIR_ACTIONS[action_name]
+			if d.x != 0:
+				just_dir.x = d.x
+			if d.y != 0:
+				just_dir.y = d.y
+
+	var held_dir := _get_held_dir()
+
+	if any_just_pressed and just_dir != Vector2i.ZERO:
+		_start_pan_return()
+		repeat_timer = repeat_delay
+		auto_bump_timer = 0.0
+		if is_moving:
+			if just_dir.x != 0:
+				buffered_dir.x = just_dir.x
+			if just_dir.y != 0:
+				buffered_dir.y = just_dir.y
+		elif held_dir.x != 0 and held_dir.y != 0:
+			chord_timer = 0.0
+			chord_dir = Vector2i.ZERO
+			_try_step(held_dir)
+		elif chord_timer > 0.0:
+			if just_dir.x != 0:
+				chord_dir.x = just_dir.x
+			if just_dir.y != 0:
+				chord_dir.y = just_dir.y
+			if chord_dir.x != 0 and chord_dir.y != 0:
+				var diag := chord_dir
+				chord_timer = 0.0
+				chord_dir = Vector2i.ZERO
+				_try_step(diag)
+		elif diagonal_chord_window <= 0.0:
+			_try_step(just_dir)
+		else:
+			chord_timer = diagonal_chord_window
+			chord_dir = just_dir
+
+	if chord_timer > 0.0:
+		chord_timer -= delta
+		if chord_timer <= 0.0:
+			var pending_dir := chord_dir
+			chord_timer = 0.0
+			chord_dir = Vector2i.ZERO
+			if not is_moving and pending_dir != Vector2i.ZERO:
+				_try_step(pending_dir)
+
+	if Input.is_action_just_pressed("draw_action"):
+		action_requested.emit(grid_cell)
+
+	if auto_bump_timer > 0.0:
+		auto_bump_timer = maxf(0.0, auto_bump_timer - delta)
+
+	if held_dir != Vector2i.ZERO and not Input.is_action_pressed("auto_walk"):
+		repeat_timer -= delta
+
+
+func _handle_held_movement() -> void:
+	var held_dir := _get_held_dir()
+	if is_moving or chord_timer > 0.0 or held_dir == Vector2i.ZERO:
+		return
+
+	if Input.is_action_pressed("auto_walk"):
+		if auto_bump_timer <= 0.0:
+			if not _try_step(held_dir):
+				auto_bump_timer = repeat_rate
+	elif repeat_timer <= 0.0:
+		repeat_timer = repeat_rate
+		_try_step(held_dir)
+
+
+func _try_step(dir: Vector2i) -> bool:
+	_start_pan_return()
+
+	var target_cell := grid_cell + dir
+	var walkable := true
+	if walk_check.is_valid():
+		walkable = walk_check.call(target_cell)
+
+	if not walkable:
+		_trigger_bump_kick(dir)
+		return false
+
+	grid_cell = target_cell
+	last_move_dir = dir
+	step_start_pos = position
+	step_target_pos = cell_to_world(target_cell)
+	step_elapsed = 0.0
+	is_moving = true
+
+	walk_particles.direction = -Vector2(dir).normalized()
+	walk_particles.emitting = true
+	walk_emit_timer = step_time
+
+	_trigger_move_kick(dir)
+	stepped_onto.emit(target_cell)
+	return true
+
+
+func _update_step(delta: float) -> void:
+	if not is_moving:
+		return
+
+	step_elapsed += delta
+	var t := clampf(step_elapsed / maxf(step_time, 0.001), 0.0, 1.0)
+	var eased := 1.0 - pow(1.0 - t, 2.5)
+	position = step_start_pos.lerp(step_target_pos, eased)
+
+	if t >= 1.0:
+		is_moving = false
+		position = step_target_pos
+		var held_dir := _get_held_dir()
+
+		if buffered_dir != Vector2i.ZERO:
+			var next_dir := buffered_dir
+			buffered_dir = Vector2i.ZERO
+			_try_step(next_dir)
+		elif held_dir != Vector2i.ZERO and (Input.is_action_pressed("auto_walk") or repeat_timer <= 0.0):
+			if not Input.is_action_pressed("auto_walk"):
+				repeat_timer = repeat_rate
+			if Input.is_action_pressed("auto_walk") and auto_bump_timer > 0.0:
+				_trigger_stop_kick(last_move_dir)
+			elif not _try_step(held_dir):
+				auto_bump_timer = repeat_rate
+		else:
+			_trigger_stop_kick(last_move_dir)
+
+
+func _update_walk_particles(delta: float) -> void:
+	if walk_emit_timer > 0.0:
+		walk_emit_timer -= delta
+		if walk_emit_timer <= 0.0:
+			walk_particles.emitting = false
+
+
+func _trigger_move_kick(dir: Vector2i) -> void:
+	# Stretch along the travel axis while inertia pulls the body slightly behind the step direction.
+	_apply_scale_kick(_scale_axis_for_dir(dir), move_kick)
+	_apply_offset_kick(-Vector2(dir).normalized(), accel_lag)
+
+
+func _trigger_stop_kick(dir: Vector2i) -> void:
+	# Momentum carries the jello slightly forward on stop while squashing along the travel axis.
+	if dir == Vector2i.ZERO:
+		return
+	_apply_scale_kick(-_scale_axis_for_dir(dir), stop_kick)
+	_apply_offset_kick(Vector2(dir).normalized(), stop_overshoot)
+
+
+func _trigger_bump_kick(dir: Vector2i) -> void:
+	# Compress along the impact axis and nudge briefly into the wall.
+	_apply_scale_kick(-_scale_axis_for_dir(dir), bump_kick)
+	_apply_offset_kick(Vector2(dir).normalized(), stop_overshoot * 0.65)
+
+
+func _scale_axis_for_dir(dir: Vector2i) -> Vector2:
+	if dir.x != 0 and dir.y != 0:
+		return Vector2(0.55, 0.55)
+	return Vector2(1.0, -1.0) if dir.x != 0 else Vector2(-1.0, 1.0)
+
+
+func _apply_scale_kick(axis: Vector2, strength: float) -> void:
+	var omega := sqrt(maxf(stiffness, 1.0))
+	scale_velocity += axis * (strength * omega * 1.25)
+
+
+func _apply_offset_kick(dir: Vector2, pixels: float) -> void:
+	var omega := sqrt(maxf(stiffness, 1.0))
+	offset_velocity += dir * (pixels * omega * 1.25)
+
+
+func _update_spring(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+
+	var scale_disp := body_scale - Vector2.ONE
+	var scale_accel := -stiffness * scale_disp - damping * scale_velocity
+	scale_velocity += scale_accel * dt
+	body_scale += scale_velocity * dt
+	body_scale.x = clampf(body_scale.x, 1.0 - max_scale_deviation, 1.0 + max_scale_deviation)
+	body_scale.y = clampf(body_scale.y, 1.0 - max_scale_deviation, 1.0 + max_scale_deviation)
+
+	var offset_accel := -stiffness * body_offset - damping * offset_velocity
+	offset_velocity += offset_accel * dt
+	body_offset += offset_velocity * dt
+	body_offset.x = clampf(body_offset.x, -max_offset_px, max_offset_px)
+	body_offset.y = clampf(body_offset.y, -max_offset_px, max_offset_px)
+
+	body.scale = body_scale
+	body.position = body_offset
+	body.skew = clampf(body_offset.x * lean_skew, -0.35, 0.35)
+
+
+func _start_pan_return() -> void:
+	if not is_panning and pan_offset != Vector2.ZERO:
+		is_returning_pan = true
+
+
+func _update_camera(delta: float) -> void:
+	if is_returning_pan and not is_panning:
+		var t := 1.0 - exp(-pan_return_speed * delta)
+		pan_offset = pan_offset.lerp(Vector2.ZERO, t)
+		if pan_offset.length() < 0.25:
+			pan_offset = Vector2.ZERO
+			is_returning_pan = false
+
+	camera.global_position = (global_position + pan_offset).round()
