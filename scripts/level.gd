@@ -39,9 +39,8 @@ var target_zoom: float = 1.0
 
 func _ready() -> void:
 	var root := get_tree().root
-	root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-	root.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 
 	if background.material is ShaderMaterial:
 		(background.material as ShaderMaterial).set_shader_parameter("tile_size", float(GameConfig.TILE_SIZE))

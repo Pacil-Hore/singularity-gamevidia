@@ -7,7 +7,8 @@ extends Node2D
 ## - WalkParticles: Amount, lifetime, color, velocity, and spread of step dust.
 ## - Camera2D: Camera limits or offset if desired (smoothing stays off, snapped to pixels).
 ## - Movement group: step_time, repeat_delay, repeat_rate, diagonal_chord_window.
-## - Camera Pan group: pan_sensitivity, pan_return_speed, max_pan_distance.
+## - Camera group: camera_damping_enabled, camera_follow_speed, snap_camera_to_pixels,
+##   pan_sensitivity, pan_return_speed, max_pan_distance.
 ## - Jello Spring group: stiffness, damping, move_kick, stop_kick, bump_kick, draw_kick,
 ##   accel_lag, stop_overshoot, lean_skew, max_scale_deviation, max_offset_px.
 
@@ -27,7 +28,10 @@ const DIR_ACTIONS := {
 @export_range(0.02, 0.5, 0.01, "suffix:s") var repeat_rate: float = 0.10
 @export_range(0.0, 0.12, 0.005, "suffix:s") var diagonal_chord_window: float = 0.045
 
-@export_group("Camera Pan")
+@export_group("Camera")
+@export var camera_damping_enabled: bool = true
+@export_range(1.0, 40.0, 0.5) var camera_follow_speed: float = 10.0
+@export var snap_camera_to_pixels: bool = false
 @export_range(0.2, 3.0, 0.05) var pan_sensitivity: float = 1.0
 @export_range(2.0, 30.0, 0.5) var pan_return_speed: float = 14.0
 @export_range(0.0, 2000.0, 20.0, "suffix:px") var max_pan_distance: float = 500.0
@@ -66,6 +70,7 @@ var repeat_timer: float = 0.0
 var auto_bump_timer: float = 0.0
 var walk_emit_timer: float = 0.0
 
+var camera_follow_pos: Vector2 = Vector2.ZERO
 var pan_offset: Vector2 = Vector2.ZERO
 var is_panning: bool = false
 var is_returning_pan: bool = false
@@ -77,6 +82,7 @@ var offset_velocity: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
+	camera_follow_pos = global_position
 	_update_camera(0.0)
 
 
@@ -121,6 +127,7 @@ func snap_to_cell(cell: Vector2i) -> void:
 	pan_offset = Vector2.ZERO
 	is_panning = false
 	is_returning_pan = false
+	camera_follow_pos = global_position
 	_update_camera(0.0)
 
 
@@ -345,11 +352,23 @@ func _start_pan_return() -> void:
 
 
 func _update_camera(delta: float) -> void:
+	if camera_damping_enabled and delta > 0.0:
+		var follow_t := 1.0 - exp(-camera_follow_speed * delta)
+		camera_follow_pos = camera_follow_pos.lerp(global_position, follow_t)
+		if camera_follow_pos.distance_to(global_position) < 0.05:
+			camera_follow_pos = global_position
+	else:
+		camera_follow_pos = global_position
+
 	if is_returning_pan and not is_panning:
-		var t := 1.0 - exp(-pan_return_speed * delta)
-		pan_offset = pan_offset.lerp(Vector2.ZERO, t)
-		if pan_offset.length() < 0.25:
+		var pan_t := 1.0 - exp(-pan_return_speed * delta)
+		pan_offset = pan_offset.lerp(Vector2.ZERO, pan_t)
+		if pan_offset.length() < 0.15:
 			pan_offset = Vector2.ZERO
 			is_returning_pan = false
 
-	camera.global_position = (global_position + pan_offset).round()
+	var target_cam_pos := camera_follow_pos + pan_offset
+	if snap_camera_to_pixels:
+		camera.global_position = target_cam_pos.round()
+	else:
+		camera.global_position = target_cam_pos
