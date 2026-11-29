@@ -34,7 +34,7 @@ const DIR_ACTIONS := {
 @export var snap_camera_to_pixels: bool = false
 @export_range(0.2, 3.0, 0.05) var pan_sensitivity: float = 1.0
 @export_range(2.0, 30.0, 0.5) var pan_return_speed: float = 14.0
-@export_range(0.0, 2000.0, 20.0, "suffix:px") var max_pan_distance: float = 500.0
+@export_range(0.0, 4000.0, 20.0, "suffix:px") var max_pan_distance: float = 900.0
 
 @export_group("Jello Spring")
 @export_range(50.0, 1200.0, 10.0) var stiffness: float = 380.0
@@ -43,11 +43,11 @@ const DIR_ACTIONS := {
 @export_range(0.0, 0.5, 0.01) var stop_kick: float = 0.24
 @export_range(0.0, 0.5, 0.01) var bump_kick: float = 0.18
 @export_range(0.0, 0.5, 0.01) var draw_kick: float = 0.22
-@export_range(0.0, 4.0, 0.1, "suffix:px") var accel_lag: float = 1.6
-@export_range(0.0, 4.0, 0.1, "suffix:px") var stop_overshoot: float = 1.4
+@export_range(0.0, 16.0, 0.2, "suffix:px") var accel_lag: float = 5.5
+@export_range(0.0, 16.0, 0.2, "suffix:px") var stop_overshoot: float = 4.5
 @export_range(0.0, 0.5, 0.01) var lean_skew: float = 0.12
 @export_range(0.05, 0.45, 0.01) var max_scale_deviation: float = 0.35
-@export_range(0.0, 4.0, 0.1, "suffix:px") var max_offset_px: float = 2.5
+@export_range(0.0, 16.0, 0.2, "suffix:px") var max_offset_px: float = 9.0
 
 @onready var body: Sprite2D = $Body
 @onready var camera: Camera2D = $Camera2D
@@ -55,8 +55,11 @@ const DIR_ACTIONS := {
 
 ## Assigned by the level script to query whether a grid cell is walkable.
 var walk_check: Callable
+## Assigned by the level script to query whether a grid cell is filled black.
+var black_tile_check: Callable
 
 var grid_cell: Vector2i = Vector2i.ZERO
+var prev_grid_cell: Vector2i = Vector2i.ZERO
 var is_moving: bool = false
 var last_move_dir: Vector2i = Vector2i.ZERO
 var step_start_pos: Vector2 = Vector2.ZERO
@@ -114,6 +117,7 @@ func _process(delta: float) -> void:
 ## Places the player squarely on a grid cell without animation.
 func snap_to_cell(cell: Vector2i) -> void:
 	grid_cell = cell
+	prev_grid_cell = cell
 	position = cell_to_world(cell)
 	step_start_pos = position
 	step_target_pos = position
@@ -128,7 +132,18 @@ func snap_to_cell(cell: Vector2i) -> void:
 	is_panning = false
 	is_returning_pan = false
 	camera_follow_pos = global_position
+	refresh_tile_visual()
 	_update_camera(0.0)
+
+
+## Updates the character's white outline based on whether it is on a black drawn tile.
+func refresh_tile_visual() -> void:
+	if not (body.material is ShaderMaterial):
+		return
+	var on_black := false
+	if black_tile_check.is_valid():
+		on_black = black_tile_check.call(grid_cell) or (is_moving and black_tile_check.call(prev_grid_cell))
+	(body.material as ShaderMaterial).set_shader_parameter("outline_active", on_black)
 
 
 ## Converts a grid coordinate to the world pixel center of that tile.
@@ -237,6 +252,7 @@ func _try_step(dir: Vector2i) -> bool:
 		_trigger_bump_kick(dir)
 		return false
 
+	prev_grid_cell = grid_cell
 	grid_cell = target_cell
 	last_move_dir = dir
 	step_start_pos = position
@@ -250,6 +266,7 @@ func _try_step(dir: Vector2i) -> bool:
 
 	_trigger_move_kick(dir)
 	stepped_onto.emit(target_cell)
+	refresh_tile_visual()
 	return true
 
 
@@ -264,6 +281,7 @@ func _update_step(delta: float) -> void:
 
 	if t >= 1.0:
 		is_moving = false
+		prev_grid_cell = grid_cell
 		position = step_target_pos
 		var held_dir := _get_held_dir()
 
@@ -280,6 +298,8 @@ func _update_step(delta: float) -> void:
 				auto_bump_timer = repeat_rate
 		else:
 			_trigger_stop_kick(last_move_dir)
+
+		refresh_tile_visual()
 
 
 func _update_walk_particles(delta: float) -> void:

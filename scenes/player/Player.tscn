@@ -1,14 +1,10 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene format=3 uid="uid://b2blbfa1bie8"]
 
-[ext_resource type="Script" path="res://scripts/player.gd" id="1_player_script"]
+[ext_resource type="Script" uid="uid://bddhpjg071ql8" path="res://scripts/player.gd" id="1_player_script"]
+[ext_resource type="Shader" uid="uid://dsj1ph7opvl55" path="res://shaders/heat_haze.gdshader" id="2_heat_haze"]
 
 [sub_resource type="Gradient" id="Gradient_player_white"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 1)
-
-[sub_resource type="GradientTexture2D" id="GradientTexture2D_player_square"]
-gradient = SubResource("Gradient_player_white")
-width = 8
-height = 8
 
 [sub_resource type="GradientTexture2D" id="GradientTexture2D_walk_dust"]
 gradient = SubResource("Gradient_player_white")
@@ -22,32 +18,50 @@ point_count = 2
 [sub_resource type="Gradient" id="Gradient_walk_fade"]
 colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
 
-[node name="Player" type="Node2D"]
-script = ExtResource("1_player_script")
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_heat_haze"]
+shader = ExtResource("2_heat_haze")
+shader_parameter/distortion = 0.45
+shader_parameter/wave_scale = 3.5
+shader_parameter/wave_speed = 0.85
+shader_parameter/grain = 0.15
+shader_parameter/outline_color = Color(1, 1, 1, 1)
+shader_parameter/outline_width = 2.0
+shader_parameter/outline_active = false
 
-[node name="WalkParticles" type="CPUParticles2D" parent="."]
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_player_square"]
+gradient = SubResource("Gradient_player_white")
+width = 32
+height = 32
+
+[node name="Player" type="Node2D" unique_id=646344594]
+script = ExtResource("1_player_script")
+stiffness = 480.0
+damping = 24.0
+lean_skew = 0.06
+
+[node name="WalkParticles" type="CPUParticles2D" parent="." unique_id=1752861102]
 emitting = false
 amount = 10
 texture = SubResource("GradientTexture2D_walk_dust")
-lifetime = 0.28
+lifetime = 0.32
 local_coords = false
 emission_shape = 1
-emission_sphere_radius = 2.5
+emission_sphere_radius = 10.0
 direction = Vector2(0, 0)
-spread = 45.0
 gravity = Vector2(0, 0)
-initial_velocity_min = 10.0
-initial_velocity_max = 24.0
-damping_min = 35.0
-damping_max = 55.0
-scale_amount_min = 0.5
-scale_amount_max = 1.0
+initial_velocity_min = 32.0
+initial_velocity_max = 68.0
+damping_min = 55.0
+damping_max = 85.0
+scale_amount_min = 2.0
+scale_amount_max = 4.2
 scale_amount_curve = SubResource("Curve_walk_scale")
-color = Color(0.25, 0.25, 0.28, 0.65)
+color = Color(0.2, 0.2, 0.24, 0.75)
 color_ramp = SubResource("Gradient_walk_fade")
 
-[node name="Body" type="Sprite2D" parent="."]
+[node name="Body" type="Sprite2D" parent="." unique_id=337290285]
 modulate = Color(0, 0, 0, 1)
+material = SubResource("ShaderMaterial_heat_haze")
 texture = SubResource("GradientTexture2D_player_square")
 
-[node name="Camera2D" type="Camera2D" parent="."]
+[node name="Camera2D" type="Camera2D" parent="." unique_id=990358606]
