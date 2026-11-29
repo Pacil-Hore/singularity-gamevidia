@@ -37,7 +37,7 @@ const InteractPromptScript := preload("res://scripts/interact_prompt.gd")
 @export_range(0.25, 4.0, 0.05) var max_zoom: float = 2.0
 @export_range(0.15, 4.0, 0.05) var default_zoom: float = 0.6
 @export_range(0.02, 1.0, 0.01) var zoom_step: float = 0.15
-@export_range(1.0, 30.0, 0.5) var zoom_smooth_speed: float = 12.0
+@export_range(0.5, 30.0, 0.5) var zoom_smooth_speed: float = 5.0
 
 @onready var draw_layer: TileMapLayer = $DrawLayer
 @onready var error_overlay: Node2D = $ErrorOverlay
@@ -114,6 +114,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not player.controls_locked:
 		if _current_interact_target != null and is_instance_valid(_current_interact_target):
+			target_zoom = clampf(default_zoom, min_zoom, max_zoom)
 			_current_interact_target.interact(player)
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("mode_walk"):
