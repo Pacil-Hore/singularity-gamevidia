@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/entities/StencilEntity.tscn" id="1_base_entity"]
+[ext_resource type="Script" path="res://scripts/entities/shop.gd" id="2_shop_script"]
+
+[node name="Shop" instance=ExtResource("1_base_entity")]
+script = ExtResource("2_shop_script")
+entity_id = "shop"
+target_scale = 0.65
+default_state_on_pop = 4
+scripted_hover = false
+hover_on_interact = false
+
+[node name="StencilMap" parent="." index="0"]
+tile_map_data = PackedByteArray("AAD///7/AAAAAAAAAAAAAP7/AAAAAAAAAAABAP7/AAAAAAAAAAD+////AAAAAAAAAAD/////AAAAAAAAAAAAAP//AAAAAAAAAAABAP//AAAAAAAAAAACAP//AAAAAAAAAAD+/wAAAAAAAAAAAAACAAAAAAAAAAAAAAD+/wEAAAAAAAAAAAACAAEAAAAAAAAAAAD+/wIAAAAAAAAAAAD//wIAAAAAAAAAAAAAAAIAAAAAAAAAAAABAAIAAAAAAAAAAAACAAIAAAAAAAAAAAA=")

@@ -7,6 +7,10 @@
 [ext_resource type="Script" uid="uid://knn6k3yfyr6c" path="res://scripts/hud.gd" id="5_hud_script"]
 [ext_resource type="Shader" uid="uid://cf24j1u1imv2i" path="res://shaders/screen_haze.gdshader" id="6_screen_haze"]
 [ext_resource type="Shader" uid="uid://dk1gcav0bojdx" path="res://shaders/teardrop_particle.gdshader" id="7_teardrop_shader"]
+[ext_resource type="Script" path="res://scripts/error_overlay.gd" id="8_error_overlay"]
+[ext_resource type="PackedScene" path="res://scenes/entities/Square.tscn" id="9_square_entity"]
+[ext_resource type="PackedScene" path="res://scenes/entities/Triangle.tscn" id="10_triangle_entity"]
+[ext_resource type="PackedScene" path="res://scenes/entities/Shop.tscn" id="11_shop_entity"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_teardrop"]
 shader = ExtResource("7_teardrop_shader")
@@ -69,12 +73,23 @@ mouse_filter = 2
 
 [node name="StencilLayer" type="TileMapLayer" parent="." unique_id=714642615]
 modulate = Color(0.5, 0.5, 0.5, 0.28)
-tile_map_data = PackedByteArray("AAD0//3/AAAAAAAAAAD0/wIAAAAAAAAAAAD1//3/AAAAAAAAAAD1/wIAAAAAAAAAAAD2//3/AAAAAAAAAAD2/wIAAAAAAAAAAAD3//3/AAAAAAAAAAD3/wIAAAAAAAAAAAD4//3/AAAAAAAAAAD4/wIAAAAAAAAAAAD5//3/AAAAAAAAAAD5/wIAAAAAAAAAAAD0//7/AAAAAAAAAAD5//7/AAAAAAAAAAD0////AAAAAAAAAAD5////AAAAAAAAAAD0/wAAAAAAAAAAAAD5/wAAAAAAAAAAAAD0/wEAAAAAAAAAAAD5/wEAAAAAAAAAAAAHAPz/AAAAAAAAAAAGAP3/AAAAAAAAAAAIAP3/AAAAAAAAAAAFAP7/AAAAAAAAAAAJAP7/AAAAAAAAAAAEAP//AAAAAAAAAAAKAP//AAAAAAAAAAAEAAAAAAAAAAAAAAAFAAAAAAAAAAAAAAAGAAAAAAAAAAAAAAAHAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAKAAAAAAAAAAAAAAA=")
 tile_set = ExtResource("3_tileset")
+
+[node name="Square" parent="." instance=ExtResource("9_square_entity")]
+position = Vector2(-320, -32)
+
+[node name="Triangle" parent="." instance=ExtResource("10_triangle_entity")]
+position = Vector2(224, -64)
+
+[node name="Shop" parent="." instance=ExtResource("11_shop_entity")]
+position = Vector2(0, 160)
 
 [node name="DrawLayer" type="TileMapLayer" parent="." unique_id=1989301826]
 modulate = Color(0, 0, 0, 1)
 tile_set = ExtResource("3_tileset")
+
+[node name="ErrorOverlay" type="Node2D" parent="."]
+script = ExtResource("8_error_overlay")
 
 [node name="SolidLayer" type="TileMapLayer" parent="." unique_id=4545735]
 modulate = Color(0.5, 0.5, 0.5, 1)

@@ -82,6 +82,7 @@ var body_scale: Vector2 = Vector2.ONE
 var scale_velocity: Vector2 = Vector2.ZERO
 var body_offset: Vector2 = Vector2.ZERO
 var offset_velocity: Vector2 = Vector2.ZERO
+var controls_locked: bool = false
 
 
 func _ready() -> void:
@@ -106,9 +107,11 @@ func _process(delta: float) -> void:
 	if is_panning and not Input.is_action_pressed("camera_pan"):
 		is_panning = false
 
-	_gather_input(delta)
+	if not controls_locked:
+		_gather_input(delta)
 	_update_step(delta)
-	_handle_held_movement()
+	if not controls_locked:
+		_handle_held_movement()
 	_update_walk_particles(delta)
 	_update_spring(delta)
 	_update_camera(delta)

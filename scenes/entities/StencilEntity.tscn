@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/stencil_entity.gd" id="1_stencil_entity"]
+[ext_resource type="TileSet" uid="uid://c5yti0beyposr" path="res://resources/canvas_tileset.tres" id="2_tileset"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_interact"]
+size = Vector2(32, 32)
+
+[node name="StencilEntity" type="Node2D" groups=["stencil_entities"]]
+script = ExtResource("1_stencil_entity")
+
+[node name="StencilMap" type="TileMapLayer" parent="."]
+modulate = Color(0.5, 0.5, 0.5, 0.28)
+tile_set = ExtResource("2_tileset")
+
+[node name="Visual" type="Sprite2D" parent="."]
+visible = false
+
+[node name="InteractArea" type="Area2D" parent="."]
+monitoring = false
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="InteractArea"]
+shape = SubResource("RectangleShape2D_interact")
+disabled = true

@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/entities/StencilEntity.tscn" id="1_base_entity"]
+[ext_resource type="Script" path="res://scripts/entities/square.gd" id="2_square_script"]
+
+[node name="Square" instance=ExtResource("1_base_entity")]
+script = ExtResource("2_square_script")
+entity_id = "square"
+default_state_on_pop = 3
+
+[node name="StencilMap" parent="." index="0"]
+tile_map_data = PackedByteArray("AAD+//7/AAAAAAAAAAD+////AAAAAAAAAAD+/wAAAAAAAAAAAAD+/wEAAAAAAAAAAAD+/wIAAAAAAAAAAAD+/wMAAAAAAAAAAAD///7/AAAAAAAAAAD//wMAAAAAAAAAAAAAAP7/AAAAAAAAAAAAAAMAAAAAAAAAAAABAP7/AAAAAAAAAAABAAMAAAAAAAAAAAACAP7/AAAAAAAAAAACAAMAAAAAAAAAAAADAP7/AAAAAAAAAAADAP//AAAAAAAAAAADAAAAAAAAAAAAAAADAAEAAAAAAAAAAAADAAIAAAAAAAAAAAADAAMAAAAAAAAAAAA=")
