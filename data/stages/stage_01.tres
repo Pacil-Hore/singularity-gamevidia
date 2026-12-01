@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="StageDef" format=3 uid="uid://0757squuo3wt"]
+
+[ext_resource type="Script" uid="uid://cc5pjcftun4vu" path="res://scripts/data/stage_def.gd" id="1_stage"]
+[ext_resource type="Script" uid="uid://dhbdggoxxg1uq" path="res://scripts/data/petak_placement.gd" id="2_petak"]
+[ext_resource type="Script" uid="uid://cjuhyx24xlip1" path="res://scripts/data/wave_def.gd" id="3_wave"]
+[ext_resource type="Script" uid="uid://du15lvmk0mh4x" path="res://scripts/data/wave_spawn_entry.gd" id="4_entry"]
+
+[sub_resource type="Resource" id="PetakPlacement_1"]
+script = ExtResource("2_petak")
+grid_origin = Vector2i(-12, -2)
+
+[sub_resource type="Resource" id="PetakPlacement_2"]
+script = ExtResource("2_petak")
+petak_id = &"army_2"
+role_id = &"guardian"
+grid_origin = Vector2i(-12, 3)
+
+[sub_resource type="Resource" id="WaveSpawnEntry_w1_1"]
+script = ExtResource("4_entry")
+enemy_id = &"line_runner"
+count = 3
+interval_sec = 1.2
+
+[sub_resource type="Resource" id="WaveDef_1"]
+script = ExtResource("3_wave")
+entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_w1_1")])
+clear_ink_bonus = 5
+
+[sub_resource type="Resource" id="WaveSpawnEntry_w2_1"]
+script = ExtResource("4_entry")
+enemy_id = &"line_runner"
+count = 2
+interval_sec = 1.0
+force_gold = true
+
+[sub_resource type="Resource" id="WaveSpawnEntry_w2_2"]
+script = ExtResource("4_entry")
+enemy_id = &"block_tank"
+delay_sec = 1.5
+interval_sec = 1.0
+
+[sub_resource type="Resource" id="WaveDef_2"]
+script = ExtResource("3_wave")
+wave_index = 2
+entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_w2_1"), SubResource("WaveSpawnEntry_w2_2")])
+clear_ink_bonus = 8
+
+[resource]
+script = ExtResource("1_stage")
+id = &"stage_01"
+display_name = "Stage 1: First Primitive"
+scene_path = "res://scenes/levels/Stage1.tscn"
+petaks = Array[ExtResource("2_petak")]([SubResource("PetakPlacement_1"), SubResource("PetakPlacement_2")])
+waves = Array[ExtResource("3_wave")]([SubResource("WaveDef_1"), SubResource("WaveDef_2")])

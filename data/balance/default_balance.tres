@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="GameBalance" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/game_balance.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+ink_per_pixel = 1
+recycle_refund_ratio = 0.5
+gold_enemy_bonus_window_sec = 15.0
+gold_enemy_ink_multiplier = 2.0
+speed_numerator = 120.0
+min_army_speed = 25.0
+max_army_speed = 120.0
+min_attack_damage = 1
+army_base_attack_interval = 0.85
+army_base_attack_range_px = 38.0
+diagonal_counts_connected = true
+player_max_hp = 100
+battle_draw_time_scale = 0.7
+neutral_zone_damage_multiplier = 0.65
+guardian_absorb_cap_ratio = 0.5
+max_enemy_slow_ratio = 0.3
+max_damage_reduction_ratio = 0.5

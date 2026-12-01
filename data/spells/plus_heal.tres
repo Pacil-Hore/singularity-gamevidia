@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SpellDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/spell_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"plus_heal"
+display_name = "Plus Heal"
+pattern_id = &"spell_plus"
+effect_type = 0
+cost_ink = 4
+cooldown_sec = 4.0
+magnitude = 20.0
+duration_sec = 0.0
+radius_px = 128.0

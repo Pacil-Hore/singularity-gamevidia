@@ -1,0 +1,43 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/battle/enemy_entity.gd" id="1_enemy_script"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_enemy"]
+size = Vector2(20, 20)
+
+[node name="EnemyEntity" type="CharacterBody2D" groups=["enemies"]]
+z_index = 5
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("1_enemy_script")
+
+[node name="Visual" type="Sprite2D" parent="."]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_enemy")
+
+[node name="HPBarBack" type="ColorRect" parent="."]
+offset_left = -14.0
+offset_top = -22.0
+offset_right = 14.0
+offset_bottom = -18.0
+mouse_filter = 2
+color = Color(0.95, 0.94, 0.9, 0.95)
+
+[node name="HPBarFill" type="ColorRect" parent="."]
+offset_left = -13.0
+offset_top = -21.0
+offset_right = 13.0
+offset_bottom = -19.0
+mouse_filter = 2
+color = Color(0.75, 0.15, 0.15, 1)
+
+[node name="NameLabel" type="Label" parent="."]
+offset_left = -34.0
+offset_top = -35.0
+offset_right = 34.0
+offset_bottom = -21.0
+theme_override_colors/font_color = Color(0.5, 0.1, 0.1, 1)
+theme_override_font_sizes/font_size = 10
+text = "Enemy"
+horizontal_alignment = 1

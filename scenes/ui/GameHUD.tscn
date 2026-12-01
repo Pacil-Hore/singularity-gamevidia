@@ -1,0 +1,621 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" uid="uid://knn6k3yfyr6c" path="res://scripts/hud.gd" id="1_hud_script"]
+[ext_resource type="Script" path="res://scripts/ui/stat_preview_panel.gd" id="2_stat_preview"]
+[ext_resource type="Script" path="res://scripts/ui/buff_shop_panel.gd" id="3_buff_shop"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper_panel"]
+content_margin_left = 7.0
+content_margin_top = 5.0
+content_margin_right = 7.0
+content_margin_bottom = 5.0
+bg_color = Color(0.97, 0.96, 0.93, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.08, 0.08, 0.1, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
+content_margin_left = 6.0
+content_margin_top = 2.0
+content_margin_right = 6.0
+content_margin_bottom = 2.0
+bg_color = Color(0.97, 0.96, 0.93, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.08, 0.08, 0.1, 0.9)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
+content_margin_left = 5.0
+content_margin_top = 4.0
+content_margin_right = 5.0
+content_margin_bottom = 4.0
+bg_color = Color(0.94, 0.93, 0.89, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.15, 0.15, 0.18, 0.95)
+
+[node name="HUD" type="CanvasLayer"]
+layer = 3
+script = ExtResource("1_hud_script")
+
+[node name="TopLeftBar" type="HBoxContainer" parent="."]
+offset_left = 8.0
+offset_top = 6.0
+offset_right = 260.0
+offset_bottom = 26.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ModeBadge" type="PanelContainer" parent="TopLeftBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="ModeLabel" type="Label" parent="TopLeftBar/ModeBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Mode: Walk"
+
+[node name="InkBadge" type="PanelContainer" parent="TopLeftBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="InkLabel" type="Label" parent="TopLeftBar/InkBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Ink: 12"
+
+[node name="HPBadge" type="PanelContainer" parent="TopLeftBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="HPLabel" type="Label" parent="TopLeftBar/HPBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
+theme_override_font_sizes/font_size = 12
+text = "HP: 100/100"
+
+[node name="TopCenterBar" type="VBoxContainer" parent="."]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -64.0
+offset_top = 6.0
+offset_right = 64.0
+offset_bottom = 52.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="WaveBadge" type="PanelContainer" parent="TopCenterBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="WaveLabel" type="Label" parent="TopCenterBar/WaveBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_font_sizes/font_size = 11
+text = "Prep - Wave 1/2"
+horizontal_alignment = 1
+
+[node name="StartWaveButton" type="Button" parent="TopCenterBar"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Start Wave 1"
+
+[node name="StatPreviewPanel" type="PanelContainer" parent="."]
+visible = false
+script = ExtResource("2_stat_preview")
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -168.0
+offset_top = 6.0
+offset_right = -8.0
+offset_bottom = 148.0
+grow_horizontal = 0
+mouse_filter = 1
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="StatPreviewPanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="RoleLabel" type="Label" parent="StatPreviewPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 13
+text = "Striker (4x4)"
+
+[node name="RecalledWarningLabel" type="Label" parent="StatPreviewPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.15, 0.15, 1)
+theme_override_font_sizes/font_size = 10
+text = "Deployed pixels won't refund ink"
+autowrap_mode = 3
+
+[node name="StatsLabel" type="Label" parent="StatPreviewPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
+theme_override_font_sizes/font_size = 12
+text = "PX: 0   HP: 0\nATK: 0  SPD: 0"
+
+[node name="PatternsLabel" type="Label" parent="StatPreviewPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_font_sizes/font_size = 11
+text = "Patterns: none"
+autowrap_mode = 3
+
+[node name="BuffEffectsLabel" type="Label" parent="StatPreviewPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.12, 0.32, 0.55, 1)
+theme_override_font_sizes/font_size = 10
+text = "Buffs: -"
+autowrap_mode = 3
+
+[node name="NearMissLabel" type="Label" parent="StatPreviewPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.25, 0.1, 1)
+theme_override_font_sizes/font_size = 11
+text = "Near: -"
+autowrap_mode = 3
+
+[node name="DeployHintLabel" type="Label" parent="StatPreviewPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.38, 0.38, 0.42, 1)
+theme_override_font_sizes/font_size = 11
+text = "[1/2/3] Mode  [Enter] Deploy"
+autowrap_mode = 3
+
+[node name="DeployButton" type="Button" parent="StatPreviewPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "[Enter] to deploy"
+
+[node name="BuffShopPanel" type="PanelContainer" parent="."]
+visible = false
+script = ExtResource("3_buff_shop")
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -208.0
+offset_top = -90.0
+offset_right = 208.0
+offset_bottom = 90.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="BuffShopPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleLabel" type="Label" parent="BuffShopPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 14
+text = "Wave Cleared - Choose a Buff"
+horizontal_alignment = 1
+
+[node name="CardsRow" type="HBoxContainer" parent="BuffShopPanel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="Card0" type="PanelContainer" parent="BuffShopPanel/VBox/CardsRow"]
+custom_minimum_size = Vector2(126, 108)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="VBox" type="VBoxContainer" parent="BuffShopPanel/VBox/CardsRow/Card0"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="NameLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 12
+text = "Buff 1"
+autowrap_mode = 3
+
+[node name="TagLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.35, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = "Striker • 2x2"
+autowrap_mode = 3
+
+[node name="DescLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.2, 0.2, 0.24, 1)
+theme_override_font_sizes/font_size = 10
+text = "Description"
+autowrap_mode = 3
+
+[node name="BuyButton" type="Button" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Buy (4 Ink)"
+
+[node name="Card1" type="PanelContainer" parent="BuffShopPanel/VBox/CardsRow"]
+custom_minimum_size = Vector2(126, 108)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="VBox" type="VBoxContainer" parent="BuffShopPanel/VBox/CardsRow/Card1"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="NameLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 12
+text = "Buff 2"
+autowrap_mode = 3
+
+[node name="TagLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.35, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = "Striker • 2x2"
+autowrap_mode = 3
+
+[node name="DescLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.2, 0.2, 0.24, 1)
+theme_override_font_sizes/font_size = 10
+text = "Description"
+autowrap_mode = 3
+
+[node name="BuyButton" type="Button" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Buy (4 Ink)"
+
+[node name="Card2" type="PanelContainer" parent="BuffShopPanel/VBox/CardsRow"]
+custom_minimum_size = Vector2(126, 108)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_card")
+
+[node name="VBox" type="VBoxContainer" parent="BuffShopPanel/VBox/CardsRow/Card2"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="NameLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 12
+text = "Buff 3"
+autowrap_mode = 3
+
+[node name="TagLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.18, 0.35, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = "Striker • 2x2"
+autowrap_mode = 3
+
+[node name="DescLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(0.2, 0.2, 0.24, 1)
+theme_override_font_sizes/font_size = 10
+text = "Description"
+autowrap_mode = 3
+
+[node name="BuyButton" type="Button" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Buy (4 Ink)"
+
+[node name="SkipButton" type="Button" parent="BuffShopPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Skip Shop"
+
+[node name="BuffOverwritePanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -124.0
+offset_top = -54.0
+offset_right = 124.0
+offset_bottom = 54.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="BuffOverwritePanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MessageLabel" type="Label" parent="BuffOverwritePanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 12
+text = "Overwrite existing subpixel buff?"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="BuffOverwritePanel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="ConfirmButton" type="Button" parent="BuffOverwritePanel/VBox/Buttons"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Overwrite"
+
+[node name="CancelButton" type="Button" parent="BuffOverwritePanel/VBox/Buttons"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Cancel"
+
+[node name="ArmyActionPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -96.0
+offset_top = -54.0
+offset_right = 96.0
+offset_bottom = 54.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="ArmyActionPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="ArmyActionPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 13
+text = "Army Actions"
+horizontal_alignment = 1
+
+[node name="EditButton" type="Button" parent="ArmyActionPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Edit in Petak"
+
+[node name="RecycleButton" type="Button" parent="ArmyActionPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Recycle (+0 Ink)"
+
+[node name="CancelButton" type="Button" parent="ArmyActionPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Close"
+
+[node name="RecycleConfirmPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -112.0
+offset_top = -46.0
+offset_right = 112.0
+offset_bottom = 46.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="RecycleConfirmPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MessageLabel" type="Label" parent="RecycleConfirmPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 12
+text = "Recycle army for +0 Ink?"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="RecycleConfirmPanel/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="ConfirmButton" type="Button" parent="RecycleConfirmPanel/VBox/Buttons"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Confirm"
+
+[node name="CancelButton" type="Button" parent="RecycleConfirmPanel/VBox/Buttons"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Keep"
+
+[node name="EndScreenPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -116.0
+offset_top = -62.0
+offset_right = 116.0
+offset_bottom = 62.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="EndScreenPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleLabel" type="Label" parent="EndScreenPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 16
+text = "Victory!"
+horizontal_alignment = 1
+
+[node name="SummaryLabel" type="Label" parent="EndScreenPanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
+theme_override_font_sizes/font_size = 12
+text = "Stage cleared."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="NextStageButton" type="Button" parent="EndScreenPanel/VBox"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Next Stage"
+
+[node name="RetryButton" type="Button" parent="EndScreenPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Retry Stage"
+
+[node name="DialoguePanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -140.0
+offset_top = -74.0
+offset_right = 140.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="DialoguePanel"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="SpeakerLabel" type="Label" parent="DialoguePanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
+theme_override_font_sizes/font_size = 12
+
+[node name="BodyLabel" type="Label" parent="DialoguePanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 3
+
+[node name="HintLabel" type="Label" parent="DialoguePanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.42, 0.46, 1)
+theme_override_font_sizes/font_size = 10
+text = "[Space / Click]"
+horizontal_alignment = 2
+
+[node name="SpellBarPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -32.0
+offset_right = 276.0
+offset_bottom = -6.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="SpellBarLabel" type="Label" parent="SpellBarPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_font_sizes/font_size = 11
+text = "Spells (Draw [2] outside plots): + Heal(4)  Z Haste(3)  Box(4)"
+
+[node name="PausePanel" type="PanelContainer" parent="."]
+process_mode = 3
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -96.0
+offset_top = -56.0
+offset_right = 96.0
+offset_bottom = 56.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="PausePanel"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="TitleLabel" type="Label" parent="PausePanel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 15
+text = "Paused"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="PausePanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Resume"
+
+[node name="RestartButton" type="Button" parent="PausePanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Restart Stage"
+
+[node name="TitleButton" type="Button" parent="PausePanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Title Screen"

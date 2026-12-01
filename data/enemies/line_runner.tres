@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"line_runner"
+display_name = "Line"
+counter_hint = "Fast rusher. Lasso a sturdy Striker or Guardian into its lane."
+pixel_mask = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)])
+max_hp = 18.0
+attack_damage = 5.0
+attack_interval = 0.8
+move_speed = 68.0
+attack_range_px = 28.0
+ink_reward = 3
+ai_behavior_id = &"chase_nearest"
+destroys_pixels = false
+is_gold_variant_allowed = true
+target_army_bias = 1.25
+visual_color = Color(0.84, 0.16, 0.16, 1)

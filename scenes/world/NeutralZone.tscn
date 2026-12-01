@@ -1,0 +1,16 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/world/neutral_zone.gd" id="1_neutral_script"]
+
+[node name="NeutralZone" type="Node2D" groups=["neutral_zones"]]
+z_index = -2
+script = ExtResource("1_neutral_script")
+
+[node name="ZoneLabel" type="Label" parent="."]
+offset_left = -76.0
+offset_top = -78.0
+offset_right = 76.0
+offset_bottom = -62.0
+theme_override_colors/font_color = Color(0.12, 0.36, 0.18, 0.9)
+theme_override_font_sizes/font_size = 11
+text = "Neutral (-35% DMG)"

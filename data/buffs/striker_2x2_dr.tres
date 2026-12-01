@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuffDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/buff_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"striker_2x2_dr"
+display_name = "2x2 Iron Ink"
+description = "Striker armies with a 2x2 block take 20% less damage (max 50%)."
+category = 0
+target_role_id = &"striker"
+pattern_id = &"block_2x2"
+stat_target = 4
+value = 0.2
+hard_cap = 0.5
+cost_ink = 5
+duration_waves = 0
+rarity_weight = 1.0

@@ -1,0 +1,15 @@
+class_name StageDef
+extends Resource
+## External stage manifest defining petaks, waves, neutral zones, and starting ink (L-01).
+
+@export var id: StringName = &""
+@export var stage_index: int = 1
+@export var display_name: String = ""
+@export_file("*.tscn") var scene_path: String = ""
+@export var starting_ink: int = 12
+@export var player_spawn_cell: Vector2i = Vector2i.ZERO
+@export var petaks: Array[PetakPlacement] = []
+@export var waves: Array[WaveDef] = []
+## World-space or tile-space neutral zones (interpreted in grid tile coordinates).
+@export var neutral_zone_rects: Array[Rect2i] = []
+@export var is_tutorial: bool = false

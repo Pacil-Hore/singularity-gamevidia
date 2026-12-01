@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="PatternDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/pattern_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"block_2x2"
+display_name = "2x2 Block"
+tile_mask = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)])
+rotation_allowed = false
+allow_extra_pixels = true

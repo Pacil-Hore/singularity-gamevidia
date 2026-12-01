@@ -14,6 +14,8 @@ extends Node2D
 
 signal stepped_onto(cell: Vector2i)
 signal action_requested(cell: Vector2i)
+signal hp_changed(current_hp: float, max_hp: float)
+signal died
 
 const DIR_ACTIONS := {
 	"move_up": Vector2i.UP,
@@ -84,8 +86,19 @@ var body_offset: Vector2 = Vector2.ZERO
 var offset_velocity: Vector2 = Vector2.ZERO
 var controls_locked: bool = false
 
+var max_hp: float = 100.0
+var current_hp: float = 100.0
+var _hit_flash_timer: float = 0.0
+var _speed_boost_mult: float = 1.0
+var _speed_boost_timer: float = 0.0
+
 
 func _ready() -> void:
+	add_to_group("player")
+	if DataRegistry != null and DataRegistry.balance != null:
+		max_hp = float(DataRegistry.balance.player_max_hp)
+	current_hp = max_hp
+	hp_changed.emit(current_hp, max_hp)
 	camera_follow_pos = global_position
 	_update_camera(0.0)
 
@@ -115,6 +128,14 @@ func _process(delta: float) -> void:
 	_update_walk_particles(delta)
 	_update_spring(delta)
 	_update_camera(delta)
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer -= delta
+		if _hit_flash_timer <= 0.0 and body != null:
+			body.modulate = Color.BLACK
+	if _speed_boost_timer > 0.0:
+		_speed_boost_timer -= delta
+		if _speed_boost_timer <= 0.0:
+			_speed_boost_mult = 1.0
 
 
 ## Places the player squarely on a grid cell without animation.
@@ -158,6 +179,50 @@ func cell_to_world(cell: Vector2i) -> Vector2:
 ## Triggers a squash-and-stretch pulse when drawing or erasing a tile.
 func trigger_draw_kick() -> void:
 	_apply_scale_kick(Vector2(1.0, -1.0), draw_kick)
+
+
+## Applies damage to the player character (B-03). Player never loses pixels.
+func take_damage(amount: float) -> void:
+	if amount <= 0.0 or current_hp <= 0.0:
+		return
+	var zone_mult := NeutralZone.get_damage_multiplier_at(get_tree(), global_position)
+	var incoming := amount * zone_mult
+	var final_damage := incoming
+	var guardian := ArmyEntity.find_nearest_guardian_in_range(get_tree(), global_position, self)
+	if guardian != null:
+		final_damage -= guardian.absorb_damage_for(global_position, incoming)
+	if final_damage <= 0.0:
+		return
+	current_hp = maxf(0.0, current_hp - final_damage)
+	if body != null:
+		body.modulate = Color(0.85, 0.2, 0.2, 1.0)
+		_hit_flash_timer = 0.14
+	_apply_scale_kick(Vector2(-1.0, 1.0), bump_kick)
+	hp_changed.emit(current_hp, max_hp)
+	if current_hp <= 0.0:
+		controls_locked = true
+		died.emit()
+
+
+func heal(amount: float) -> void:
+	if amount <= 0.0 or current_hp <= 0.0:
+		return
+	current_hp = minf(max_hp, current_hp + amount)
+	hp_changed.emit(current_hp, max_hp)
+
+
+func reset_hp() -> void:
+	if DataRegistry != null and DataRegistry.balance != null:
+		max_hp = float(DataRegistry.balance.player_max_hp)
+	current_hp = max_hp
+	if body != null:
+		body.modulate = Color.BLACK
+	hp_changed.emit(current_hp, max_hp)
+
+
+func apply_speed_boost(bonus_ratio: float, duration_sec: float) -> void:
+	_speed_boost_mult = maxf(_speed_boost_mult, 1.0 + bonus_ratio)
+	_speed_boost_timer = maxf(_speed_boost_timer, duration_sec)
 
 
 func _get_held_dir() -> Vector2i:
@@ -277,7 +342,7 @@ func _update_step(delta: float) -> void:
 	if not is_moving:
 		return
 
-	step_elapsed += delta
+	step_elapsed += delta * _speed_boost_mult
 	var t := clampf(step_elapsed / maxf(step_time, 0.001), 0.0, 1.0)
 	var eased := 1.0 - pow(1.0 - t, 2.5)
 	position = step_start_pos.lerp(step_target_pos, eased)

@@ -1,0 +1,91 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/ui/title_screen.gd" id="1_title_script"]
+[ext_resource type="Shader" uid="uid://7tp2sboeelsa" path="res://shaders/dotted_paper.gdshader" id="2_dotted_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_dots"]
+shader = ExtResource("2_dotted_shader")
+shader_parameter/tile_size = 32.0
+shader_parameter/dot_size = 2.0
+shader_parameter/background_color = Color(1, 1, 1, 1)
+shader_parameter/dot_color = Color(0.5, 0.5, 0.5, 0.25)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+bg_color = Color(0.97, 0.96, 0.93, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.08, 0.08, 0.1, 1)
+
+[node name="TitleScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_title_script")
+
+[node name="PaperBG" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_dots")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CenterBox" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="CenterBox"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="VBox" type="VBoxContainer" parent="CenterBox/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 24
+text = "SINGULARITY"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.28, 0.28, 0.32, 1)
+theme_override_font_sizes/font_size = 11
+text = "Draw your army pixel by pixel.\nTether it, lasso it, fight beside it."
+horizontal_alignment = 1
+
+[node name="PlayButton" type="Button" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 14
+text = "Play [Enter]"
+
+[node name="QuitButton" type="Button" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Quit"
+
+[node name="ControlsLabel" type="Label" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.38, 0.38, 0.42, 1)
+theme_override_font_sizes/font_size = 10
+text = "WASD Move | 1/2/3 Mode | Space Hold Draw\nEnter Deploy | L Lasso | T Tether | Esc Pause"
+horizontal_alignment = 1

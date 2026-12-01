@@ -1,0 +1,83 @@
+[gd_resource type="Resource" script_class="StageDef" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_def.gd" id="1_stage"]
+[ext_resource type="Script" path="res://scripts/data/petak_placement.gd" id="2_petak"]
+[ext_resource type="Script" path="res://scripts/data/wave_def.gd" id="3_wave"]
+[ext_resource type="Script" path="res://scripts/data/wave_spawn_entry.gd" id="4_entry"]
+
+[sub_resource type="Resource" id="PetakPlacement_1"]
+script = ExtResource("2_petak")
+petak_id = &"army_1"
+role_id = &"striker"
+grid_origin = Vector2i(-12, -2)
+override_cells = Array[Vector2i]([])
+protected_cells = Array[Vector2i]([])
+
+[sub_resource type="Resource" id="PetakPlacement_2"]
+script = ExtResource("2_petak")
+petak_id = &"army_2"
+role_id = &"guardian"
+grid_origin = Vector2i(-12, 3)
+override_cells = Array[Vector2i]([])
+protected_cells = Array[Vector2i]([])
+
+[sub_resource type="Resource" id="WaveSpawnEntry_w1_1"]
+script = ExtResource("4_entry")
+enemy_id = &"swarm_dot"
+count = 5
+spawn_edge = 1
+delay_sec = 0.0
+interval_sec = 0.55
+force_gold = false
+
+[sub_resource type="Resource" id="WaveSpawnEntry_w1_2"]
+script = ExtResource("4_entry")
+enemy_id = &"line_runner"
+count = 2
+spawn_edge = 2
+delay_sec = 1.5
+interval_sec = 1.0
+force_gold = true
+
+[sub_resource type="Resource" id="WaveDef_1"]
+script = ExtResource("3_wave")
+wave_index = 1
+entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_w1_1"), SubResource("WaveSpawnEntry_w1_2")])
+clear_ink_bonus = 6
+
+[sub_resource type="Resource" id="WaveSpawnEntry_w2_1"]
+script = ExtResource("4_entry")
+enemy_id = &"block_tank"
+count = 2
+spawn_edge = 1
+delay_sec = 0.0
+interval_sec = 1.8
+force_gold = false
+
+[sub_resource type="Resource" id="WaveSpawnEntry_w2_2"]
+script = ExtResource("4_entry")
+enemy_id = &"eraser"
+count = 1
+spawn_edge = 3
+delay_sec = 2.0
+interval_sec = 1.0
+force_gold = false
+
+[sub_resource type="Resource" id="WaveDef_2"]
+script = ExtResource("3_wave")
+wave_index = 2
+entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_w2_1"), SubResource("WaveSpawnEntry_w2_2")])
+clear_ink_bonus = 10
+
+[resource]
+script = ExtResource("1_stage")
+id = &"stage_02"
+stage_index = 2
+display_name = "Stage 2: Swarm & Eraser"
+scene_path = "res://scenes/levels/Stage2.tscn"
+starting_ink = 6
+player_spawn_cell = Vector2i(0, 0)
+petaks = Array[ExtResource("2_petak")]([SubResource("PetakPlacement_1"), SubResource("PetakPlacement_2")])
+waves = Array[ExtResource("3_wave")]([SubResource("WaveDef_1"), SubResource("WaveDef_2")])
+neutral_zone_rects = Array[Rect2i]([])
+is_tutorial = false

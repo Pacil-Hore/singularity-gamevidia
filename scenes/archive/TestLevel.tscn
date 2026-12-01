@@ -1,0 +1,213 @@
+[gd_scene format=4 uid="uid://cdhimi76mx3mn"]
+
+[ext_resource type="Script" uid="uid://cmoi1lp56i48s" path="res://scripts/level.gd" id="1_level_script"]
+[ext_resource type="Shader" uid="uid://7tp2sboeelsa" path="res://shaders/dotted_paper.gdshader" id="2_dotted_shader"]
+[ext_resource type="TileSet" uid="uid://c5yti0beyposr" path="res://resources/canvas_tileset.tres" id="3_tileset"]
+[ext_resource type="PackedScene" uid="uid://b2blbfa1bie8" path="res://scenes/player/Player.tscn" id="4_player_scene"]
+[ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="5_hud_scene"]
+[ext_resource type="Shader" uid="uid://cf24j1u1imv2i" path="res://shaders/screen_haze.gdshader" id="6_screen_haze"]
+[ext_resource type="Shader" uid="uid://dk1gcav0bojdx" path="res://shaders/teardrop_particle.gdshader" id="7_teardrop_shader"]
+[ext_resource type="Script" path="res://scripts/error_overlay.gd" id="8_error_overlay"]
+[ext_resource type="PackedScene" path="res://scenes/world/PetakPlot.tscn" id="9_petak_plot"]
+[ext_resource type="Resource" path="res://data/roles/striker.tres" id="10_striker_role"]
+[ext_resource type="Resource" path="res://data/roles/guardian.tres" id="11_guardian_role"]
+[ext_resource type="Script" path="res://scripts/drawing/pattern_detector.gd" id="12_pattern_detector"]
+[ext_resource type="Script" path="res://scripts/economy/ink_manager.gd" id="13_ink_manager"]
+[ext_resource type="Script" path="res://scripts/army/army_manager.gd" id="14_army_manager"]
+[ext_resource type="Script" path="res://scripts/battle/edge_telegraph.gd" id="15_edge_telegraph"]
+[ext_resource type="Script" path="res://scripts/battle/battle_manager.gd" id="16_battle_manager"]
+[ext_resource type="Resource" path="res://data/stages/stage_01.tres" id="17_stage_01"]
+[ext_resource type="Script" path="res://scripts/manipulation/manipulation_controller.gd" id="18_manipulation"]
+[ext_resource type="Script" path="res://scripts/economy/buff_manager.gd" id="19_buff_manager"]
+[ext_resource type="Script" path="res://scripts/battle/spell_caster.gd" id="20_spell_caster"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_teardrop"]
+shader = ExtResource("7_teardrop_shader")
+shader_parameter/point_forward = true
+shader_parameter/softness = 0.04
+
+[sub_resource type="Gradient" id="Gradient_splotch_white"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_splotch_drop"]
+gradient = SubResource("Gradient_splotch_white")
+width = 10
+height = 14
+
+[sub_resource type="Curve" id="Curve_splotch_scale"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.2), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_splotch_fade"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_ambient_speck"]
+gradient = SubResource("Gradient_splotch_white")
+width = 2
+height = 2
+
+[sub_resource type="Curve" id="Curve_ambient_scale"]
+_data = [Vector2(0, 0.4), 0.0, 0.0, 0, 0, Vector2(0.4, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.25), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Gradient" id="Gradient_ambient_fade"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_screen_haze"]
+shader = ExtResource("6_screen_haze")
+shader_parameter/distortion = 0.2500000037253
+shader_parameter/wave_scale = 4.0
+shader_parameter/wave_speed = 0.75
+shader_parameter/grain = 0.08
+shader_parameter/world_view_size = Vector2(800, 450)
+shader_parameter/camera_pos = Vector2(16, 16)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_grid_dots"]
+shader = ExtResource("2_dotted_shader")
+shader_parameter/tile_size = 32.0
+shader_parameter/dot_size = 2.0
+shader_parameter/background_color = Color(0, 0, 0, 0)
+shader_parameter/dot_color = Color(0.5, 0.5, 0.5, 0.25)
+
+[node name="TestLevel" type="Node2D" unique_id=1849073452]
+script = ExtResource("1_level_script")
+
+[node name="Background" type="ColorRect" parent="." unique_id=342310738]
+z_index = -10
+offset_left = -6400.0
+offset_top = -6400.0
+offset_right = 6400.0
+offset_bottom = 6400.0
+mouse_filter = 2
+
+[node name="StencilLayer" type="TileMapLayer" parent="." unique_id=714642615]
+modulate = Color(0.5, 0.5, 0.5, 0.28)
+visible = false
+tile_set = ExtResource("3_tileset")
+
+[node name="Petaks" type="Node2D" parent="."]
+
+[node name="StrikerPetak" parent="Petaks" instance=ExtResource("9_petak_plot")]
+position = Vector2(-384, -64)
+petak_id = &"army_1"
+role_def = ExtResource("10_striker_role")
+
+[node name="GuardianPetak" parent="Petaks" instance=ExtResource("9_petak_plot")]
+position = Vector2(-384, 96)
+petak_id = &"army_2"
+role_def = ExtResource("11_guardian_role")
+
+[node name="DrawLayer" type="TileMapLayer" parent="." unique_id=1989301826]
+modulate = Color(0, 0, 0, 1)
+tile_set = ExtResource("3_tileset")
+
+[node name="ErrorOverlay" type="Node2D" parent="."]
+script = ExtResource("8_error_overlay")
+
+[node name="PatternDetector" type="Node" parent="."]
+script = ExtResource("12_pattern_detector")
+
+[node name="RunePatternDetector" type="Node" parent="."]
+script = ExtResource("12_pattern_detector")
+group_filter = &"rune"
+auto_connect_petaks = false
+scan_by_component = true
+
+[node name="SpellCaster" type="Node" parent="."]
+script = ExtResource("20_spell_caster")
+
+[node name="InkManager" type="Node" parent="."]
+script = ExtResource("13_ink_manager")
+
+[node name="BuffManager" type="Node" parent="."]
+script = ExtResource("19_buff_manager")
+
+[node name="ArmyManager" type="Node" parent="."]
+script = ExtResource("14_army_manager")
+
+[node name="EdgeTelegraph" type="Node2D" parent="."]
+z_index = 4
+script = ExtResource("15_edge_telegraph")
+
+[node name="BattleManager" type="Node" parent="."]
+script = ExtResource("16_battle_manager")
+stage_def = ExtResource("17_stage_01")
+
+[node name="ManipulationController" type="Node2D" parent="."]
+z_index = 6
+script = ExtResource("18_manipulation")
+
+[node name="SolidLayer" type="TileMapLayer" parent="." unique_id=4545735]
+modulate = Color(0.5, 0.5, 0.5, 1)
+tile_map_data = PackedByteArray("AADs//T/AAAAAAAAAADs/wsAAAAAAAAAAADt//T/AAAAAAAAAADt/wsAAAAAAAAAAADu//T/AAAAAAAAAADu/wsAAAAAAAAAAADv//T/AAAAAAAAAADv/wsAAAAAAAAAAADw//T/AAAAAAAAAADw/wsAAAAAAAAAAADx//T/AAAAAAAAAADx/wsAAAAAAAAAAADy//T/AAAAAAAAAADy/wsAAAAAAAAAAADz//T/AAAAAAAAAADz/wsAAAAAAAAAAAD0//T/AAAAAAAAAAD0/wsAAAAAAAAAAAD1//T/AAAAAAAAAAD1/wsAAAAAAAAAAAD2//T/AAAAAAAAAAD2/wsAAAAAAAAAAAD3//T/AAAAAAAAAAD3/wsAAAAAAAAAAAD4//T/AAAAAAAAAAD4/wsAAAAAAAAAAAD5//T/AAAAAAAAAAD5/wsAAAAAAAAAAAD6//T/AAAAAAAAAAD6/wsAAAAAAAAAAAD7//T/AAAAAAAAAAD7/wsAAAAAAAAAAAD8//T/AAAAAAAAAAD8/wsAAAAAAAAAAAD9//T/AAAAAAAAAAD9/wsAAAAAAAAAAAD+//T/AAAAAAAAAAD+/wsAAAAAAAAAAAD///T/AAAAAAAAAAD//wsAAAAAAAAAAAAAAPT/AAAAAAAAAAAAAAsAAAAAAAAAAAABAPT/AAAAAAAAAAABAAsAAAAAAAAAAAACAPT/AAAAAAAAAAACAAsAAAAAAAAAAAADAPT/AAAAAAAAAAADAAsAAAAAAAAAAAAEAPT/AAAAAAAAAAAEAAsAAAAAAAAAAAAFAPT/AAAAAAAAAAAFAAsAAAAAAAAAAAAGAPT/AAAAAAAAAAAGAAsAAAAAAAAAAAAHAPT/AAAAAAAAAAAHAAsAAAAAAAAAAAAIAPT/AAAAAAAAAAAIAAsAAAAAAAAAAAAJAPT/AAAAAAAAAAAJAAsAAAAAAAAAAAAKAPT/AAAAAAAAAAAKAAsAAAAAAAAAAAALAPT/AAAAAAAAAAALAAsAAAAAAAAAAAAMAPT/AAAAAAAAAAAMAAsAAAAAAAAAAAANAPT/AAAAAAAAAAANAAsAAAAAAAAAAAAOAPT/AAAAAAAAAAAOAAsAAAAAAAAAAAAPAPT/AAAAAAAAAAAPAAsAAAAAAAAAAAAQAPT/AAAAAAAAAAAQAAsAAAAAAAAAAAARAPT/AAAAAAAAAAARAAsAAAAAAAAAAAASAPT/AAAAAAAAAAASAAsAAAAAAAAAAAATAPT/AAAAAAAAAAATAAsAAAAAAAAAAADs//X/AAAAAAAAAAATAPX/AAAAAAAAAADs//b/AAAAAAAAAAATAPb/AAAAAAAAAADs//f/AAAAAAAAAAATAPf/AAAAAAAAAADs//j/AAAAAAAAAAATAPj/AAAAAAAAAADs//n/AAAAAAAAAAATAPn/AAAAAAAAAADs//r/AAAAAAAAAAATAPr/AAAAAAAAAADs//v/AAAAAAAAAAATAPv/AAAAAAAAAADs//z/AAAAAAAAAAATAPz/AAAAAAAAAADs//3/AAAAAAAAAAATAP3/AAAAAAAAAADs//7/AAAAAAAAAAATAP7/AAAAAAAAAADs////AAAAAAAAAAATAP//AAAAAAAAAADs/wAAAAAAAAAAAAATAAAAAAAAAAAAAADs/wEAAAAAAAAAAAATAAEAAAAAAAAAAADs/wIAAAAAAAAAAAATAAIAAAAAAAAAAADs/wMAAAAAAAAAAAATAAMAAAAAAAAAAADs/wQAAAAAAAAAAAATAAQAAAAAAAAAAADs/wUAAAAAAAAAAAATAAUAAAAAAAAAAADs/wYAAAAAAAAAAAATAAYAAAAAAAAAAADs/wcAAAAAAAAAAAATAAcAAAAAAAAAAADs/wgAAAAAAAAAAAATAAgAAAAAAAAAAADs/wkAAAAAAAAAAAATAAkAAAAAAAAAAADs/woAAAAAAAAAAAATAAoAAAAAAAAAAADy//n/AAAAAAAAAADz//n/AAAAAAAAAADy//r/AAAAAAAAAADz//r/AAAAAAAAAAANAPr/AAAAAAAAAAANAPv/AAAAAAAAAAANAPz/AAAAAAAAAAD7/wYAAAAAAAAAAAD8/wYAAAAAAAAAAAD7/wcAAAAAAAAAAAD8/wcAAAAAAAAAAAAFAAYAAAAAAAAAAAAGAAYAAAAAAAAAAAA=")
+tile_set = ExtResource("3_tileset")
+
+[node name="SplotchParticles" type="CPUParticles2D" parent="." unique_id=1975669386]
+material = SubResource("ShaderMaterial_teardrop")
+emitting = false
+amount = 12
+texture = SubResource("GradientTexture2D_splotch_drop")
+lifetime = 0.4
+one_shot = true
+explosiveness = 0.95
+emission_shape = 3
+emission_rect_extents = Vector2(12, 12)
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 50.0
+initial_velocity_max = 115.0
+damping_min = 90.0
+damping_max = 140.0
+scale_amount_min = 0.55
+scale_amount_max = 1.25
+scale_amount_curve = SubResource("Curve_splotch_scale")
+color = Color(0, 0, 0, 1)
+color_ramp = SubResource("Gradient_splotch_fade")
+
+[node name="Player" parent="." unique_id=1697717533 instance=ExtResource("4_player_scene")]
+position = Vector2(16, 16)
+
+[node name="AmbientParticles" type="CPUParticles2D" parent="." unique_id=840861643]
+position = Vector2(16, 16)
+amount = 45
+texture = SubResource("GradientTexture2D_ambient_speck")
+lifetime = 2.4
+preprocess = 2.0
+emission_shape = 3
+emission_rect_extents = Vector2(450, 260)
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 3.0
+initial_velocity_max = 10.0
+damping_min = 1.5
+damping_max = 4.0
+scale_amount_min = 1.2
+scale_amount_max = 2.6
+scale_amount_curve = SubResource("Curve_ambient_scale")
+color = Color(0, 0, 0, 1)
+color_ramp = SubResource("Gradient_ambient_fade")
+
+[node name="HazeLayer" type="CanvasLayer" parent="." unique_id=59123384]
+
+[node name="HazeRect" type="ColorRect" parent="HazeLayer" unique_id=398933615]
+material = SubResource("ShaderMaterial_screen_haze")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="GridLayer" type="CanvasLayer" parent="." unique_id=187092314]
+layer = 2
+follow_viewport_enabled = true
+
+[node name="GridDots" type="ColorRect" parent="GridLayer" unique_id=587833964]
+material = SubResource("ShaderMaterial_grid_dots")
+offset_left = -6400.0
+offset_top = -6400.0
+offset_right = 6400.0
+offset_bottom = 6400.0
+mouse_filter = 2
+
+[node name="HUD" parent="." unique_id=728432693 instance=ExtResource("5_hud_scene")]

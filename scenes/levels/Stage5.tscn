@@ -1,0 +1,44 @@
+[gd_scene format=4]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/StageBase.tscn" id="1_base"]
+[ext_resource type="Resource" path="res://data/stages/stage_05.tres" id="2_stage_def"]
+[ext_resource type="PackedScene" path="res://scenes/world/PetakPlot.tscn" id="9_petak_plot"]
+[ext_resource type="Resource" path="res://data/roles/striker.tres" id="10_striker_role"]
+[ext_resource type="Resource" path="res://data/roles/guardian.tres" id="11_guardian_role"]
+[ext_resource type="PackedScene" path="res://scenes/world/NeutralZone.tscn" id="21_neutral_zone"]
+[ext_resource type="Resource" path="res://data/roles/medic.tres" id="22_medic_role"]
+
+[node name="Stage5" instance=ExtResource("1_base")]
+stage_def_override = ExtResource("2_stage_def")
+
+[node name="StrikerPetak" parent="Petaks" instance=ExtResource("9_petak_plot")]
+position = Vector2(-416, -96)
+petak_id = &"army_1"
+role_def = ExtResource("10_striker_role")
+use_role_footprint = false
+grid_size = Vector2i(5, 4)
+
+[node name="GuardianPetak" parent="Petaks" instance=ExtResource("9_petak_plot")]
+position = Vector2(-416, 96)
+petak_id = &"army_2"
+role_def = ExtResource("11_guardian_role")
+
+
+[node name="MedicPetak" parent="Petaks" instance=ExtResource("9_petak_plot")]
+position = Vector2(-544, -64)
+petak_id = &"army_3"
+role_def = ExtResource("22_medic_role")
+
+[node name="NeutralZoneTop" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(128, -96)
+zone_size_tiles = Vector2i(4, 4)
+
+[node name="NeutralZoneBottom" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(128, 96)
+zone_size_tiles = Vector2i(4, 4)
+
+[node name="BattleManager" parent="." index="12"]
+stage_def = ExtResource("2_stage_def")
+
+[node name="SolidLayer" parent="." index="15"]
+tile_map_data = PackedByteArray("AADs//T/AAAAAAAAAADs/wsAAAAAAAAAAADt//T/AAAAAAAAAADt/wsAAAAAAAAAAADu//T/AAAAAAAAAADu/wsAAAAAAAAAAADv//T/AAAAAAAAAADv/wsAAAAAAAAAAADw//T/AAAAAAAAAADw/wsAAAAAAAAAAADx//T/AAAAAAAAAADx/wsAAAAAAAAAAADy//T/AAAAAAAAAADy/wsAAAAAAAAAAADz//T/AAAAAAAAAADz/wsAAAAAAAAAAAD0//T/AAAAAAAAAAD0/wsAAAAAAAAAAAD1//T/AAAAAAAAAAD1/wsAAAAAAAAAAAD2//T/AAAAAAAAAAD2/wsAAAAAAAAAAAD3//T/AAAAAAAAAAD3/wsAAAAAAAAAAAD4//T/AAAAAAAAAAD4/wsAAAAAAAAAAAD5//T/AAAAAAAAAAD5/wsAAAAAAAAAAAD6//T/AAAAAAAAAAD6/wsAAAAAAAAAAAD7//T/AAAAAAAAAAD7/wsAAAAAAAAAAAD8//T/AAAAAAAAAAD8/wsAAAAAAAAAAAD9//T/AAAAAAAAAAD9/wsAAAAAAAAAAAD+//T/AAAAAAAAAAD+/wsAAAAAAAAAAAD///T/AAAAAAAAAAD//wsAAAAAAAAAAAAAAPT/AAAAAAAAAAAAAAsAAAAAAAAAAAABAPT/AAAAAAAAAAABAAsAAAAAAAAAAAACAPT/AAAAAAAAAAACAAsAAAAAAAAAAAADAPT/AAAAAAAAAAADAAsAAAAAAAAAAAAEAPT/AAAAAAAAAAAEAAsAAAAAAAAAAAAFAPT/AAAAAAAAAAAFAAsAAAAAAAAAAAAGAPT/AAAAAAAAAAAGAAsAAAAAAAAAAAAHAPT/AAAAAAAAAAAHAAsAAAAAAAAAAAAIAPT/AAAAAAAAAAAIAAsAAAAAAAAAAAAJAPT/AAAAAAAAAAAJAAsAAAAAAAAAAAAKAPT/AAAAAAAAAAAKAAsAAAAAAAAAAAALAPT/AAAAAAAAAAALAAsAAAAAAAAAAAAMAPT/AAAAAAAAAAAMAAsAAAAAAAAAAAANAPT/AAAAAAAAAAANAAsAAAAAAAAAAAAOAPT/AAAAAAAAAAAOAAsAAAAAAAAAAAAPAPT/AAAAAAAAAAAPAAsAAAAAAAAAAAAQAPT/AAAAAAAAAAAQAAsAAAAAAAAAAAARAPT/AAAAAAAAAAARAAsAAAAAAAAAAAASAPT/AAAAAAAAAAASAAsAAAAAAAAAAAATAPT/AAAAAAAAAAATAAsAAAAAAAAAAADs//X/AAAAAAAAAAATAPX/AAAAAAAAAADs//b/AAAAAAAAAAATAPb/AAAAAAAAAADs//f/AAAAAAAAAAATAPf/AAAAAAAAAADs//j/AAAAAAAAAAATAPj/AAAAAAAAAADs//n/AAAAAAAAAAATAPn/AAAAAAAAAADs//r/AAAAAAAAAAATAPr/AAAAAAAAAADs//v/AAAAAAAAAAATAPv/AAAAAAAAAADs//z/AAAAAAAAAAATAPz/AAAAAAAAAADs//3/AAAAAAAAAAATAP3/AAAAAAAAAADs//7/AAAAAAAAAAATAP7/AAAAAAAAAADs////AAAAAAAAAAATAP//AAAAAAAAAADs/wAAAAAAAAAAAAATAAAAAAAAAAAAAADs/wEAAAAAAAAAAAATAAEAAAAAAAAAAADs/wIAAAAAAAAAAAATAAIAAAAAAAAAAADs/wMAAAAAAAAAAAATAAMAAAAAAAAAAADs/wQAAAAAAAAAAAATAAQAAAAAAAAAAADs/wUAAAAAAAAAAAATAAUAAAAAAAAAAADs/wYAAAAAAAAAAAATAAYAAAAAAAAAAADs/wcAAAAAAAAAAAATAAcAAAAAAAAAAADs/wgAAAAAAAAAAAATAAgAAAAAAAAAAADs/wkAAAAAAAAAAAATAAkAAAAAAAAAAADs/woAAAAAAAAAAAATAAoAAAAAAAAAAAAGAPr/AAAAAAAAAAAHAPr/AAAAAAAAAAAGAPv/AAAAAAAAAAAHAPv/AAAAAAAAAAAGAAUAAAAAAAAAAAAHAAUAAAAAAAAAAAAGAAYAAAAAAAAAAAAHAAYAAAAAAAAAAAAOAP//AAAAAAAAAAAOAAAAAAAAAAAAAAAOAAEAAAAAAAAAAAA=")

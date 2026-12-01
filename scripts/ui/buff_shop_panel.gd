@@ -1,0 +1,152 @@
+class_name BuffShopView
+extends PanelContainer
+## Self-contained between-wave 3-card Buff Shop and overwrite confirmation handler.
+
+signal purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
+signal shop_closed
+
+@export var overwrite_panel_path: NodePath = NodePath("../BuffOverwritePanel")
+
+@onready var skip_button: Button = $VBox/SkipButton
+
+var _offers: Array[BuffDef] = []
+var _card_nodes: Array[Dictionary] = []
+var _overwrite_panel: PanelContainer
+var _overwrite_msg: Label
+var _overwrite_confirm: Button
+var _overwrite_cancel: Button
+var _pending_overwrite_buff: BuffDef
+
+
+func _ready() -> void:
+	visible = false
+	_cache_cards()
+	if skip_button != null:
+		skip_button.pressed.connect(close_shop)
+
+	_overwrite_panel = get_node_or_null(overwrite_panel_path) as PanelContainer
+	if _overwrite_panel != null:
+		_overwrite_panel.visible = false
+		_overwrite_msg = _overwrite_panel.get_node("VBox/MessageLabel") as Label
+		_overwrite_confirm = _overwrite_panel.get_node("VBox/Buttons/ConfirmButton") as Button
+		_overwrite_cancel = _overwrite_panel.get_node("VBox/Buttons/CancelButton") as Button
+		_overwrite_confirm.pressed.connect(_on_overwrite_confirmed)
+		_overwrite_cancel.pressed.connect(cancel_overwrite)
+
+
+func is_any_open() -> bool:
+	return visible or (_overwrite_panel != null and _overwrite_panel.visible)
+
+
+func is_overwrite_open() -> bool:
+	return _overwrite_panel != null and _overwrite_panel.visible
+
+
+func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
+	_offers = offers.duplicate()
+	_pending_overwrite_buff = null
+	if _overwrite_panel != null:
+		_overwrite_panel.visible = false
+
+	for i in range(_card_nodes.size()):
+		var card: Dictionary = _card_nodes[i]
+		var panel := card["panel"] as PanelContainer
+		if i >= _offers.size() or _offers[i] == null:
+			panel.visible = false
+			continue
+		panel.visible = true
+		var b: BuffDef = _offers[i]
+		(card["name"] as Label).text = b.display_name
+		(card["tag"] as Label).text = _format_buff_tag(b)
+		(card["desc"] as Label).text = b.description
+		var btn := card["buy"] as Button
+		btn.text = "Buy (%d Ink)" % b.cost_ink
+		btn.disabled = current_ink < b.cost_ink
+
+	visible = true
+
+
+func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
+	if _overwrite_panel == null or new_buff == null:
+		return
+	_pending_overwrite_buff = new_buff
+	var role_name := String(new_buff.target_role_id).capitalize()
+	if DataRegistry != null:
+		var rdef := DataRegistry.get_role(new_buff.target_role_id)
+		if rdef != null and not rdef.display_name.is_empty():
+			role_name = rdef.display_name
+	var old_name := old_buff.display_name if old_buff != null else "existing buff"
+	_overwrite_msg.text = "Overwrite '%s' on %s with '%s' (%d Ink)?" % [old_name, role_name, new_buff.display_name, new_buff.cost_ink]
+	visible = false
+	_overwrite_panel.visible = true
+
+
+func cancel_overwrite() -> void:
+	_pending_overwrite_buff = null
+	if _overwrite_panel != null:
+		_overwrite_panel.visible = false
+	visible = true
+
+
+func close_shop() -> void:
+	var was_open := is_any_open()
+	visible = false
+	if _overwrite_panel != null:
+		_overwrite_panel.visible = false
+	_pending_overwrite_buff = null
+	if was_open:
+		shop_closed.emit()
+
+
+func refresh_affordability(current_ink: int) -> void:
+	if not visible:
+		return
+	for i in range(mini(_card_nodes.size(), _offers.size())):
+		var b := _offers[i]
+		if b != null:
+			(_card_nodes[i]["buy"] as Button).disabled = current_ink < b.cost_ink
+
+
+func _cache_cards() -> void:
+	_card_nodes.clear()
+	for i in range(3):
+		var card_panel := get_node_or_null("VBox/CardsRow/Card%d" % i) as PanelContainer
+		if card_panel == null:
+			continue
+		var buy_btn := card_panel.get_node("VBox/BuyButton") as Button
+		var idx := i
+		buy_btn.pressed.connect(func() -> void:
+			if idx < _offers.size() and _offers[idx] != null:
+				purchase_requested.emit(_offers[idx], false)
+		)
+		_card_nodes.append({
+			"panel": card_panel,
+			"name": card_panel.get_node("VBox/NameLabel"),
+			"tag": card_panel.get_node("VBox/TagLabel"),
+			"desc": card_panel.get_node("VBox/DescLabel"),
+			"buy": buy_btn,
+		})
+
+
+func _format_buff_tag(b: BuffDef) -> String:
+	if b.category == BuffDef.Category.SUBPIXEL_PATTERN:
+		var role_str := String(b.target_role_id).capitalize() if b.target_role_id != &"" else "All"
+		var pat_str := String(b.pattern_id)
+		if DataRegistry != null:
+			var rdef := DataRegistry.get_role(b.target_role_id)
+			if rdef != null and not rdef.display_name.is_empty():
+				role_str = rdef.display_name
+			var pdef := DataRegistry.get_pattern(b.pattern_id)
+			if pdef != null and not pdef.display_name.is_empty():
+				pat_str = pdef.display_name
+		return "%s • %s" % [role_str, pat_str]
+	return "Global Buff"
+
+
+func _on_overwrite_confirmed() -> void:
+	var buff := _pending_overwrite_buff
+	_pending_overwrite_buff = null
+	if _overwrite_panel != null:
+		_overwrite_panel.visible = false
+	if buff != null:
+		purchase_requested.emit(buff, true)

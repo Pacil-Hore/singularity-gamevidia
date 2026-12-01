@@ -1,16 +1,23 @@
-[gd_scene format=4 uid="uid://cdhimi76mx3mn"]
+[gd_scene format=4 uid="uid://cqla5le20nynj"]
 
 [ext_resource type="Script" uid="uid://cmoi1lp56i48s" path="res://scripts/level.gd" id="1_level_script"]
 [ext_resource type="Shader" uid="uid://7tp2sboeelsa" path="res://shaders/dotted_paper.gdshader" id="2_dotted_shader"]
 [ext_resource type="TileSet" uid="uid://c5yti0beyposr" path="res://resources/canvas_tileset.tres" id="3_tileset"]
 [ext_resource type="PackedScene" uid="uid://b2blbfa1bie8" path="res://scenes/player/Player.tscn" id="4_player_scene"]
-[ext_resource type="Script" uid="uid://knn6k3yfyr6c" path="res://scripts/hud.gd" id="5_hud_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="5_hud_scene"]
 [ext_resource type="Shader" uid="uid://cf24j1u1imv2i" path="res://shaders/screen_haze.gdshader" id="6_screen_haze"]
 [ext_resource type="Shader" uid="uid://dk1gcav0bojdx" path="res://shaders/teardrop_particle.gdshader" id="7_teardrop_shader"]
-[ext_resource type="Script" path="res://scripts/error_overlay.gd" id="8_error_overlay"]
-[ext_resource type="PackedScene" path="res://scenes/entities/Square.tscn" id="9_square_entity"]
-[ext_resource type="PackedScene" path="res://scenes/entities/Triangle.tscn" id="10_triangle_entity"]
-[ext_resource type="PackedScene" path="res://scenes/entities/Shop.tscn" id="11_shop_entity"]
+[ext_resource type="Script" uid="uid://dbymb1fpljvcc" path="res://scripts/error_overlay.gd" id="8_error_overlay"]
+[ext_resource type="PackedScene" path="res://scenes/world/PetakPlot.tscn" id="9_petak_plot"]
+[ext_resource type="Resource" path="res://data/roles/striker.tres" id="10_striker_role"]
+[ext_resource type="Resource" path="res://data/roles/guardian.tres" id="11_guardian_role"]
+[ext_resource type="Script" uid="uid://db8h6xmnjnbkm" path="res://scripts/drawing/pattern_detector.gd" id="12_pattern_detector"]
+[ext_resource type="Script" uid="uid://xnludbuow1ri" path="res://scripts/economy/ink_manager.gd" id="13_ink_manager"]
+[ext_resource type="Script" uid="uid://dq14wcbljba2t" path="res://scripts/army/army_manager.gd" id="14_army_manager"]
+[ext_resource type="Script" uid="uid://dl31n2wg2kg7n" path="res://scripts/battle/edge_telegraph.gd" id="15_edge_telegraph"]
+[ext_resource type="Script" uid="uid://djwpnc70g3x6e" path="res://scripts/battle/battle_manager.gd" id="16_battle_manager"]
+[ext_resource type="Script" uid="uid://c18vopeyr11i" path="res://scripts/manipulation/manipulation_controller.gd" id="18_manipulation"]
+[ext_resource type="Script" uid="uid://dtkvpinfmjpnn" path="res://scripts/economy/buff_manager.gd" id="19_buff_manager"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_teardrop"]
 shader = ExtResource("7_teardrop_shader")
@@ -62,6 +69,20 @@ shader_parameter/dot_color = Color(0.5, 0.5, 0.5, 0.25)
 
 [node name="TestLevel" type="Node2D" unique_id=1849073452]
 script = ExtResource("1_level_script")
+starting_mode = null
+draw_on_move = null
+drawn_tiles_walkable = null
+restrict_drawing_to_petaks = null
+draw_source_id = null
+draw_atlas_coords = null
+show_grid_dots = null
+min_zoom = null
+max_zoom = null
+default_zoom = null
+zoom_step = null
+zoom_smooth_speed = null
+legacy_stencils_enabled = null
+debug_log_events = null
 
 [node name="Background" type="ColorRect" parent="." unique_id=342310738]
 z_index = -10
@@ -72,24 +93,51 @@ offset_bottom = 6400.0
 mouse_filter = 2
 
 [node name="StencilLayer" type="TileMapLayer" parent="." unique_id=714642615]
+visible = false
 modulate = Color(0.5, 0.5, 0.5, 0.28)
 tile_set = ExtResource("3_tileset")
 
-[node name="Square" parent="." instance=ExtResource("9_square_entity")]
-position = Vector2(-320, -32)
+[node name="Petaks" type="Node2D" parent="." unique_id=162160123]
 
-[node name="Triangle" parent="." instance=ExtResource("10_triangle_entity")]
-position = Vector2(224, -64)
+[node name="StrikerPetak" parent="Petaks" unique_id=947910268 instance=ExtResource("9_petak_plot")]
+position = Vector2(-384, -64)
+role_def = ExtResource("10_striker_role")
 
-[node name="Shop" parent="." instance=ExtResource("11_shop_entity")]
-position = Vector2(0, 160)
+[node name="GuardianPetak" parent="Petaks" unique_id=751764018 instance=ExtResource("9_petak_plot")]
+position = Vector2(-384, 96)
+petak_id = &"army_2"
+role_def = ExtResource("11_guardian_role")
+grid_size = Vector2i(3, 3)
 
 [node name="DrawLayer" type="TileMapLayer" parent="." unique_id=1989301826]
 modulate = Color(0, 0, 0, 1)
 tile_set = ExtResource("3_tileset")
 
-[node name="ErrorOverlay" type="Node2D" parent="."]
+[node name="ErrorOverlay" type="Node2D" parent="." unique_id=1388773642]
 script = ExtResource("8_error_overlay")
+
+[node name="PatternDetector" type="Node" parent="." unique_id=1850334552]
+script = ExtResource("12_pattern_detector")
+
+[node name="InkManager" type="Node" parent="." unique_id=1677033288]
+script = ExtResource("13_ink_manager")
+
+[node name="BuffManager" type="Node" parent="." unique_id=590616098]
+script = ExtResource("19_buff_manager")
+
+[node name="ArmyManager" type="Node" parent="." unique_id=324529530]
+script = ExtResource("14_army_manager")
+
+[node name="EdgeTelegraph" type="Node2D" parent="." unique_id=2023310966]
+z_index = 4
+script = ExtResource("15_edge_telegraph")
+
+[node name="BattleManager" type="Node" parent="." unique_id=1119890098]
+script = ExtResource("16_battle_manager")
+
+[node name="ManipulationController" type="Node2D" parent="." unique_id=1585192938]
+z_index = 6
+script = ExtResource("18_manipulation")
 
 [node name="SolidLayer" type="TileMapLayer" parent="." unique_id=4545735]
 modulate = Color(0.5, 0.5, 0.5, 1)
@@ -164,15 +212,4 @@ offset_right = 6400.0
 offset_bottom = 6400.0
 mouse_filter = 2
 
-[node name="HUD" type="CanvasLayer" parent="." unique_id=728432693]
-layer = 3
-script = ExtResource("5_hud_script")
-
-[node name="ModeLabel" type="Label" parent="HUD" unique_id=507305500]
-offset_left = 8.0
-offset_top = 6.0
-offset_right = 160.0
-offset_bottom = 26.0
-theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
-theme_override_font_sizes/font_size = 10
-text = "Mode: Walk"
+[node name="HUD" parent="." unique_id=728432693 instance=ExtResource("5_hud_scene")]

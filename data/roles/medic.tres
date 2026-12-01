@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RoleDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/role_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"medic"
+display_name = "Medic"
+description = "Support unit. Heals nearby allies at 1 HP per pixel per second."
+hp_per_pixel = 6.0
+special_ability_id = &"heal_aura"
+aura_radius_px = 80.0
+ability_rate = 1.0
+requires_tethered_host = false
+default_petak_size = Vector2i(3, 3)
+custom_petak_cells = Array[Vector2i]([])
+unlocked_by_default = false
+visual_tint = Color(0.22, 0.22, 0.25, 1)

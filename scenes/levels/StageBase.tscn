@@ -1,0 +1,198 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" uid="uid://cmoi1lp56i48s" path="res://scripts/level.gd" id="1_level_script"]
+[ext_resource type="Shader" uid="uid://7tp2sboeelsa" path="res://shaders/dotted_paper.gdshader" id="2_dotted_shader"]
+[ext_resource type="TileSet" uid="uid://c5yti0beyposr" path="res://resources/canvas_tileset.tres" id="3_tileset"]
+[ext_resource type="PackedScene" uid="uid://b2blbfa1bie8" path="res://scenes/player/Player.tscn" id="4_player_scene"]
+[ext_resource type="PackedScene" path="res://scenes/ui/GameHUD.tscn" id="5_hud_scene"]
+[ext_resource type="Shader" uid="uid://cf24j1u1imv2i" path="res://shaders/screen_haze.gdshader" id="6_screen_haze"]
+[ext_resource type="Shader" uid="uid://dk1gcav0bojdx" path="res://shaders/teardrop_particle.gdshader" id="7_teardrop_shader"]
+[ext_resource type="Script" path="res://scripts/error_overlay.gd" id="8_error_overlay"]
+[ext_resource type="Script" path="res://scripts/drawing/pattern_detector.gd" id="9_pattern_detector"]
+[ext_resource type="Script" path="res://scripts/economy/ink_manager.gd" id="10_ink_manager"]
+[ext_resource type="Script" path="res://scripts/economy/buff_manager.gd" id="11_buff_manager"]
+[ext_resource type="Script" path="res://scripts/army/army_manager.gd" id="12_army_manager"]
+[ext_resource type="Script" path="res://scripts/battle/edge_telegraph.gd" id="13_edge_telegraph"]
+[ext_resource type="Script" path="res://scripts/battle/battle_manager.gd" id="14_battle_manager"]
+[ext_resource type="Script" path="res://scripts/manipulation/manipulation_controller.gd" id="15_manipulation"]
+[ext_resource type="Script" path="res://scripts/battle/spell_caster.gd" id="16_spell_caster"]
+[ext_resource type="Script" path="res://scripts/world/arena_effects.gd" id="17_arena_effects"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_teardrop"]
+shader = ExtResource("7_teardrop_shader")
+shader_parameter/point_forward = true
+shader_parameter/softness = 0.04
+
+[sub_resource type="Gradient" id="Gradient_splotch_white"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_splotch_drop"]
+gradient = SubResource("Gradient_splotch_white")
+width = 10
+height = 14
+
+[sub_resource type="Curve" id="Curve_splotch_scale"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.2), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Gradient" id="Gradient_splotch_fade"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_ambient_speck"]
+gradient = SubResource("Gradient_splotch_white")
+width = 2
+height = 2
+
+[sub_resource type="Curve" id="Curve_ambient_scale"]
+_data = [Vector2(0, 0.4), 0.0, 0.0, 0, 0, Vector2(0.4, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.25), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="Gradient" id="Gradient_ambient_fade"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_screen_haze"]
+shader = ExtResource("6_screen_haze")
+shader_parameter/distortion = 0.2500000037253
+shader_parameter/wave_scale = 4.0
+shader_parameter/wave_speed = 0.75
+shader_parameter/grain = 0.08
+shader_parameter/world_view_size = Vector2(800, 450)
+shader_parameter/camera_pos = Vector2(16, 16)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_grid_dots"]
+shader = ExtResource("2_dotted_shader")
+shader_parameter/tile_size = 32.0
+shader_parameter/dot_size = 2.0
+shader_parameter/background_color = Color(0, 0, 0, 0)
+shader_parameter/dot_color = Color(0.5, 0.5, 0.5, 0.25)
+
+[node name="StageBase" type="Node2D"]
+script = ExtResource("1_level_script")
+
+[node name="Background" type="ColorRect" parent="."]
+z_index = -10
+offset_left = -6400.0
+offset_top = -6400.0
+offset_right = 6400.0
+offset_bottom = 6400.0
+mouse_filter = 2
+
+[node name="Petaks" type="Node2D" parent="."]
+
+[node name="NeutralZones" type="Node2D" parent="."]
+
+[node name="DrawLayer" type="TileMapLayer" parent="."]
+modulate = Color(0, 0, 0, 1)
+tile_set = ExtResource("3_tileset")
+
+[node name="ErrorOverlay" type="Node2D" parent="."]
+script = ExtResource("8_error_overlay")
+
+[node name="PatternDetector" type="Node" parent="."]
+script = ExtResource("9_pattern_detector")
+
+[node name="RunePatternDetector" type="Node" parent="."]
+script = ExtResource("9_pattern_detector")
+group_filter = &"rune"
+auto_connect_petaks = false
+scan_by_component = true
+
+[node name="SpellCaster" type="Node" parent="."]
+script = ExtResource("16_spell_caster")
+
+[node name="InkManager" type="Node" parent="."]
+script = ExtResource("10_ink_manager")
+
+[node name="BuffManager" type="Node" parent="."]
+script = ExtResource("11_buff_manager")
+
+[node name="ArmyManager" type="Node" parent="."]
+script = ExtResource("12_army_manager")
+
+[node name="EdgeTelegraph" type="Node2D" parent="."]
+z_index = 4
+script = ExtResource("13_edge_telegraph")
+
+[node name="BattleManager" type="Node" parent="."]
+script = ExtResource("14_battle_manager")
+
+[node name="ManipulationController" type="Node2D" parent="."]
+z_index = 6
+script = ExtResource("15_manipulation")
+
+[node name="ArenaEffects" type="Node" parent="."]
+script = ExtResource("17_arena_effects")
+
+[node name="SolidLayer" type="TileMapLayer" parent="."]
+modulate = Color(0.5, 0.5, 0.5, 1)
+tile_set = ExtResource("3_tileset")
+
+[node name="SplotchParticles" type="CPUParticles2D" parent="."]
+material = SubResource("ShaderMaterial_teardrop")
+emitting = false
+amount = 12
+texture = SubResource("GradientTexture2D_splotch_drop")
+lifetime = 0.4
+one_shot = true
+explosiveness = 0.95
+emission_shape = 3
+emission_rect_extents = Vector2(12, 12)
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 50.0
+initial_velocity_max = 115.0
+damping_min = 90.0
+damping_max = 140.0
+scale_amount_min = 0.55
+scale_amount_max = 1.25
+scale_amount_curve = SubResource("Curve_splotch_scale")
+color = Color(0, 0, 0, 1)
+color_ramp = SubResource("Gradient_splotch_fade")
+
+[node name="Player" parent="." instance=ExtResource("4_player_scene")]
+position = Vector2(16, 16)
+
+[node name="AmbientParticles" type="CPUParticles2D" parent="."]
+position = Vector2(16, 16)
+amount = 45
+texture = SubResource("GradientTexture2D_ambient_speck")
+lifetime = 2.4
+preprocess = 2.0
+emission_shape = 3
+emission_rect_extents = Vector2(450, 260)
+spread = 180.0
+gravity = Vector2(0, 0)
+initial_velocity_min = 3.0
+initial_velocity_max = 10.0
+damping_min = 1.5
+damping_max = 4.0
+scale_amount_min = 1.2
+scale_amount_max = 2.6
+scale_amount_curve = SubResource("Curve_ambient_scale")
+color = Color(0, 0, 0, 1)
+color_ramp = SubResource("Gradient_ambient_fade")
+
+[node name="HazeLayer" type="CanvasLayer" parent="."]
+
+[node name="HazeRect" type="ColorRect" parent="HazeLayer"]
+material = SubResource("ShaderMaterial_screen_haze")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="GridLayer" type="CanvasLayer" parent="."]
+layer = 2
+follow_viewport_enabled = true
+
+[node name="GridDots" type="ColorRect" parent="GridLayer"]
+material = SubResource("ShaderMaterial_grid_dots")
+offset_left = -6400.0
+offset_top = -6400.0
+offset_right = 6400.0
+offset_bottom = 6400.0
+mouse_filter = 2
+
+[node name="HUD" parent="." instance=ExtResource("5_hud_scene")]

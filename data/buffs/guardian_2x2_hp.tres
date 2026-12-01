@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuffDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/buff_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"guardian_2x2_hp"
+display_name = "2x2 Bastion Core"
+description = "Guardian armies containing a 2x2 block gain +5 HP per pixel."
+category = 0
+target_role_id = &"guardian"
+pattern_id = &"block_2x2"
+stat_target = 2
+value = 5.0
+hard_cap = 0.0
+cost_ink = 4
+duration_waves = 0
+rarity_weight = 1.0

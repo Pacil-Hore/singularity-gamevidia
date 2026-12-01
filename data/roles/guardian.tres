@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RoleDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/role_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"guardian"
+display_name = "Guardian"
+description = "Protector unit. Requires a tethered host; absorbs up to 50% of damage to nearby allies and player."
+hp_per_pixel = 15.0
+special_ability_id = &"absorb_aura"
+aura_radius_px = 96.0
+ability_rate = 0.5
+requires_tethered_host = true
+default_petak_size = Vector2i(3, 3)
+custom_petak_cells = Array[Vector2i]([])
+unlocked_by_default = true
+visual_tint = Color(0.12, 0.12, 0.14, 1)

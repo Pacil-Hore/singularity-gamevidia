@@ -1,0 +1,319 @@
+@tool
+class_name PetakPlot
+extends Node2D
+## Scene-baked drawing plot (petak) on the grid (D-01, C-04).
+## Pure spatial/drawing plot: tracks allowed, protected, and drawn cells and emits signals only.
+
+signal cells_changed(petak_id: StringName, local_cells: Array[Vector2i])
+signal active_state_changed(petak_id: StringName, is_active: bool)
+
+@export var petak_id: StringName = &"army_1":
+	set(value):
+		petak_id = value
+		_refresh_visuals()
+
+@export var display_label: String = "":
+	set(value):
+		display_label = value
+		_refresh_visuals()
+
+## Optional RoleDef used only for footprint size/label convenience in editor & runtime.
+@export var role_def: RoleDef:
+	set(value):
+		role_def = value
+		_apply_role_footprint()
+		_refresh_visuals()
+
+@export var use_role_footprint: bool = true:
+	set(value):
+		use_role_footprint = value
+		_apply_role_footprint()
+		_refresh_visuals()
+
+@export var grid_size: Vector2i = Vector2i(4, 4):
+	set(value):
+		grid_size = Vector2i(maxi(1, value.x), maxi(1, value.y))
+		_rebuild_allowed_local()
+		_refresh_visuals()
+
+## Optional custom cell mask relative to petak origin (0, 0) for L-shaped/hollow petaks (L-04).
+@export var custom_local_cells: Array[Vector2i] = []:
+	set(value):
+		custom_local_cells = value
+		_rebuild_allowed_local()
+		_refresh_visuals()
+
+## Locked cells relative to petak origin (0, 0) that cannot be drawn on or erased (C-04).
+@export var protected_local_cells: Array[Vector2i] = []:
+	set(value):
+		protected_local_cells = value
+		_rebuild_protected_local()
+		_refresh_visuals()
+
+@export_group("Visuals")
+@export var tile_size: int = 32:
+	set(value):
+		tile_size = maxi(4, value)
+		_refresh_visuals()
+@export var border_width: float = 2.0
+@export var idle_border_color: Color = Color(0.25, 0.25, 0.28, 0.65)
+@export var active_border_color: Color = Color(0.05, 0.05, 0.06, 1.0)
+@export var idle_fill_color: Color = Color(0.0, 0.0, 0.0, 0.03)
+@export var active_fill_color: Color = Color(0.0, 0.0, 0.0, 0.08)
+@export var protected_fill_color: Color = Color(0.55, 0.15, 0.15, 0.22)
+
+@onready var title_label: Label = get_node_or_null("TitleLabel") as Label
+
+var origin_cell: Vector2i = Vector2i.ZERO
+var is_active: bool = false
+
+var _allowed_local: Array[Vector2i] = []
+var _allowed_local_set: Dictionary = {}
+var _protected_local_set: Dictionary = {}
+var _drawn_local_set: Dictionary = {}
+var _recalled_local_set: Dictionary = {}
+var _reference_layer: TileMapLayer
+
+
+func _ready() -> void:
+	if not Engine.is_editor_hint():
+		add_to_group("petak_plots")
+	_apply_role_footprint()
+	_rebuild_allowed_local()
+	_rebuild_protected_local()
+	_refresh_visuals()
+
+
+## Aligns this petak to the nearest grid cell on reference_layer and caches world cell mappings.
+func sync_to_grid(reference_layer: TileMapLayer) -> void:
+	_reference_layer = reference_layer
+	if _reference_layer == null:
+		return
+
+	var ts := float(tile_size)
+	var local_in_ref := _reference_layer.to_local(global_position)
+	# Petak origin sits at the top-left corner of origin_cell; map center sits at +ts*0.5.
+	origin_cell = _reference_layer.local_to_map(local_in_ref + Vector2(ts * 0.5, ts * 0.5))
+	var aligned_tl := _reference_layer.map_to_local(origin_cell) - Vector2(ts * 0.5, ts * 0.5)
+	global_position = _reference_layer.to_global(aligned_tl)
+	_refresh_visuals()
+
+
+## Configures this petak from a StageDef's PetakPlacement entry.
+func configure_from_placement(placement: PetakPlacement, resolved_role: RoleDef, reference_layer: TileMapLayer) -> void:
+	petak_id = placement.petak_id
+	role_def = resolved_role
+	use_role_footprint = placement.override_cells.is_empty()
+	if not placement.override_cells.is_empty():
+		custom_local_cells = placement.override_cells.duplicate()
+	protected_local_cells = placement.protected_cells.duplicate()
+
+	if reference_layer != null:
+		var ts := float(tile_size)
+		var aligned_tl := reference_layer.map_to_local(placement.grid_origin) - Vector2(ts * 0.5, ts * 0.5)
+		global_position = reference_layer.to_global(aligned_tl)
+	sync_to_grid(reference_layer)
+
+
+func contains_world_cell(world_cell: Vector2i) -> bool:
+	return _allowed_local_set.has(world_cell - origin_cell)
+
+
+func is_protected_world_cell(world_cell: Vector2i) -> bool:
+	return _protected_local_set.has(world_cell - origin_cell)
+
+
+func has_drawn_world_cell(world_cell: Vector2i) -> bool:
+	return _drawn_local_set.has(world_cell - origin_cell)
+
+
+func can_draw_world_cell(world_cell: Vector2i) -> bool:
+	var local := world_cell - origin_cell
+	return _allowed_local_set.has(local) and not _protected_local_set.has(local) and not _drawn_local_set.has(local)
+
+
+func can_erase_world_cell(world_cell: Vector2i) -> bool:
+	var local := world_cell - origin_cell
+	return _allowed_local_set.has(local) and not _protected_local_set.has(local) and _drawn_local_set.has(local)
+
+
+func is_recalled_world_cell(world_cell: Vector2i) -> bool:
+	return _recalled_local_set.has(world_cell - origin_cell)
+
+
+func has_recalled_cells() -> bool:
+	return not _recalled_local_set.is_empty()
+
+
+## Updates a cell's drawn state inside this petak and emits pure spatial signals.
+func set_world_cell_drawn(world_cell: Vector2i, drawn: bool) -> bool:
+	var local := world_cell - origin_cell
+	if not _allowed_local_set.has(local) or _protected_local_set.has(local):
+		return false
+
+	if drawn:
+		if _drawn_local_set.has(local):
+			return false
+		_drawn_local_set[local] = true
+	else:
+		if not _drawn_local_set.has(local):
+			return false
+		_drawn_local_set.erase(local)
+		_recalled_local_set.erase(local)
+
+	_emit_cells_changed()
+	return true
+
+
+## Loads saved cells from a previously deployed army so erasing them gives no ink refund.
+func load_recalled_local_cells(local_cells: Array[Vector2i]) -> void:
+	_drawn_local_set.clear()
+	_recalled_local_set.clear()
+	for local: Vector2i in local_cells:
+		if _allowed_local_set.has(local) and not _protected_local_set.has(local):
+			_drawn_local_set[local] = true
+			_recalled_local_set[local] = true
+	_emit_cells_changed()
+
+
+func clear_drawn_cells() -> void:
+	if _drawn_local_set.is_empty() and _recalled_local_set.is_empty():
+		return
+	_drawn_local_set.clear()
+	_recalled_local_set.clear()
+	_emit_cells_changed()
+
+
+func get_drawn_local_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for local: Vector2i in _drawn_local_set.keys():
+		out.append(local)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.y < b.y or (a.y == b.y and a.x < b.x)
+	)
+	return out
+
+
+func get_drawn_world_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for local: Vector2i in get_drawn_local_cells():
+		out.append(origin_cell + local)
+	return out
+
+
+func get_allowed_local_cells() -> Array[Vector2i]:
+	return _allowed_local.duplicate()
+
+
+func get_world_center() -> Vector2:
+	var bounds := ShapeUtils.get_bounds(_allowed_local)
+	if bounds.size == Vector2i.ZERO:
+		return global_position
+	var ts := float(tile_size)
+	return global_position + (Vector2(bounds.position) + Vector2(bounds.size) * 0.5) * ts
+
+
+func set_active(active: bool) -> void:
+	if is_active == active:
+		return
+	is_active = active
+	_refresh_visuals()
+	active_state_changed.emit(petak_id, is_active)
+
+
+## Expands rectangular petak capacity by +cols / +rows (E-08).
+func expand_grid(add_cols: int, add_rows: int) -> void:
+	custom_local_cells.clear()
+	use_role_footprint = false
+	grid_size = Vector2i(maxi(1, grid_size.x + add_cols), maxi(1, grid_size.y + add_rows))
+
+
+func _emit_cells_changed() -> void:
+	var snapshot := get_drawn_local_cells()
+	cells_changed.emit(petak_id, snapshot)
+	if not Engine.is_editor_hint() and EventBus != null:
+		EventBus.petak_cells_changed.emit(petak_id, snapshot)
+
+
+func _apply_role_footprint() -> void:
+	if not use_role_footprint or role_def == null:
+		return
+	if not role_def.custom_petak_cells.is_empty():
+		custom_local_cells = role_def.custom_petak_cells.duplicate()
+	else:
+		custom_local_cells = []
+		grid_size = role_def.default_petak_size
+
+
+func _rebuild_allowed_local() -> void:
+	_allowed_local.clear()
+	_allowed_local_set.clear()
+
+	if not custom_local_cells.is_empty():
+		for c: Vector2i in custom_local_cells:
+			if not _allowed_local_set.has(c):
+				_allowed_local_set[c] = true
+				_allowed_local.append(c)
+	else:
+		for x in range(grid_size.x):
+			for y in range(grid_size.y):
+				var c := Vector2i(x, y)
+				_allowed_local_set[c] = true
+				_allowed_local.append(c)
+
+
+func _rebuild_protected_local() -> void:
+	_protected_local_set.clear()
+	for c: Vector2i in protected_local_cells:
+		_protected_local_set[c] = true
+
+
+func _refresh_visuals() -> void:
+	if title_label != null:
+		var title_text := display_label
+		if title_text.is_empty():
+			if role_def != null and not role_def.display_name.is_empty():
+				if not custom_local_cells.is_empty():
+					title_text = "%s (%d slots)" % [role_def.display_name, _allowed_local.size()]
+				else:
+					title_text = "%s (%dx%d)" % [role_def.display_name, grid_size.x, grid_size.y]
+			else:
+				title_text = String(petak_id)
+		title_label.text = title_text
+		title_label.modulate = active_border_color if is_active else idle_border_color
+	queue_redraw()
+
+
+func _draw() -> void:
+	if _allowed_local.is_empty():
+		return
+
+	var ts := float(tile_size)
+	var fill_col := active_fill_color if is_active else idle_fill_color
+	var border_col := active_border_color if is_active else idle_border_color
+	var pad := border_width * 0.5
+
+	for c: Vector2i in _allowed_local:
+		var rect := Rect2(Vector2(c) * ts, Vector2(ts, ts))
+		if _protected_local_set.has(c):
+			draw_rect(rect, protected_fill_color, true)
+			draw_line(rect.position + Vector2(4, 4), rect.end - Vector2(4, 4), protected_fill_color * 1.4, 1.5)
+			draw_line(rect.position + Vector2(ts - 4, 4), rect.position + Vector2(4, ts - 4), protected_fill_color * 1.4, 1.5)
+		else:
+			draw_rect(rect, fill_col, true)
+
+	# Draw merged outer border along exposed cell edges (supports arbitrary/asymmetric shapes).
+	for c: Vector2i in _allowed_local:
+		var top_left := Vector2(c) * ts
+		var top_right := top_left + Vector2(ts, 0.0)
+		var bottom_left := top_left + Vector2(0.0, ts)
+		var bottom_right := top_left + Vector2(ts, ts)
+
+		if not _allowed_local_set.has(c + Vector2i.UP):
+			draw_line(top_left + Vector2(-pad, 0.0), top_right + Vector2(pad, 0.0), border_col, border_width)
+		if not _allowed_local_set.has(c + Vector2i.DOWN):
+			draw_line(bottom_left + Vector2(-pad, 0.0), bottom_right + Vector2(pad, 0.0), border_col, border_width)
+		if not _allowed_local_set.has(c + Vector2i.LEFT):
+			draw_line(top_left + Vector2(0.0, -pad), bottom_left + Vector2(0.0, pad), border_col, border_width)
+		if not _allowed_local_set.has(c + Vector2i.RIGHT):
+			draw_line(top_right + Vector2(0.0, -pad), bottom_right + Vector2(0.0, pad), border_col, border_width)

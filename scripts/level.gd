@@ -1,27 +1,23 @@
 extends Node2D
-## Main level controller managing tile rules, drawing/erasing, splotch particles,
-## screen haze, ambient particles, grid dots toggle, mode switching, and smooth zoom.
-##
-## What to edit in the Inspector (TestLevel.tscn):
-## - Drawing Rules group: starting_mode, draw_on_move, drawn_tiles_walkable, draw_source_id, draw_atlas_coords.
-## - Grid group: show_grid_dots (also toggled in-game via the toggle_grid Input Map action, default G).
-## - Zoom group: min_zoom, max_zoom, default_zoom, zoom_step, zoom_smooth_speed.
-## - Background -> Color: Solid paper background color.
-## - GridLayer/GridDots -> Material -> Shader Parameters: dot_color, dot_size, tile_size, background_color.
-## - HazeLayer/HazeRect -> Material -> Shader Parameters: distortion, wave_scale, wave_speed, grain.
-## - DrawLayer / SolidLayer / StencilLayer -> Modulate: Layer colors and stencil transparency.
-## - SplotchParticles / AmbientParticles: Color, amount, lifetime, velocity, and scale curves.
-## - SolidLayer / StencilLayer: Paint border, obstacles, and stencil shapes directly in the 2D TileMap editor.
+## Stage coordinator tying together grid drawing, petak plots, pattern detection,
+## ink economy, army deployment, battle waves, and HUD modals.
+
+signal active_petak_changed(petak: PetakPlot)
 
 enum Mode { WALK, DRAW, ERASE }
 
-const StencilEntityScript := preload("res://scripts/stencil_entity.gd")
 const InteractPromptScript := preload("res://scripts/interact_prompt.gd")
+const PetakPlotScene := preload("res://scenes/world/PetakPlot.tscn")
+
+@export_group("Stage")
+@export var stage_def_override: StageDef
+@export_file("*.tscn") var title_screen_scene: String = "res://scenes/ui/TitleScreen.tscn"
 
 @export_group("Drawing Rules")
 @export var starting_mode: Mode = Mode.WALK
 @export var draw_on_move: bool = true
 @export var drawn_tiles_walkable: bool = true
+@export var restrict_drawing_to_petaks: bool = true
 @export var draw_source_id: int = 0
 @export var draw_atlas_coords: Vector2i = Vector2i.ZERO
 
@@ -32,17 +28,22 @@ const InteractPromptScript := preload("res://scripts/interact_prompt.gd")
 		if is_node_ready() and grid_layer:
 			grid_layer.visible = show_grid_dots
 
-@export_group("Zoom")
-@export_range(0.15, 4.0, 0.05) var min_zoom: float = 0.25
-@export_range(0.25, 4.0, 0.05) var max_zoom: float = 2.0
-@export_range(0.15, 4.0, 0.05) var default_zoom: float = 0.6
-@export_range(0.02, 1.0, 0.01) var zoom_step: float = 0.15
-@export_range(0.5, 30.0, 0.5) var zoom_smooth_speed: float = 5.0
+@export_group("Debug")
+@export var debug_log_events: bool = true
 
 @onready var draw_layer: TileMapLayer = $DrawLayer
 @onready var error_overlay: Node2D = $ErrorOverlay
 @onready var solid_layer: TileMapLayer = $SolidLayer
-@onready var stencil_layer: TileMapLayer = $StencilLayer
+@onready var pattern_detector: PatternDetector = get_node_or_null("PatternDetector") as PatternDetector
+@onready var rune_pattern_detector: PatternDetector = get_node_or_null("RunePatternDetector") as PatternDetector
+@onready var spell_caster: SpellCaster = get_node_or_null("SpellCaster") as SpellCaster
+@onready var ink_manager: InkManager = get_node_or_null("InkManager") as InkManager
+@onready var buff_manager: BuffManager = get_node_or_null("BuffManager") as BuffManager
+@onready var army_manager: ArmyManager = get_node_or_null("ArmyManager") as ArmyManager
+@onready var edge_telegraph: EdgeTelegraph = get_node_or_null("EdgeTelegraph") as EdgeTelegraph
+@onready var battle_manager: BattleManager = get_node_or_null("BattleManager") as BattleManager
+@onready var manipulation_controller: ManipulationController = get_node_or_null("ManipulationController") as ManipulationController
+@onready var arena_effects: ArenaEffects = get_node_or_null("ArenaEffects") as ArenaEffects
 @onready var splotch_particles: CPUParticles2D = $SplotchParticles
 @onready var player: Node2D = $Player
 @onready var ambient_particles: CPUParticles2D = $AmbientParticles
@@ -52,10 +53,16 @@ const InteractPromptScript := preload("res://scripts/interact_prompt.gd")
 @onready var hud: CanvasLayer = $HUD
 
 var current_mode: Mode = Mode.WALK
-var target_zoom: float = 1.0
-var _default_wander_bounds: Rect2 = Rect2()
+var active_petak: PetakPlot = null
+
+var _arena_bounds: Rect2 = Rect2()
 var _interact_prompt: Node2D
 var _current_interact_target: Node2D
+var _petaks: Array[PetakPlot] = []
+var _nearby_inspect_army: ArmyEntity = null
+var _known_patterns_by_petak: Dictionary = {}
+var _suppress_pop_for_petak: Dictionary = {}
+var _terrain_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -67,34 +74,72 @@ func _ready() -> void:
 		(grid_dots.material as ShaderMaterial).set_shader_parameter("tile_size", float(GameConfig.TILE_SIZE))
 	grid_layer.visible = show_grid_dots
 
-	var start_cell := draw_layer.local_to_map(player.position)
+	if EventBus != null:
+		EventBus.log_to_console = debug_log_events
+
+	_arena_bounds = _compute_arena_bounds()
+	var active_stage := _resolve_active_stage()
+
 	player.walk_check = can_walk
 	player.black_tile_check = is_drawn_tile
-	player.snap_to_cell(start_cell)
+	player.snap_to_cell(active_stage.player_spawn_cell if active_stage != null else draw_layer.local_to_map(player.position))
 	player.stepped_onto.connect(_on_player_stepped_onto)
 	player.action_requested.connect(_on_player_action_requested)
 
-	if hud:
-		if hud.has_signal("dialogue_opened"):
-			hud.dialogue_opened.connect(func() -> void: player.controls_locked = true)
-		if hud.has_signal("dialogue_closed"):
-			hud.dialogue_closed.connect(func() -> void: player.set_deferred("controls_locked", false))
+	if arena_effects != null:
+		arena_effects.setup(player, ambient_particles, splotch_particles, haze_rect, self)
 
-	_default_wander_bounds = _compute_default_wander_bounds()
-	for node in get_tree().get_nodes_in_group("stencil_entities"):
-		if is_instance_of(node, StencilEntityScript):
-			node.rebuild_grid_data(draw_layer)
-			if hud and hud.has_method("show_dialogue"):
-				node.dialogue_requested.connect(hud.show_dialogue)
+	_connect_hud()
+	_init_petaks(active_stage)
+
+	if pattern_detector != null:
+		pattern_detector.scan_completed.connect(_on_pattern_scan_completed)
+
+	if army_manager != null:
+		army_manager.arena_bounds = _arena_bounds
+		army_manager.solid_cell_check = func(world_pos: Vector2) -> bool:
+			var cell := draw_layer.local_to_map(draw_layer.to_local(world_pos))
+			return solid_layer.get_cell_source_id(cell) != -1
+		for p: PetakPlot in _petaks:
+			_suppress_pop_for_petak[p.petak_id] = true
+		army_manager.restore_saved_blueprints_to_petaks(_petaks, draw_layer, draw_source_id, draw_atlas_coords)
+		_suppress_pop_for_petak.clear()
+
+	if manipulation_controller != null:
+		manipulation_controller.setup(
+			player, army_manager, _petaks,
+			func() -> bool: return battle_manager == null or battle_manager.is_prep_or_inter_wave()
+		)
+		manipulation_controller.recall_requested.connect(_on_lasso_recall_requested)
+
+	if ink_manager != null:
+		if active_stage != null:
+			var carry := RunState.run_ink if (RunState != null and RunState.run_ink >= 0) else 0
+			ink_manager.reset(carry + active_stage.starting_ink)
+		hud.set_ink(ink_manager.ink)
+
+	if player.has_signal("hp_changed"):
+		player.hp_changed.connect(func(cur: float, mx: float) -> void: hud.set_player_hp(cur, mx))
+		hud.set_player_hp(player.current_hp, player.max_hp)
+
+	if battle_manager != null:
+		battle_manager.phase_changed.connect(_on_battle_phase_changed)
+		battle_manager.wave_updated.connect(_on_battle_wave_updated)
+		battle_manager.setup(active_stage, solid_layer, ink_manager, player, edge_telegraph, self, buff_manager)
+
+	if spell_caster != null:
+		spell_caster.setup(rune_pattern_detector, ink_manager, draw_layer, player, self, _consume_terrain_cells)
+		spell_caster.cooldowns_updated.connect(func(cds: Dictionary) -> void:
+			var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+			hud.set_battle_spells_visible(is_battle, cds)
+		)
+
+	if buff_manager != null:
+		buff_manager.buffs_changed.connect(_on_buffs_changed)
 
 	_set_mode(starting_mode)
-
-	target_zoom = clampf(default_zoom, min_zoom, max_zoom)
-	if player.camera:
-		player.camera.zoom = Vector2.ONE * target_zoom
-
-	_sync_ambient_particles()
-	_evaluate_stencils()
+	_update_active_petak(player.grid_cell)
+	_refresh_stat_preview()
 
 	_interact_prompt = get_node_or_null("InteractPrompt") as Node2D
 	if _interact_prompt == null:
@@ -103,19 +148,29 @@ func _ready() -> void:
 		add_child(_interact_prompt)
 
 
-func _process(delta: float) -> void:
-	if player.camera:
-		var t := 1.0 - exp(-zoom_smooth_speed * delta)
-		player.camera.zoom = player.camera.zoom.lerp(Vector2.ONE * target_zoom, t)
-	_sync_ambient_particles()
+func _process(_delta: float) -> void:
 	_update_interact_prompt()
+	_update_nearby_army_inspect()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and not player.controls_locked:
-		if _current_interact_target != null and is_instance_valid(_current_interact_target):
-			target_zoom = clampf(default_zoom, min_zoom, max_zoom)
-			_current_interact_target.interact(player)
+	var controls_free: bool = not bool(player.get("controls_locked"))
+	if event.is_action_pressed("deploy") and controls_free:
+		_try_deploy_active_petak()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("lasso") and controls_free:
+		if manipulation_controller != null:
+			manipulation_controller.toggle_lasso()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("tether") and controls_free:
+		if manipulation_controller != null:
+			manipulation_controller.toggle_tether()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("interact") and controls_free:
+		if _current_interact_target is ArmyEntity:
+			var army := _current_interact_target as ArmyEntity
+			var refund := ink_manager.get_recycle_refund(army.get_pixel_count()) if ink_manager != null else 0
+			hud.show_army_actions(army, refund)
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("mode_walk"):
 		_set_mode(Mode.WALK)
@@ -123,15 +178,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_mode(Mode.DRAW)
 	elif event.is_action_pressed("mode_erase"):
 		_set_mode(Mode.ERASE)
+	elif event.is_action_pressed("draw_action") or event.is_action_released("draw_action"):
+		_sync_battle_slowdown()
 	elif event.is_action_pressed("toggle_grid"):
 		show_grid_dots = not show_grid_dots
-	elif event.is_action_pressed("zoom_in"):
-		target_zoom = clampf(target_zoom * (1.0 + zoom_step), min_zoom, max_zoom)
-	elif event.is_action_pressed("zoom_out"):
-		target_zoom = clampf(target_zoom / (1.0 + zoom_step), min_zoom, max_zoom)
+	elif event.is_action_pressed("zoom_in") and arena_effects != null:
+		arena_effects.zoom_in()
+	elif event.is_action_pressed("zoom_out") and arena_effects != null:
+		arena_effects.zoom_out()
 
 
-## Returns true if the player can step onto this grid cell.
 func can_walk(cell: Vector2i) -> bool:
 	if solid_layer.get_cell_source_id(cell) != -1:
 		return false
@@ -140,68 +196,124 @@ func can_walk(cell: Vector2i) -> bool:
 	return true
 
 
-## Returns true if a tile can be drawn at this grid cell.
 func can_draw(cell: Vector2i) -> bool:
-	if solid_layer.get_cell_source_id(cell) != -1:
+	if solid_layer.get_cell_source_id(cell) != -1 or draw_layer.get_cell_source_id(cell) != -1:
 		return false
-	return draw_layer.get_cell_source_id(cell) == -1
+	if not restrict_drawing_to_petaks:
+		return true
+	var petak := find_petak_at_cell(cell)
+	if petak != null:
+		if army_manager != null and army_manager.has_deployed_army(petak.petak_id):
+			return false
+		return petak.can_draw_world_cell(cell)
+	return battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
 
 
-## Returns true if a drawn tile exists at this grid cell.
 func is_drawn_tile(cell: Vector2i) -> bool:
 	return draw_layer.get_cell_source_id(cell) != -1
 
 
-## Returns true if a drawn tile at this grid cell can be erased.
 func can_erase(cell: Vector2i) -> bool:
-	if solid_layer.get_cell_source_id(cell) != -1:
+	if solid_layer.get_cell_source_id(cell) != -1 or draw_layer.get_cell_source_id(cell) == -1:
 		return false
-	return draw_layer.get_cell_source_id(cell) != -1
+	if not restrict_drawing_to_petaks:
+		return true
+	var petak := find_petak_at_cell(cell)
+	if petak != null:
+		return petak.can_erase_world_cell(cell)
+	return _terrain_cells.has(cell)
+
+
+func find_petak_at_cell(cell: Vector2i) -> PetakPlot:
+	for petak: PetakPlot in _petaks:
+		if is_instance_valid(petak) and petak.contains_world_cell(cell):
+			return petak
+	return null
+
+
+func find_petak_by_id(petak_id: StringName) -> PetakPlot:
+	for petak: PetakPlot in _petaks:
+		if is_instance_valid(petak) and petak.petak_id == petak_id:
+			return petak
+	return null
+
+
+func _connect_hud() -> void:
+	if hud == null:
+		return
+	hud.dialogue_opened.connect(func() -> void: player.controls_locked = true)
+	hud.dialogue_closed.connect(func() -> void: player.set_deferred("controls_locked", false))
+	hud.modal_opened.connect(func() -> void: player.controls_locked = true)
+	hud.modal_closed.connect(func() -> void: player.set_deferred("controls_locked", false))
+	hud.deploy_pressed.connect(_try_deploy_active_petak)
+	hud.army_recall_requested.connect(_on_army_recall_requested)
+	hud.army_recycle_confirmed.connect(_on_army_recycle_confirmed)
+	hud.start_wave_pressed.connect(func() -> void:
+		if battle_manager != null:
+			battle_manager.start_next_wave()
+	)
+	hud.retry_pressed.connect(_on_retry_pressed)
+	hud.next_stage_pressed.connect(_on_next_stage_pressed)
+	hud.title_screen_pressed.connect(_on_title_screen_pressed)
+	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
+	hud.buff_shop_closed.connect(_refresh_stat_preview)
 
 
 func _on_player_stepped_onto(cell: Vector2i) -> void:
+	_update_active_petak(cell)
 	if draw_on_move:
-		_apply_mode_to_cell(cell)
+		var effective_mode := Mode.DRAW if (current_mode == Mode.WALK and Input.is_action_pressed("draw_action")) else current_mode
+		_apply_mode_to_cell(cell, effective_mode)
 
 
 func _on_player_action_requested(cell: Vector2i) -> void:
-	_apply_mode_to_cell(cell)
+	var effective_mode := Mode.DRAW if current_mode == Mode.WALK else current_mode
+	_apply_mode_to_cell(cell, effective_mode)
 
 
-func _apply_mode_to_cell(cell: Vector2i) -> void:
+func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> void:
 	var changed := false
-	match current_mode:
+	var petak := find_petak_at_cell(cell)
+	match mode_override:
 		Mode.DRAW:
 			if can_draw(cell):
+				if petak != null and ink_manager != null and not ink_manager.spend(ink_manager.get_pixel_cost()):
+					FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
+					return
 				draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
+				if petak != null:
+					petak.set_world_cell_drawn(cell, true)
+				else:
+					_terrain_cells[cell] = true
+					_scan_terrain_runes()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
 				_spawn_splotch(cell)
 				changed = true
 		Mode.ERASE:
 			if can_erase(cell):
+				var was_recalled := petak != null and petak.is_recalled_world_cell(cell)
 				draw_layer.erase_cell(cell)
+				if petak != null:
+					petak.set_world_cell_drawn(cell, false)
+					if ink_manager != null and not was_recalled:
+						ink_manager.add(ink_manager.get_pixel_cost())
+				elif _terrain_cells.has(cell):
+					_terrain_cells.erase(cell)
+					_scan_terrain_runes()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
 				changed = true
 	if changed:
-		_evaluate_stencils()
+		_refresh_stat_preview()
 
 
 func _spawn_splotch(cell: Vector2i) -> void:
-	_spawn_splotch_at_world(draw_layer.to_global(draw_layer.map_to_local(cell)))
+	if arena_effects != null:
+		arena_effects.spawn_splotch(draw_layer.to_global(draw_layer.map_to_local(cell)))
 
 
-func _spawn_splotch_at_world(world_pos: Vector2) -> void:
-	var burst := splotch_particles.duplicate() as CPUParticles2D
-	burst.global_position = world_pos
-	burst.one_shot = true
-	add_child(burst)
-	burst.finished.connect(burst.queue_free)
-	burst.emitting = true
-
-
-func _compute_default_wander_bounds() -> Rect2:
+func _compute_arena_bounds() -> Rect2:
 	var used := solid_layer.get_used_rect()
 	if used.size == Vector2i.ZERO:
 		return Rect2()
@@ -213,102 +325,384 @@ func _compute_default_wander_bounds() -> Rect2:
 	return Rect2(draw_layer.to_global(tl_local), Vector2(inner.size) * ts)
 
 
-func _evaluate_stencils() -> void:
-	var dormant_entities: Array = []
-	var all_dormant_cells: Dictionary = {}
+func _set_mode(new_mode: Mode) -> void:
+	current_mode = new_mode
+	_sync_battle_slowdown()
+	if current_mode == Mode.DRAW or current_mode == Mode.ERASE:
+		_apply_mode_to_cell(player.grid_cell)
 
-	for node in get_tree().get_nodes_in_group("stencil_entities"):
-		if is_instance_of(node, StencilEntityScript):
-			if node.is_dormant() and not node.world_cells.is_empty():
-				dormant_entities.append(node)
-				for c: Vector2i in node.world_cells:
-					all_dormant_cells[c] = node
 
-	var all_wrong_cells: Array[Vector2i] = []
-	var popped_any := false
+func _sync_battle_slowdown() -> void:
+	var is_battle: bool = battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+	var controls_free: bool = player != null and not bool(player.get("controls_locked"))
+	var holding_space_draw: bool = current_mode == Mode.WALK and Input.is_action_pressed("draw_action") and controls_free
+	var slowed: bool = is_battle and (current_mode == Mode.DRAW or holding_space_draw)
+	if battle_manager != null:
+		var slow_scale := DataRegistry.balance.battle_draw_time_scale if (DataRegistry != null and DataRegistry.balance != null) else 0.7
+		battle_manager.set_battle_time_scale(slow_scale if slowed else 1.0)
+	if hud != null:
+		hud.set_mode(Mode.DRAW if holding_space_draw else current_mode, slowed)
 
-	for entity in dormant_entities:
-		var wrong_for_entity: Array[Vector2i] = []
-		var filled_count := 0
 
-		for c: Vector2i in entity.world_cells:
-			if is_drawn_tile(c):
-				filled_count += 1
+func _resolve_active_stage() -> StageDef:
+	if stage_def_override != null:
+		if RunState != null:
+			RunState.current_stage_index = stage_def_override.stage_index
+		return stage_def_override
+	if DataRegistry != null and RunState != null:
+		for s: StageDef in DataRegistry.get_ordered_stages():
+			if s.stage_index == RunState.current_stage_index:
+				return s
+	return battle_manager.stage_def if battle_manager != null else null
 
-		for x in range(entity.check_bounds.position.x, entity.check_bounds.end.x):
-			for y in range(entity.check_bounds.position.y, entity.check_bounds.end.y):
-				var c := Vector2i(x, y)
-				if not is_drawn_tile(c):
-					continue
-				if entity.cell_set.has(c):
-					continue
-				if solid_layer.get_cell_source_id(c) != -1:
-					continue
-				if all_dormant_cells.has(c) and all_dormant_cells[c] != entity:
-					continue
-				wrong_for_entity.append(c)
 
-		if filled_count == entity.world_cells.size() and wrong_for_entity.is_empty():
-			for c: Vector2i in entity.world_cells:
-				draw_layer.erase_cell(c)
-			player.refresh_tile_visual()
-			_spawn_splotch_at_world(entity.world_center)
-			entity.pop_out(_default_wander_bounds)
-			popped_any = true
-		elif not wrong_for_entity.is_empty():
-			all_wrong_cells.append_array(wrong_for_entity)
+func _has_next_stage() -> bool:
+	if DataRegistry == null or RunState == null:
+		return false
+	for s: StageDef in DataRegistry.get_ordered_stages():
+		if s.stage_index > RunState.current_stage_index:
+			return true
+	return false
 
-	if popped_any:
-		_evaluate_stencils()
+
+func _init_petaks(stage: StageDef = null) -> void:
+	_petaks.clear()
+	var by_id: Dictionary = {}
+	for node in get_tree().get_nodes_in_group("petak_plots"):
+		if node is PetakPlot:
+			var petak := node as PetakPlot
+			petak.sync_to_grid(draw_layer)
+			_petaks.append(petak)
+			by_id[petak.petak_id] = petak
+
+	if stage != null and not stage.petaks.is_empty():
+		var petaks_container := get_node_or_null("Petaks") as Node2D
+		if petaks_container == null:
+			petaks_container = self
+		for placement: PetakPlacement in stage.petaks:
+			if placement == null:
+				continue
+			var role := DataRegistry.get_role(placement.role_id) if DataRegistry != null else null
+			var plot := by_id.get(placement.petak_id) as PetakPlot
+			if plot == null:
+				plot = PetakPlotScene.instantiate() as PetakPlot
+				petaks_container.add_child(plot)
+				_petaks.append(plot)
+			plot.configure_from_placement(placement, role, draw_layer)
+
+	for p: PetakPlot in _petaks:
+		if pattern_detector != null:
+			pattern_detector.connect_petak(p)
+
+
+func _update_active_petak(cell: Vector2i) -> void:
+	var next := find_petak_at_cell(cell)
+	if next == active_petak:
+		return
+	if active_petak != null and is_instance_valid(active_petak):
+		active_petak.set_active(false)
+	active_petak = next
+	if active_petak != null:
+		active_petak.set_active(true)
+	active_petak_changed.emit(active_petak)
+	_refresh_stat_preview()
+
+
+func _refresh_stat_preview() -> void:
+	if hud == null:
+		return
+	if active_petak == null:
+		_clear_near_miss_overlay()
+		if _nearby_inspect_army != null and is_instance_valid(_nearby_inspect_army):
+			var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
+			var rid := _nearby_inspect_army.role_def.id if _nearby_inspect_army.role_def != null else &""
+			var mods := buff_manager.get_modifiers_for_army(rid, _nearby_inspect_army.active_patterns) if buff_manager != null else {}
+			hud.show_deployed_army_preview(_nearby_inspect_army, can_edit, mods.get("active_labels", PackedStringArray()))
+			return
+		var empty_patterns: Array[StringName] = []
+		hud.update_stat_preview(null, {}, empty_patterns, {})
 		return
 
-	if error_overlay and error_overlay.has_method("set_wrong_cells"):
-		error_overlay.set_wrong_cells(all_wrong_cells, draw_layer)
+	if army_manager != null and army_manager.has_deployed_army(active_petak.petak_id):
+		_clear_near_miss_overlay()
+		var deployed_army := army_manager.get_deployed_army(active_petak.petak_id)
+		if deployed_army != null:
+			var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
+			var rid := deployed_army.role_def.id if deployed_army.role_def != null else &""
+			var mods := buff_manager.get_modifiers_for_army(rid, deployed_army.active_patterns) if buff_manager != null else {}
+			hud.show_deployed_army_preview(deployed_army, can_edit, mods.get("active_labels", PackedStringArray()))
+			return
+
+	var cells := active_petak.get_drawn_local_cells()
+	var found := pattern_detector.get_found_patterns(active_petak.petak_id) if pattern_detector != null else ([] as Array[StringName])
+	var near := pattern_detector.get_near_misses(active_petak.petak_id) if pattern_detector != null else {}
+	_update_near_miss_overlay(active_petak, near)
+	var role_id := active_petak.role_def.id if active_petak.role_def != null else &""
+	var mods := buff_manager.get_modifiers_for_army(role_id, found) if buff_manager != null else {}
+	var stats := StatCalculator.compute_stats(cells, active_petak.role_def, null, mods)
+	var needs_host := active_petak.role_def != null and active_petak.role_def.requires_tethered_host and (army_manager == null or not army_manager.has_host_army_for_guardian())
+	hud.update_stat_preview(active_petak, stats, found, near, false, active_petak.has_recalled_cells(), needs_host, mods.get("active_labels", PackedStringArray()))
+
+
+func _update_near_miss_overlay(petak: PetakPlot, near: Dictionary) -> void:
+	if error_overlay == null or not error_overlay.has_method("set_near_miss_cells"):
+		return
+	var world_cells: Array[Vector2i] = []
+	for pid: StringName in near.keys():
+		for local_c: Vector2i in near[pid]:
+			world_cells.append(petak.origin_cell + local_c)
+	error_overlay.set_near_miss_cells(world_cells, draw_layer)
+
+
+func _clear_near_miss_overlay() -> void:
+	if error_overlay == null or not error_overlay.has_method("set_near_miss_cells"):
+		return
+	var empty: Array[Vector2i] = []
+	error_overlay.set_near_miss_cells(empty, draw_layer)
+
+
+func _try_deploy_active_petak() -> void:
+	if active_petak == null or army_manager == null:
+		return
+	if army_manager.has_deployed_army(active_petak.petak_id):
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Already deployed!", Color(0.55, 0.25, 0.1, 1.0))
+		return
+	if active_petak.get_drawn_local_cells().is_empty():
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Draw >= 1 pixel first", Color(0.55, 0.25, 0.1, 1.0))
+		return
+	if active_petak.role_def != null and active_petak.role_def.requires_tethered_host and not army_manager.has_host_army_for_guardian():
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Deploy a host army first!", Color(0.75, 0.15, 0.15, 1.0))
+		return
+
+	var found_patterns := pattern_detector.get_found_patterns(active_petak.petak_id) if pattern_detector != null else ([] as Array[StringName])
+	var role_id := active_petak.role_def.id if active_petak.role_def != null else &""
+	var mods := buff_manager.get_modifiers_for_army(role_id, found_patterns) if buff_manager != null else {}
+	var deployed := army_manager.deploy_from_petak(active_petak, draw_layer, pattern_detector, mods)
+	if deployed == null:
+		return
+
+	deployed.battle_active = battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+	deployed.time_scale_multiplier = battle_manager.sim_time_scale if battle_manager != null else 1.0
+	if deployed.role_def != null and deployed.role_def.requires_tethered_host:
+		var host := army_manager.find_untethered_host(deployed.global_position)
+		if host != null:
+			deployed.tethered_partner = host
+			host.tethered_partner = deployed
+			deployed.refresh_role_label()
+			host.refresh_role_label()
+			if EventBus != null:
+				EventBus.armies_tethered.emit(deployed.army_id, host.army_id)
+	player.refresh_tile_visual()
+	if arena_effects != null:
+		arena_effects.spawn_splotch(deployed.global_position)
+	FloatingText.spawn(self, deployed.global_position + Vector2(0.0, -28.0), "Deployed!", Color(0.05, 0.05, 0.06, 1.0))
+	_refresh_stat_preview()
+
+
+func _on_army_recall_requested(army: ArmyEntity) -> void:
+	if army_manager == null or army == null or not is_instance_valid(army):
+		return
+	var petak := find_petak_by_id(army.source_petak_id)
+	if petak == null:
+		return
+	_suppress_pop_for_petak[petak.petak_id] = true
+	if army_manager.recall_army_to_petak(army, petak, draw_layer, draw_source_id, draw_atlas_coords):
+		player.refresh_tile_visual()
+		_refresh_stat_preview()
+
+
+func _on_lasso_recall_requested(army: ArmyEntity, petak: PetakPlot) -> void:
+	if army_manager == null or army == null or not is_instance_valid(army) or petak == null:
+		return
+	_suppress_pop_for_petak[petak.petak_id] = true
+	if army_manager.recall_army_to_petak(army, petak, draw_layer, draw_source_id, draw_atlas_coords):
+		player.refresh_tile_visual()
+		_refresh_stat_preview()
+
+
+func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
+	if army_manager == null or army == null or not is_instance_valid(army):
+		return
+	var pos := army.global_position
+	var refund := army_manager.recycle_army(army, ink_manager)
+	FloatingText.spawn(self, pos + Vector2(0.0, -24.0), "+%d Ink (Recycled)" % refund, Color(0.08, 0.35, 0.14, 1.0))
+	_refresh_stat_preview()
+
+
+func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
+	_sync_wave_hud()
+	_sync_battle_slowdown()
+	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
+	hud.set_battle_spells_visible(new_phase == BattleManager.Phase.BATTLE, cds)
+	if new_phase != BattleManager.Phase.BATTLE:
+		_clear_all_terrain_cells()
+		if spell_caster != null:
+			spell_caster.clear_barricades()
+	if manipulation_controller != null and (new_phase == BattleManager.Phase.VICTORY or new_phase == BattleManager.Phase.DEFEAT):
+		manipulation_controller.release_on_phase_change()
+
+	if new_phase == BattleManager.Phase.INTER_WAVE and buff_manager != null:
+		var offers := buff_manager.roll_offers(_petaks, 3)
+		if not offers.is_empty():
+			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
+	elif new_phase == BattleManager.Phase.VICTORY:
+		var remaining_ink := ink_manager.ink if ink_manager != null else 0
+		var stage_title := battle_manager.stage_def.display_name if (battle_manager != null and battle_manager.stage_def != null) else "Stage"
+		hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], _has_next_stage())
+	elif new_phase == BattleManager.Phase.DEFEAT:
+		hud.show_end_screen(false, battle_manager.defeat_reason, false)
+
+
+func _on_battle_wave_updated(_cur: int, _total: int) -> void:
+	_sync_wave_hud()
+
+
+func _sync_wave_hud() -> void:
+	if battle_manager == null or hud == null:
+		return
+	var phase_label := "Prep"
+	match battle_manager.current_phase:
+		BattleManager.Phase.BATTLE:
+			phase_label = "Battle"
+		BattleManager.Phase.INTER_WAVE:
+			phase_label = "Inter-Wave"
+		BattleManager.Phase.VICTORY:
+			phase_label = "Victory"
+		BattleManager.Phase.DEFEAT:
+			phase_label = "Defeat"
+	var wave_num := mini(battle_manager.current_wave_idx + 1, maxi(1, battle_manager.get_total_waves()))
+	hud.set_wave_ui(phase_label, wave_num, battle_manager.get_total_waves(), battle_manager.is_prep_or_inter_wave())
+
+
+func _on_next_stage_pressed() -> void:
+	if RunState != null:
+		if ink_manager != null:
+			RunState.run_ink = ink_manager.ink
+		RunState.current_stage_index += 1
+		if DataRegistry != null:
+			for s: StageDef in DataRegistry.get_ordered_stages():
+				if s.stage_index == RunState.current_stage_index and not s.scene_path.is_empty():
+					get_tree().change_scene_to_file(s.scene_path)
+					return
+	get_tree().reload_current_scene()
+
+
+func _on_retry_pressed() -> void:
+	if RunState != null and battle_manager != null and battle_manager.current_phase == BattleManager.Phase.VICTORY:
+		RunState.reset_run()
+		if DataRegistry != null:
+			var first := DataRegistry.get_stage(&"stage_01")
+			if first != null and not first.scene_path.is_empty():
+				get_tree().change_scene_to_file(first.scene_path)
+				return
+	get_tree().reload_current_scene()
+
+
+func _on_title_screen_pressed() -> void:
+	if not title_screen_scene.is_empty():
+		get_tree().change_scene_to_file(title_screen_scene)
+
+
+func _on_buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool = false) -> void:
+	if buff_manager == null or (battle_manager != null and battle_manager.current_phase != BattleManager.Phase.INTER_WAVE):
+		return
+	var status := buff_manager.try_purchase(buff, ink_manager, confirmed_overwrite)
+	if status == &"needs_confirm":
+		hud.show_buff_overwrite_confirm(buff, buff_manager.get_existing_subpixel_buff(buff))
+		return
+	if status == &"ok":
+		hud.close_buff_shop()
+		FloatingText.spawn(self, player.global_position + Vector2(0.0, -26.0), "Bought: %s" % buff.display_name, Color(0.1, 0.38, 0.15, 1.0))
+
+
+func _on_buffs_changed() -> void:
+	if buff_manager == null:
+		return
+	if army_manager != null:
+		for army: ArmyEntity in army_manager.get_all_deployed_armies():
+			var rid := army.role_def.id if army.role_def != null else &""
+			army.reapply_modifiers(buff_manager.get_modifiers_for_army(rid, army.active_patterns))
+	_refresh_stat_preview()
+
+
+func _on_pattern_scan_completed(army_id: StringName, found_ids: Array[StringName], _matched_cells: Dictionary) -> void:
+	var prev_set: Dictionary = _known_patterns_by_petak.get(army_id, {})
+	var next_set: Dictionary = {}
+	var has_new_pattern := false
+	for pid: StringName in found_ids:
+		next_set[pid] = true
+		if not prev_set.has(pid):
+			has_new_pattern = true
+	_known_patterns_by_petak[army_id] = next_set
+
+	var suppressed := _suppress_pop_for_petak.has(army_id)
+	_suppress_pop_for_petak.erase(army_id)
+
+	if active_petak != null and active_petak.petak_id == army_id:
+		_refresh_stat_preview()
+		if has_new_pattern and not suppressed:
+			hud.pop_pattern_label()
 
 
 func _update_interact_prompt() -> void:
 	_current_interact_target = _find_best_interact_target()
-	if _interact_prompt and _interact_prompt.has_method("set_target"):
+	if _interact_prompt != null and _interact_prompt.has_method("set_target"):
 		_interact_prompt.set_target(_current_interact_target)
 
 
 func _find_best_interact_target() -> Node2D:
-	if player == null or player.controls_locked:
+	if player == null or bool(player.get("controls_locked")):
 		return null
-
+	if battle_manager != null and not battle_manager.is_prep_or_inter_wave():
+		return null
 	var best_target: Node2D = null
 	var best_dist: float = INF
-	for node in get_tree().get_nodes_in_group("stencil_entities"):
-		if not is_instance_of(node, StencilEntityScript):
+	for node in get_tree().get_nodes_in_group("armies"):
+		if not (node is ArmyEntity):
 			continue
-		if not node.can_interact():
+		var army := node as ArmyEntity
+		if not army.can_interact():
 			continue
-		var dist: float = node.get_interact_distance_to(player.global_position)
-		if dist <= node.interact_range and dist < best_dist:
+		var dist := army.get_interact_distance_to(player.global_position)
+		if dist <= army.interact_range and dist < best_dist:
 			best_dist = dist
-			best_target = node
+			best_target = army
 	return best_target
 
 
-func _sync_ambient_particles() -> void:
-	var cam := player.camera as Camera2D
-	if cam == null:
+func _update_nearby_army_inspect() -> void:
+	if active_petak != null or player == null or army_manager == null:
+		_nearby_inspect_army = null
 		return
-
-	var cam_center: Vector2 = cam.get_screen_center_position()
-	var view_world_size: Vector2 = get_viewport_rect().size / cam.zoom
-	ambient_particles.global_position = cam_center
-	ambient_particles.emission_rect_extents = view_world_size * 0.5 + Vector2(64.0, 64.0)
-
-	if haze_rect.material is ShaderMaterial:
-		var mat := haze_rect.material as ShaderMaterial
-		mat.set_shader_parameter("world_view_size", view_world_size)
-		mat.set_shader_parameter("camera_pos", cam_center)
+	var nearest := army_manager.find_nearest_army(player.global_position, 48.0)
+	if nearest != _nearby_inspect_army:
+		_nearby_inspect_army = nearest
+		_refresh_stat_preview()
+	elif _nearby_inspect_army != null and is_instance_valid(_nearby_inspect_army):
+		_refresh_stat_preview()
 
 
-func _set_mode(new_mode: Mode) -> void:
-	current_mode = new_mode
-	if hud.has_method("set_mode"):
-		hud.set_mode(current_mode)
-	if current_mode == Mode.DRAW or current_mode == Mode.ERASE:
-		_apply_mode_to_cell(player.grid_cell)
+func _scan_terrain_runes() -> void:
+	if rune_pattern_detector == null:
+		return
+	var cells: Array[Vector2i] = []
+	for c: Vector2i in _terrain_cells.keys():
+		cells.append(c)
+	rune_pattern_detector.scan_cells(&"terrain", cells)
+
+
+func _consume_terrain_cells(cells: Array[Vector2i]) -> void:
+	for c: Vector2i in cells:
+		_terrain_cells.erase(c)
+		draw_layer.erase_cell(c)
+		_spawn_splotch(c)
+	player.refresh_tile_visual()
+
+
+func _clear_all_terrain_cells() -> void:
+	if _terrain_cells.is_empty():
+		return
+	for c: Vector2i in _terrain_cells.keys():
+		draw_layer.erase_cell(c)
+	_terrain_cells.clear()
+	player.refresh_tile_visual()

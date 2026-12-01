@@ -1,0 +1,16 @@
+[gd_scene format=4]
+
+[ext_resource type="Script" path="res://scripts/world/petak_plot.gd" id="1_petak_script"]
+
+[node name="PetakPlot" type="Node2D" groups=["petak_plots"]]
+z_index = -1
+script = ExtResource("1_petak_script")
+
+[node name="TitleLabel" type="Label" parent="."]
+offset_left = 0.0
+offset_top = -18.0
+offset_right = 160.0
+offset_bottom = -2.0
+theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
+theme_override_font_sizes/font_size = 12
+text = "Petak"

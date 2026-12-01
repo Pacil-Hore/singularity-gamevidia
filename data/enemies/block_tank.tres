@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/enemy_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"block_tank"
+display_name = "Block"
+counter_hint = "Heavy tank. Build high edge-ATK Strikers or flank with multiple units."
+pixel_mask = Array[Vector2i]([Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)])
+max_hp = 55.0
+attack_damage = 9.0
+attack_interval = 1.4
+move_speed = 28.0
+attack_range_px = 32.0
+ink_reward = 5
+ai_behavior_id = &"chase_nearest"
+destroys_pixels = false
+is_gold_variant_allowed = true
+target_army_bias = 1.4
+visual_color = Color(0.68, 0.1, 0.1, 1)
