@@ -56,7 +56,11 @@ func show_petak(
 	var hp := int(stats.get("max_hp", 0))
 	var atk := int(stats.get("atk", 0))
 	var spd := roundi(float(stats.get("speed", 0.0)))
-	stats_label.text = "PX: %d   HP: %d\nATK: %d  SPD: %d" % [px, hp, atk, spd]
+	var hp_str := str(hp)
+	if px > 0 and petak.recalled_current_hp >= 0.0:
+		var projected := ceili(petak.compute_redeploy_hp(px, float(hp), float(stats.get("hp_per_pixel", 10.0))))
+		hp_str = "%d/%d" % [projected, hp]
+	stats_label.text = "PX: %d   HP: %s\nATK: %d  SPD: %d" % [px, hp_str, atk, spd]
 
 	var rid := petak.role_def.id if petak.role_def != null else &""
 	_apply_subpixel_buffs(active_subpixel_buffs, rid)

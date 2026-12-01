@@ -60,6 +60,7 @@ static func compute_stats(
 		"edge_pixels": edge_pixels,
 		"width_tiles": width_tiles,
 		"height_tiles": height_tiles,
+		"hp_per_pixel": hp_per_px,
 		"max_hp": max_hp,
 		"atk": atk,
 		"speed": speed,

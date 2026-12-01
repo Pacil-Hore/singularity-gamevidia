@@ -72,6 +72,8 @@ var _allowed_local_set: Dictionary = {}
 var _protected_local_set: Dictionary = {}
 var _drawn_local_set: Dictionary = {}
 var _recalled_local_set: Dictionary = {}
+var recalled_current_hp: float = -1.0
+var recalled_pixel_count: int = 0
 var _reference_layer: TileMapLayer
 
 
@@ -160,27 +162,45 @@ func set_world_cell_drawn(world_cell: Vector2i, drawn: bool) -> bool:
 			return false
 		_drawn_local_set.erase(local)
 		_recalled_local_set.erase(local)
+		if _drawn_local_set.is_empty():
+			recalled_current_hp = -1.0
+			recalled_pixel_count = 0
 
 	_emit_cells_changed()
 	return true
 
 
-## Loads saved cells from a previously deployed army so erasing them gives no ink refund.
-func load_recalled_local_cells(local_cells: Array[Vector2i]) -> void:
+## Loads saved cells and HP snapshot from a recalled army so erasing gives no refund
+## and redeploying preserves damage (Option A: proportional shrink, net expansion bonus).
+func load_recalled_local_cells(local_cells: Array[Vector2i], p_current_hp: float = -1.0) -> void:
 	_drawn_local_set.clear()
 	_recalled_local_set.clear()
 	for local: Vector2i in local_cells:
 		if _allowed_local_set.has(local) and not _protected_local_set.has(local):
 			_drawn_local_set[local] = true
 			_recalled_local_set[local] = true
+	recalled_current_hp = p_current_hp
+	recalled_pixel_count = _drawn_local_set.size()
 	_emit_cells_changed()
 
 
+func compute_redeploy_hp(new_pixel_count: int, new_max_hp: float, effective_hp_per_px: float) -> float:
+	if recalled_current_hp < 0.0 or recalled_pixel_count <= 0:
+		return new_max_hp
+	if new_pixel_count <= recalled_pixel_count:
+		var ratio := float(new_pixel_count) / float(recalled_pixel_count)
+		return clampf(recalled_current_hp * ratio, 1.0, new_max_hp)
+	var added_pixels := new_pixel_count - recalled_pixel_count
+	return clampf(recalled_current_hp + float(added_pixels) * effective_hp_per_px, 1.0, new_max_hp)
+
+
 func clear_drawn_cells() -> void:
-	if _drawn_local_set.is_empty() and _recalled_local_set.is_empty():
+	if _drawn_local_set.is_empty() and _recalled_local_set.is_empty() and recalled_current_hp < 0.0:
 		return
 	_drawn_local_set.clear()
 	_recalled_local_set.clear()
+	recalled_current_hp = -1.0
+	recalled_pixel_count = 0
 	_emit_cells_changed()
 
 

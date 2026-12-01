@@ -201,7 +201,8 @@ func setup(
 	p_role: RoleDef,
 	p_local_cells: Array[Vector2i],
 	p_patterns: Array[StringName],
-	p_stats: Dictionary
+	p_stats: Dictionary,
+	p_initial_hp: float = -1.0
 ) -> void:
 	army_id = p_army_id
 	source_petak_id = p_army_id
@@ -211,7 +212,7 @@ func setup(
 	stats = p_stats.duplicate()
 
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
-	current_hp = max_hp
+	current_hp = clampf(p_initial_hp, 1.0, max_hp) if p_initial_hp >= 0.0 else max_hp
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
