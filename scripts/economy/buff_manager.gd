@@ -5,21 +5,17 @@ extends Node
 
 signal buffs_changed
 
-## Key: "%s::%s" % [role_id, pattern_id] -> BuffDef
+## Key: pattern_id (StringName) -> BuffDef (one unified subpixel buff per pattern;
+## different patterns stack per role so each role can have multiple subpixel buffs).
 var subpixel_buffs: Dictionary = {}
 ## Global permanent/multi-wave BuffDefs -> { "buff": BuffDef, "remaining_waves": int }
 var global_buffs: Array[Dictionary] = []
 
 
-static func _slot_key(role_id: StringName, pattern_id: StringName) -> String:
-	return "%s::%s" % [String(role_id), String(pattern_id)]
-
-
 func get_existing_subpixel_buff(buff: BuffDef) -> BuffDef:
 	if buff == null or buff.category != BuffDef.Category.SUBPIXEL_PATTERN:
 		return null
-	var key := _slot_key(buff.target_role_id, buff.pattern_id)
-	return subpixel_buffs.get(key) as BuffDef
+	return subpixel_buffs.get(buff.pattern_id) as BuffDef
 
 
 func will_overwrite(buff: BuffDef) -> bool:
@@ -31,8 +27,7 @@ func apply_buff(buff: BuffDef) -> void:
 	if buff == null:
 		return
 	if buff.category == BuffDef.Category.SUBPIXEL_PATTERN:
-		var key := _slot_key(buff.target_role_id, buff.pattern_id)
-		subpixel_buffs[key] = buff
+		subpixel_buffs[buff.pattern_id] = buff
 	else:
 		global_buffs.append({
 			"buff": buff,
@@ -100,7 +95,7 @@ func _is_buff_compatible(buff: BuffDef, petaks: Array[PetakPlot]) -> bool:
 		for petak: PetakPlot in petaks:
 			if not is_instance_valid(petak) or petak.role_def == null:
 				continue
-			if buff.target_role_id != &"" and petak.role_def.id != buff.target_role_id:
+			if buff.get_effect_for_role(petak.role_def.id).is_empty():
 				continue
 			if PatternDetector.pattern_fits_footprint(pattern, petak.get_allowed_local_cells()):
 				return true
@@ -127,46 +122,53 @@ func _pick_weighted_index(pool: Array[BuffDef]) -> int:
 
 ## Computes additive capped stat modifiers for a role + active patterns (E-03, E-06).
 func get_modifiers_for_army(role_id: StringName, found_patterns: Array[StringName]) -> Dictionary:
+	var active_subpixel_buffs: Array[BuffDef] = []
 	var mods := {
 		"hp_per_pixel": 0.0,
 		"atk_flat": 0,
 		"atk_mult": 0.0,
 		"speed_mult": 0.0,
 		"damage_reduction": 0.0,
+		"active_subpixel_buffs": active_subpixel_buffs,
 		"active_labels": PackedStringArray(),
 	}
-	var applied_buffs: Array[BuffDef] = []
 
 	for pid: StringName in found_patterns:
-		var b := subpixel_buffs.get(_slot_key(role_id, pid)) as BuffDef
-		if b != null:
-			applied_buffs.append(b)
+		var b := subpixel_buffs.get(pid) as BuffDef
+		if b == null:
+			continue
+		var eff := b.get_effect_for_role(role_id)
+		if eff.is_empty():
+			continue
+		active_subpixel_buffs.append(b)
+		_accumulate_effect(mods, int(eff["stat_target"]), float(eff["value"]), float(eff["hard_cap"]))
 
 	for entry: Dictionary in global_buffs:
 		var gb := entry.get("buff") as BuffDef
-		if gb != null and (gb.target_role_id == &"" or gb.target_role_id == role_id):
-			applied_buffs.append(gb)
-
-	for b: BuffDef in applied_buffs:
-		match b.stat_target:
-			BuffDef.StatTarget.HP_PER_PIXEL:
-				mods["hp_per_pixel"] = float(mods["hp_per_pixel"]) + b.value
-				mods["active_labels"].append("%s (+%d HP/px)" % [b.display_name, roundi(b.value)])
-			BuffDef.StatTarget.ATK_FLAT:
-				mods["atk_flat"] = int(mods["atk_flat"]) + roundi(b.value)
-				mods["active_labels"].append("%s (+%d ATK)" % [b.display_name, roundi(b.value)])
-			BuffDef.StatTarget.ATK_MULT:
-				mods["atk_mult"] = float(mods["atk_mult"]) + b.value
-				mods["active_labels"].append("%s (+%d%% ATK)" % [b.display_name, roundi(b.value * 100.0)])
-			BuffDef.StatTarget.SPEED_MULT:
-				mods["speed_mult"] = float(mods["speed_mult"]) + b.value
-				mods["active_labels"].append("%s (+%d%% SPD)" % [b.display_name, roundi(b.value * 100.0)])
-			BuffDef.StatTarget.DAMAGE_REDUCTION:
-				var cap := b.hard_cap if b.hard_cap > 0.0 else (DataRegistry.balance.max_damage_reduction_ratio if DataRegistry != null and DataRegistry.balance != null else 0.50)
-				mods["damage_reduction"] = minf(cap, float(mods["damage_reduction"]) + b.value)
-				mods["active_labels"].append("%s (-%d%% DMG)" % [b.display_name, roundi(b.value * 100.0)])
+		if gb == null:
+			continue
+		var eff := gb.get_effect_for_role(role_id)
+		if eff.is_empty():
+			continue
+		_accumulate_effect(mods, int(eff["stat_target"]), float(eff["value"]), float(eff["hard_cap"]))
+		mods["active_labels"].append("%s (%s)" % [gb.display_name, gb.get_short_effect_text(role_id)])
 
 	return mods
+
+
+func _accumulate_effect(mods: Dictionary, stat_target: int, val: float, hard_cap: float) -> void:
+	match stat_target:
+		BuffDef.StatTarget.HP_PER_PIXEL:
+			mods["hp_per_pixel"] = float(mods["hp_per_pixel"]) + val
+		BuffDef.StatTarget.ATK_FLAT:
+			mods["atk_flat"] = int(mods["atk_flat"]) + roundi(val)
+		BuffDef.StatTarget.ATK_MULT:
+			mods["atk_mult"] = float(mods["atk_mult"]) + val
+		BuffDef.StatTarget.SPEED_MULT:
+			mods["speed_mult"] = float(mods["speed_mult"]) + val
+		BuffDef.StatTarget.DAMAGE_REDUCTION:
+			var cap := hard_cap if hard_cap > 0.0 else (DataRegistry.balance.max_damage_reduction_ratio if DataRegistry != null and DataRegistry.balance != null else 0.50)
+			mods["damage_reduction"] = minf(cap, float(mods["damage_reduction"]) + val)
 
 
 func get_enemy_slow_ratio() -> float:

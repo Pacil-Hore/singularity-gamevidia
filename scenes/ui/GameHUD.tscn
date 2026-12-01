@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://knn6k3yfyr6c" path="res://scripts/hud.gd" id="1_hud_script"]
 [ext_resource type="Script" path="res://scripts/ui/stat_preview_panel.gd" id="2_stat_preview"]
 [ext_resource type="Script" path="res://scripts/ui/buff_shop_panel.gd" id="3_buff_shop"]
+[ext_resource type="Script" path="res://scripts/ui/pattern_sprite_slot.gd" id="4_pattern_slot"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper_panel"]
 content_margin_left = 7.0
@@ -154,12 +155,17 @@ theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
 theme_override_font_sizes/font_size = 12
 text = "PX: 0   HP: 0\nATK: 0  SPD: 0"
 
-[node name="PatternsLabel" type="Label" parent="StatPreviewPanel/VBox"]
+[node name="SubpixelLabel" type="Label" parent="StatPreviewPanel/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
 theme_override_font_sizes/font_size = 11
-text = "Patterns: none"
+text = "Subpixel buff: none"
 autowrap_mode = 3
+
+[node name="SubpixelBuffsList" type="VBoxContainer" parent="StatPreviewPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="BuffEffectsLabel" type="Label" parent="StatPreviewPanel/VBox"]
 visible = false
@@ -167,14 +173,6 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.12, 0.32, 0.55, 1)
 theme_override_font_sizes/font_size = 10
 text = "Buffs: -"
-autowrap_mode = 3
-
-[node name="NearMissLabel" type="Label" parent="StatPreviewPanel/VBox"]
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.25, 0.1, 1)
-theme_override_font_sizes/font_size = 11
-text = "Near: -"
 autowrap_mode = 3
 
 [node name="DeployHintLabel" type="Label" parent="StatPreviewPanel/VBox"]
@@ -198,10 +196,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -208.0
-offset_top = -90.0
-offset_right = 208.0
-offset_bottom = 90.0
+offset_left = -212.0
+offset_top = -98.0
+offset_right = 212.0
+offset_bottom = 98.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
@@ -224,7 +222,7 @@ alignment = 1
 theme_override_constants/separation = 6
 
 [node name="Card0" type="PanelContainer" parent="BuffShopPanel/VBox/CardsRow"]
-custom_minimum_size = Vector2(126, 108)
+custom_minimum_size = Vector2(128, 122)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
@@ -235,23 +233,32 @@ theme_override_constants/separation = 3
 [node name="NameLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "Buff 1"
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="TagLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.18, 0.35, 0.65, 1)
 theme_override_font_sizes/font_size = 10
-text = "Striker • 2x2"
+text = "Subpixel"
+horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="PatternSlot" type="Control" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+script = ExtResource("4_pattern_slot")
 
 [node name="DescLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.2, 0.2, 0.24, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 9
 text = "Description"
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="BuyButton" type="Button" parent="BuffShopPanel/VBox/CardsRow/Card0/VBox"]
@@ -261,7 +268,7 @@ theme_override_font_sizes/font_size = 11
 text = "Buy (4 Ink)"
 
 [node name="Card1" type="PanelContainer" parent="BuffShopPanel/VBox/CardsRow"]
-custom_minimum_size = Vector2(126, 108)
+custom_minimum_size = Vector2(128, 122)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
@@ -272,23 +279,32 @@ theme_override_constants/separation = 3
 [node name="NameLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "Buff 2"
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="TagLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.18, 0.35, 0.65, 1)
 theme_override_font_sizes/font_size = 10
-text = "Striker • 2x2"
+text = "Subpixel"
+horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="PatternSlot" type="Control" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+script = ExtResource("4_pattern_slot")
 
 [node name="DescLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.2, 0.2, 0.24, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 9
 text = "Description"
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="BuyButton" type="Button" parent="BuffShopPanel/VBox/CardsRow/Card1/VBox"]
@@ -298,7 +314,7 @@ theme_override_font_sizes/font_size = 11
 text = "Buy (4 Ink)"
 
 [node name="Card2" type="PanelContainer" parent="BuffShopPanel/VBox/CardsRow"]
-custom_minimum_size = Vector2(126, 108)
+custom_minimum_size = Vector2(128, 122)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_card")
 
@@ -309,23 +325,32 @@ theme_override_constants/separation = 3
 [node name="NameLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "Buff 3"
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="TagLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.18, 0.35, 0.65, 1)
 theme_override_font_sizes/font_size = 10
-text = "Striker • 2x2"
+text = "Subpixel"
+horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="PatternSlot" type="Control" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 22)
+layout_mode = 2
+script = ExtResource("4_pattern_slot")
 
 [node name="DescLabel" type="Label" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.2, 0.2, 0.24, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 9
 text = "Description"
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="BuyButton" type="Button" parent="BuffShopPanel/VBox/CardsRow/Card2/VBox"]
@@ -358,6 +383,12 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
 [node name="VBox" type="VBoxContainer" parent="BuffOverwritePanel"]
 layout_mode = 2
 theme_override_constants/separation = 6
+
+[node name="PatternSlot" type="Control" parent="BuffOverwritePanel/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+script = ExtResource("4_pattern_slot")
 
 [node name="MessageLabel" type="Label" parent="BuffOverwritePanel/VBox"]
 layout_mode = 2

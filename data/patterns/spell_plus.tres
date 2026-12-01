@@ -9,4 +9,4 @@ display_name = "Plus Rune"
 pattern_group = &"rune"
 tile_mask = Array[Vector2i]([Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2)])
 rotation_allowed = false
-allow_extra_pixels = false
+allow_extra_pixels = true

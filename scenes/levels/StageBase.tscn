@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://scripts/manipulation/manipulation_controller.gd" id="15_manipulation"]
 [ext_resource type="Script" path="res://scripts/battle/spell_caster.gd" id="16_spell_caster"]
 [ext_resource type="Script" path="res://scripts/world/arena_effects.gd" id="17_arena_effects"]
+[ext_resource type="Script" path="res://scripts/battle/spell_zone_overlay.gd" id="18_spell_zone"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_teardrop"]
 shader = ExtResource("7_teardrop_shader")
@@ -90,12 +91,16 @@ script = ExtResource("8_error_overlay")
 
 [node name="PatternDetector" type="Node" parent="."]
 script = ExtResource("9_pattern_detector")
+auto_load_from_registry = false
+detect_near_misses = false
 
 [node name="RunePatternDetector" type="Node" parent="."]
 script = ExtResource("9_pattern_detector")
 group_filter = &"rune"
 auto_connect_petaks = false
-scan_by_component = true
+scan_by_component = false
+detect_near_misses = false
+detect_multiple_matches = true
 
 [node name="SpellCaster" type="Node" parent="."]
 script = ExtResource("16_spell_caster")
@@ -196,3 +201,6 @@ offset_bottom = 6400.0
 mouse_filter = 2
 
 [node name="HUD" parent="." instance=ExtResource("5_hud_scene")]
+
+[node name="SpellZoneOverlay" type="Node2D" parent="."]
+script = ExtResource("18_spell_zone")

@@ -38,7 +38,7 @@
 # **2. Rules & Decisions (Updated v2)**
 
 * **Drawing & Slowdown:** Modes `1` (Walk), `2` (Draw), `3` (Erase), plus **`Space` hold-to-draw** while in Walk mode (release `Space` returns to Walk). `Shift` toggles auto-walk. During active battle waves, entering Draw mode or holding `Space` triggers battle time slowdown (~30%).
-* **Drawing Boundaries:** `PatternDetector` & `PetakPlot` stay decoupled from enemies/buffs/story and only emit signals. Armies persist across attempts/waves via `RunState`.
+* **Drawing Boundaries:** `PatternDetector` & `PetakPlot` stay decoupled from enemies/buffs/story and only emit signals. Surviving armies persist across waves within a stage, and reset cleanly between stages and on stage retry/restart.
 * **Roles (`data/roles/`):**
   * **Striker:** Primary attacker; outer edge pixels scale ATK.
   * **Guardian (`15 HP/px`):** Absorbs up to 50% of incoming damage within `aura_radius_px` (covers player + nearby allies); requires a tethered host army to deploy; orphaned Guardians warn in HUD; recycling a tethered host requires confirmation.
@@ -91,7 +91,7 @@
 | D-03 | Stat Calculation | `StatCalculator`: HP, ATK (edge pixels), Speed (width), role multipliers, subpixel bonuses. | P0 | 3 | `[DONE]` |
 | D-04 | Live Stat Preview | `StatPreviewPanel` shows HP, ATK, Speed, subpixel pattern badges & near-miss cue while drawing. | P0 | 3 | `[DONE]` |
 | D-05 | Deploy Confirmation | `Enter`/HUD button triggers deploy & floating army preview; updates deployed armies cleanly. | P0 | 3 | `[DONE]` |
-| D-06 | Army Persistence | Blueprints persisted via `RunState` between waves & stages. | P0 | 3 | `[DONE]` |
+| D-06 | Wave & Stage Reset Rules | Surviving armies persist across waves within a stage and reset between stages and on retry/restart. | P0 | 3 | `[DONE]` |
 | D-07 | Recycle Function | Refunds `floor(pixels / 2)` ink; requires confirmation if unit hosts a tethered Guardian. | P0 | 2 | `[DONE]` |
 | D-08 | Pixel Scars | Eraser (`destroys_pixels`) removes pixels (`pop_back()`) & recalculates stats live; visual scar tiles on petak/unit remain. | P1 | 3 | `[PARTIAL]` |
 | D-09 | Scar Repair | Spend ink in Prep phase to restore lost scar pixels cleanly. | P1 | 2 | `[NEW]` |

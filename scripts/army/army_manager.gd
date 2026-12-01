@@ -101,10 +101,6 @@ func deploy_from_petak(
 	)
 	_deployed_by_id[petak.petak_id] = army
 
-	if RunState != null:
-		var role_id := petak.role_def.id if petak.role_def != null else &""
-		RunState.save_army_blueprint(petak.petak_id, role_id, local_cells, true)
-
 	army.play_deploy_pop()
 	army_deployed.emit(army)
 	if EventBus != null:
@@ -137,9 +133,6 @@ func recall_army_to_petak(
 				draw_layer.set_cell(world_c, draw_source_id, draw_atlas_coords)
 
 	petak.load_recalled_local_cells(saved_cells)
-	if RunState != null:
-		var role_id := petak.role_def.id if petak.role_def != null else &""
-		RunState.save_army_blueprint(petak.petak_id, role_id, saved_cells, false)
 
 	army_recalled.emit(petak.petak_id)
 	if EventBus != null:
@@ -158,8 +151,6 @@ func recycle_army(army: ArmyEntity, ink_manager: InkManager) -> int:
 	_deployed_by_id.erase(aid)
 	army.queue_free()
 
-	if RunState != null:
-		RunState.remove_army_blueprint(aid)
 	if ink_manager != null and refund > 0:
 		ink_manager.add(refund)
 
@@ -167,31 +158,6 @@ func recycle_army(army: ArmyEntity, ink_manager: InkManager) -> int:
 	if EventBus != null:
 		EventBus.army_recycled.emit(aid, refund)
 	return refund
-
-
-## Restores any saved blueprints from RunState onto matching petaks at stage start (D-06).
-func restore_saved_blueprints_to_petaks(
-	petaks: Array[PetakPlot],
-	draw_layer: TileMapLayer,
-	draw_source_id: int = 0,
-	draw_atlas_coords: Vector2i = Vector2i.ZERO
-) -> void:
-	if RunState == null or RunState.saved_armies.is_empty():
-		return
-	for petak: PetakPlot in petaks:
-		var bp: Dictionary = RunState.get_army_blueprint(petak.petak_id)
-		if bp.is_empty():
-			continue
-		var cells: Array[Vector2i] = []
-		cells.assign(bp.get("local_cells", []))
-		if cells.is_empty():
-			continue
-		if draw_layer != null:
-			for local_c: Vector2i in cells:
-				var world_c := petak.origin_cell + local_c
-				if petak.contains_world_cell(world_c) and not petak.is_protected_world_cell(world_c):
-					draw_layer.set_cell(world_c, draw_source_id, draw_atlas_coords)
-		petak.load_recalled_local_cells(cells)
 
 
 func find_nearest_army(world_pos: Vector2, max_dist: float = INF) -> ArmyEntity:

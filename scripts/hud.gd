@@ -164,10 +164,10 @@ func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}) -> v
 	var plus_cd := float(cooldowns.get(&"plus_heal", 0.0))
 	var bolt_cd := float(cooldowns.get(&"bolt_speed", 0.0))
 	var box_cd := float(cooldowns.get(&"box_barricade", 0.0))
-	var s_plus := "+ Heal(4)" if plus_cd <= 0.0 else "+ Heal(%.0fs)" % ceilf(plus_cd)
-	var s_bolt := "Z Haste(3)" if bolt_cd <= 0.0 else "Z Haste(%.0fs)" % ceilf(bolt_cd)
-	var s_box := "[] Box(4)" if box_cd <= 0.0 else "[] Box(%.0fs)" % ceilf(box_cd)
-	spell_bar_label.text = "Runes [2]: %s | %s | %s" % [s_plus, s_bolt, s_box]
+	var s_plus := "+ Heal" if plus_cd <= 0.0 else "+ Heal(%.0fs)" % ceilf(plus_cd)
+	var s_bolt := "Z Haste" if bolt_cd <= 0.0 else "Z Haste(%.0fs)" % ceilf(bolt_cd)
+	var s_box := "[] Box" if box_cd <= 0.0 else "[] Box(%.0fs)" % ceilf(box_cd)
+	spell_bar_label.text = "[P] Spell Zone: %s | %s | %s" % [s_plus, s_bolt, s_box]
 
 
 func show_end_screen(victory: bool, summary: String, has_next_stage: bool = false) -> void:
@@ -196,21 +196,25 @@ func close_buff_shop() -> void:
 func update_stat_preview(
 	petak: PetakPlot,
 	stats: Dictionary,
-	found_patterns: Array[StringName],
-	near_misses: Dictionary,
+	active_subpixel_buffs: Array = [],
 	already_deployed: bool = false,
 	has_recalled_cells: bool = false,
 	missing_host_warning: bool = false,
 	active_buff_labels: PackedStringArray = PackedStringArray()
 ) -> void:
 	stat_preview_panel.show_petak(
-		petak, stats, found_patterns, near_misses,
+		petak, stats, active_subpixel_buffs,
 		already_deployed, has_recalled_cells, missing_host_warning, active_buff_labels
 	)
 
 
-func show_deployed_army_preview(army: ArmyEntity, can_edit: bool, active_buff_labels: PackedStringArray = PackedStringArray()) -> void:
-	stat_preview_panel.show_deployed_army(army, can_edit, active_buff_labels)
+func show_deployed_army_preview(
+	army: ArmyEntity,
+	can_edit: bool,
+	active_subpixel_buffs: Array = [],
+	active_buff_labels: PackedStringArray = PackedStringArray()
+) -> void:
+	stat_preview_panel.show_deployed_army(army, can_edit, active_subpixel_buffs, active_buff_labels)
 
 
 func pop_pattern_label() -> void:

@@ -1,6 +1,6 @@
 class_name SpellCaster
 extends Node
-## Evaluates detected terrain rune patterns during Battle and casts data-driven SpellDefs (B-10, B-11).
+## Evaluates and casts data-driven SpellDefs from the active 5x5 Spell Zone during Battle (B-10, B-11).
 
 signal spell_cast(spell: SpellDef, world_pos: Vector2)
 signal cooldowns_updated(cooldowns: Dictionary)
@@ -32,9 +32,6 @@ func setup(
 	_spawn_parent = p_spawn_parent
 	_consume_cells_cb = p_consume_cb
 
-	if _rune_detector != null and not _rune_detector.scan_completed.is_connected(_on_rune_scan_completed):
-		_rune_detector.scan_completed.connect(_on_rune_scan_completed)
-
 
 func _process(delta: float) -> void:
 	if _cooldowns.is_empty():
@@ -61,20 +58,7 @@ func clear_barricades() -> void:
 			node.queue_free()
 
 
-func _on_rune_scan_completed(source_id: StringName, found_ids: Array[StringName], matched_cells: Dictionary) -> void:
-	if source_id != &"terrain" or found_ids.is_empty():
-		return
-	for pid: StringName in found_ids:
-		var spell := _find_spell_for_pattern(pid)
-		if spell == null:
-			continue
-		var cells: Array[Vector2i] = []
-		cells.assign(matched_cells.get(pid, []))
-		if _try_cast_spell(spell, cells):
-			break
-
-
-func _find_spell_for_pattern(pattern_id: StringName) -> SpellDef:
+func find_spell_for_pattern(pattern_id: StringName) -> SpellDef:
 	if DataRegistry == null:
 		return null
 	for s: SpellDef in DataRegistry.spells.values():
@@ -83,22 +67,25 @@ func _find_spell_for_pattern(pattern_id: StringName) -> SpellDef:
 	return null
 
 
-func _try_cast_spell(spell: SpellDef, cells: Array[Vector2i]) -> bool:
-	if spell == null or cells.is_empty():
+## Casts a recognized spell when the player confirms with [Enter] inside the Spell Zone.
+## Ink was already paid per drawn pixel in the Spell Zone; casting consumes those pixels.
+func try_cast_spell_from_zone(
+	spell: SpellDef,
+	matched_cells: Array[Vector2i],
+	all_drawn_cells: Array[Vector2i]
+) -> bool:
+	if spell == null or all_drawn_cells.is_empty():
 		return false
-	var center_world := _compute_world_center(cells)
+	var target_cells := matched_cells if not matched_cells.is_empty() else all_drawn_cells
+	var center_world := _compute_world_center(target_cells)
 
 	var cd_rem := float(_cooldowns.get(spell.id, 0.0))
 	if cd_rem > 0.0:
 		FloatingText.spawn(_spawn_parent, center_world + Vector2(0.0, -24.0), "%s CD: %.1fs" % [spell.display_name, cd_rem], Color(0.55, 0.25, 0.1, 1.0))
 		return false
 
-	if _ink_manager != null and not _ink_manager.spend(spell.cost_ink):
-		FloatingText.spawn(_spawn_parent, center_world + Vector2(0.0, -24.0), "Need %d Ink!" % spell.cost_ink, Color(0.75, 0.15, 0.15, 1.0))
-		return false
-
 	if _consume_cells_cb.is_valid():
-		_consume_cells_cb.call(cells)
+		_consume_cells_cb.call(all_drawn_cells)
 
 	if spell.cooldown_sec > 0.0:
 		_cooldowns[spell.id] = spell.cooldown_sec

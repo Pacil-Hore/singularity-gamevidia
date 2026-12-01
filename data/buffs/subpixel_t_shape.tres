@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="BuffDef" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/buff_def.gd" id="1_buff"]
+[ext_resource type="Script" path="res://scripts/data/role_buff_effect.gd" id="2_role_eff"]
+
+[sub_resource type="Resource" id="RoleBuffEffect_striker"]
+script = ExtResource("2_role_eff")
+role_id = &"striker"
+stat_target = 2
+value = 4.0
+hard_cap = 0.0
+
+[sub_resource type="Resource" id="RoleBuffEffect_guardian"]
+script = ExtResource("2_role_eff")
+role_id = &"guardian"
+stat_target = 4
+value = 0.2
+hard_cap = 0.5
+
+[sub_resource type="Resource" id="RoleBuffEffect_medic"]
+script = ExtResource("2_role_eff")
+role_id = &"medic"
+stat_target = 3
+value = 0.25
+hard_cap = 0.0
+
+[resource]
+script = ExtResource("1_buff")
+id = &"subpixel_t_shape"
+display_name = "Subpixel Pattern"
+description = ""
+category = 0
+target_role_id = &""
+pattern_id = &"t_shape"
+role_effects = Array[ExtResource("2_role_eff")]([SubResource("RoleBuffEffect_striker"), SubResource("RoleBuffEffect_guardian"), SubResource("RoleBuffEffect_medic")])
+stat_target = 2
+value = 0.0
+hard_cap = 0.0
+cost_ink = 5
+duration_waves = 0
+rarity_weight = 1.1

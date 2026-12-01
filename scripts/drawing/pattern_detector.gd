@@ -18,9 +18,14 @@ signal scan_completed(army_id: StringName, found_ids: Array[StringName], matched
 @export var auto_connect_petaks: bool = true
 ## Scans each connected component independently (useful for freehand terrain runes).
 @export var scan_by_component: bool = false
+## When true, checks and emits 1-pixel near-miss signals.
+@export var detect_near_misses: bool = true
+## When true, scans all candidate placements of each pattern to report overlap counts.
+@export var detect_multiple_matches: bool = false
 
 var _found_by_army: Dictionary = {} # StringName -> Array[StringName]
 var _matched_cells_by_army: Dictionary = {} # StringName -> Dictionary (pattern_id -> Array[Vector2i])
+var _match_counts_by_army: Dictionary = {} # StringName -> Dictionary (pattern_id -> int)
 var _near_misses_by_army: Dictionary = {} # StringName -> Dictionary (pattern_id -> Array[Vector2i])
 var _connected_petaks: Dictionary = {} # int (instance_id) -> true
 
@@ -50,9 +55,32 @@ func connect_petak(petak: PetakPlot) -> void:
 	)
 
 
+## Limits scanning to the specified PatternDef IDs loaded from DataRegistry.
+## Passing an empty array disables pattern scanning until patterns are tracked.
+func set_tracked_pattern_ids(ids: Array[StringName]) -> void:
+	auto_load_from_registry = false
+	patterns.clear()
+	_found_by_army.clear()
+	_matched_cells_by_army.clear()
+	_match_counts_by_army.clear()
+	_near_misses_by_army.clear()
+	if DataRegistry == null:
+		return
+	for pid: StringName in ids:
+		var p := DataRegistry.get_pattern(pid)
+		if p != null and (group_filter == &"" or p.pattern_group == group_filter):
+			patterns.append(p)
+
+
 ## Scans drawn cells against all configured PatternDefs and emits pattern_found / pattern_near_miss.
 ## Returns an Array[StringName] of matched pattern IDs.
 func scan_cells(army_id: StringName, drawn_cells: Array[Vector2i], allowed_cells: Array[Vector2i] = []) -> Array[StringName]:
+	if get_active_patterns().is_empty():
+		_found_by_army[army_id] = ([] as Array[StringName])
+		_matched_cells_by_army[army_id] = {}
+		_match_counts_by_army[army_id] = {}
+		_near_misses_by_army[army_id] = {}
+		return []
 	if scan_by_component:
 		return _scan_components(army_id, drawn_cells, allowed_cells)
 	return _scan_cell_group(army_id, drawn_cells, allowed_cells)
@@ -101,6 +129,7 @@ func _scan_cell_group(
 
 	var found_ids: Array[StringName] = []
 	var matched_map: Dictionary = {}
+	var match_count_map: Dictionary = {}
 	var near_miss_map: Dictionary = {}
 
 	for pattern: PatternDef in get_active_patterns():
@@ -108,10 +137,11 @@ func _scan_cell_group(
 		if result["matched"]:
 			found_ids.append(pattern.id)
 			matched_map[pattern.id] = result["matched_cells"]
+			match_count_map[pattern.id] = int(result.get("match_count", 1))
 			pattern_found.emit(army_id, pattern.id)
 			if EventBus != null:
 				EventBus.pattern_found.emit(army_id, pattern.id)
-		elif not (result["missing_cells"] as Array).is_empty():
+		elif detect_near_misses and not (result["missing_cells"] as Array).is_empty():
 			var missing: Array[Vector2i] = []
 			missing.assign(result["missing_cells"])
 			near_miss_map[pattern.id] = missing
@@ -121,6 +151,7 @@ func _scan_cell_group(
 
 	_found_by_army[army_id] = found_ids
 	_matched_cells_by_army[army_id] = matched_map
+	_match_counts_by_army[army_id] = match_count_map
 	_near_misses_by_army[army_id] = near_miss_map
 	if emit_completed:
 		scan_completed.emit(army_id, found_ids, matched_map)
@@ -138,6 +169,14 @@ func get_found_patterns(army_id: StringName) -> Array[StringName]:
 
 func get_matched_cells(army_id: StringName) -> Dictionary:
 	return _matched_cells_by_army.get(army_id, {})
+
+
+func get_total_match_count(army_id: StringName) -> int:
+	var counts: Dictionary = _match_counts_by_army.get(army_id, {})
+	var total := 0
+	for pid: StringName in counts.keys():
+		total += int(counts[pid])
+	return total
 
 
 func get_near_misses(army_id: StringName) -> Dictionary:
@@ -203,6 +242,9 @@ func _match_pattern(
 
 	var variants := pattern.get_normalized_variants()
 	var best_missing: Array[Vector2i] = []
+	var combined_hits: Array[Vector2i] = []
+	var combined_hit_set: Dictionary = {}
+	var match_count := 0
 
 	for variant_untyped in variants:
 		var variant: Array[Vector2i] = variant_untyped
@@ -210,7 +252,7 @@ func _match_pattern(
 			continue
 
 		var exact_size_ok := pattern.allow_extra_pixels or drawn_cells.size() == variant.size()
-		var near_miss_size_ok := pattern.allow_extra_pixels or drawn_cells.size() == variant.size() - 1
+		var near_miss_size_ok := detect_near_misses and (pattern.allow_extra_pixels or drawn_cells.size() == variant.size() - 1)
 		if not exact_size_ok and not near_miss_size_ok:
 			continue
 
@@ -232,11 +274,18 @@ func _match_pattern(
 						break
 
 			if missing.is_empty() and exact_size_ok:
-				return {"matched": true, "matched_cells": hit_cells, "missing_cells": empty_cells}
-
-			if missing.size() == 1 and near_miss_size_ok and best_missing.is_empty():
+				match_count += 1
+				if not detect_multiple_matches:
+					return {"matched": true, "matched_cells": hit_cells, "match_count": 1, "missing_cells": empty_cells}
+				for hc: Vector2i in hit_cells:
+					if not combined_hit_set.has(hc):
+						combined_hit_set[hc] = true
+						combined_hits.append(hc)
+			elif missing.size() == 1 and near_miss_size_ok and best_missing.is_empty():
 				var missing_cell := missing[0]
 				if allowed_set.is_empty() or allowed_set.has(missing_cell):
 					best_missing = missing
 
-	return {"matched": false, "matched_cells": empty_cells, "missing_cells": best_missing}
+	if match_count > 0:
+		return {"matched": true, "matched_cells": combined_hits, "match_count": match_count, "missing_cells": empty_cells}
+	return {"matched": false, "matched_cells": empty_cells, "match_count": 0, "missing_cells": best_missing}

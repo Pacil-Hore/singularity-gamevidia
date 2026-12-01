@@ -12,6 +12,7 @@ signal shop_closed
 var _offers: Array[BuffDef] = []
 var _card_nodes: Array[Dictionary] = []
 var _overwrite_panel: PanelContainer
+var _overwrite_slot: PatternSpriteSlot
 var _overwrite_msg: Label
 var _overwrite_confirm: Button
 var _overwrite_cancel: Button
@@ -27,6 +28,7 @@ func _ready() -> void:
 	_overwrite_panel = get_node_or_null(overwrite_panel_path) as PanelContainer
 	if _overwrite_panel != null:
 		_overwrite_panel.visible = false
+		_overwrite_slot = _overwrite_panel.get_node_or_null("VBox/PatternSlot") as PatternSpriteSlot
 		_overwrite_msg = _overwrite_panel.get_node("VBox/MessageLabel") as Label
 		_overwrite_confirm = _overwrite_panel.get_node("VBox/Buttons/ConfirmButton") as Button
 		_overwrite_cancel = _overwrite_panel.get_node("VBox/Buttons/CancelButton") as Button
@@ -56,9 +58,28 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 			continue
 		panel.visible = true
 		var b: BuffDef = _offers[i]
-		(card["name"] as Label).text = b.display_name
-		(card["tag"] as Label).text = _format_buff_tag(b)
-		(card["desc"] as Label).text = b.description
+		var name_lbl := card["name"] as Label
+		var tag_lbl := card["tag"] as Label
+		var pat_slot := card.get("pattern_slot") as PatternSpriteSlot
+		var desc_lbl := card["desc"] as Label
+
+		if b.category == BuffDef.Category.SUBPIXEL_PATTERN:
+			name_lbl.visible = false
+			tag_lbl.text = "Subpixel Buff"
+			var pdef := DataRegistry.get_pattern(b.pattern_id) if DataRegistry != null else null
+			if pat_slot != null:
+				pat_slot.setup(pdef, 18.0)
+				pat_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			desc_lbl.text = b.get_shop_effects_summary()
+		else:
+			name_lbl.visible = true
+			name_lbl.text = b.display_name
+			tag_lbl.text = "Global Buff"
+			if pat_slot != null:
+				pat_slot.clear()
+				pat_slot.visible = false
+			desc_lbl.text = b.description
+
 		var btn := card["buy"] as Button
 		btn.text = "Buy (%d Ink)" % b.cost_ink
 		btn.disabled = current_ink < b.cost_ink
@@ -70,13 +91,12 @@ func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 	if _overwrite_panel == null or new_buff == null:
 		return
 	_pending_overwrite_buff = new_buff
-	var role_name := String(new_buff.target_role_id).capitalize()
-	if DataRegistry != null:
-		var rdef := DataRegistry.get_role(new_buff.target_role_id)
-		if rdef != null and not rdef.display_name.is_empty():
-			role_name = rdef.display_name
-	var old_name := old_buff.display_name if old_buff != null else "existing buff"
-	_overwrite_msg.text = "Overwrite '%s' on %s with '%s' (%d Ink)?" % [old_name, role_name, new_buff.display_name, new_buff.cost_ink]
+	if _overwrite_slot != null:
+		var pdef := DataRegistry.get_pattern(new_buff.pattern_id) if DataRegistry != null else null
+		_overwrite_slot.setup(pdef, 18.0)
+		_overwrite_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var old_name := old_buff.display_name if old_buff != null else "current buff"
+	_overwrite_msg.text = "Replace existing pattern buff (%s) for %d Ink?" % [old_name, new_buff.cost_ink]
 	visible = false
 	_overwrite_panel.visible = true
 
@@ -123,24 +143,10 @@ func _cache_cards() -> void:
 			"panel": card_panel,
 			"name": card_panel.get_node("VBox/NameLabel"),
 			"tag": card_panel.get_node("VBox/TagLabel"),
+			"pattern_slot": card_panel.get_node_or_null("VBox/PatternSlot"),
 			"desc": card_panel.get_node("VBox/DescLabel"),
 			"buy": buy_btn,
 		})
-
-
-func _format_buff_tag(b: BuffDef) -> String:
-	if b.category == BuffDef.Category.SUBPIXEL_PATTERN:
-		var role_str := String(b.target_role_id).capitalize() if b.target_role_id != &"" else "All"
-		var pat_str := String(b.pattern_id)
-		if DataRegistry != null:
-			var rdef := DataRegistry.get_role(b.target_role_id)
-			if rdef != null and not rdef.display_name.is_empty():
-				role_str = rdef.display_name
-			var pdef := DataRegistry.get_pattern(b.pattern_id)
-			if pdef != null and not pdef.display_name.is_empty():
-				pat_str = pdef.display_name
-		return "%s • %s" % [role_str, pat_str]
-	return "Global Buff"
 
 
 func _on_overwrite_confirmed() -> void:
