@@ -118,6 +118,11 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Stage 1 — First Lines"
 
+[node name="TutorialTacticsButton" type="Button" parent="CenterBox/TutorialPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Stage 2 — Buffs & Tactics"
+
 [node name="BackButton" type="Button" parent="CenterBox/TutorialPanel/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11

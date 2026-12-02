@@ -184,7 +184,10 @@ func show_end_screen(victory: bool, summary: String, has_next_stage: bool = fals
 	end_summary_label.text = summary
 	end_next_button.visible = victory and has_next_stage
 	end_tutorial_stages_button.visible = victory and is_tutorial
-	end_retry_button.text = "Play Again (Stage 1)" if (victory and not has_next_stage) else "Retry Stage"
+	if is_tutorial:
+		end_retry_button.text = "Retry Tutorial"
+	else:
+		end_retry_button.text = "Play Again (Stage 1)" if (victory and not has_next_stage) else "Retry Stage"
 	end_screen_panel.visible = true
 	call_deferred("_fit_end_screen_to_content")
 	modal_opened.emit()

@@ -3,12 +3,14 @@ extends Control
 
 @export_file("*.tscn") var first_stage_scene: String = "res://scenes/levels/Stage1.tscn"
 @export_file("*.tscn") var first_tutorial_scene: String = "res://scenes/levels/Tutorial1.tscn"
+@export_file("*.tscn") var second_tutorial_scene: String = "res://scenes/levels/Tutorial2.tscn"
 
 @onready var play_button: Button = $CenterBox/Panel/VBox/PlayButton
 @onready var tutorial_button: Button = $CenterBox/Panel/VBox/TutorialButton
 @onready var quit_button: Button = $CenterBox/Panel/VBox/QuitButton
 @onready var tutorial_panel: PanelContainer = $CenterBox/TutorialPanel
 @onready var tutorial_stage_button: Button = $CenterBox/TutorialPanel/VBox/TutorialStageButton
+@onready var tutorial_tactics_button: Button = $CenterBox/TutorialPanel/VBox/TutorialTacticsButton
 @onready var tutorial_back_button: Button = $CenterBox/TutorialPanel/VBox/BackButton
 
 var _tutorial_list_open: bool = false
@@ -21,6 +23,8 @@ func _ready() -> void:
 		tutorial_button.pressed.connect(_open_tutorial_list)
 	if tutorial_stage_button != null:
 		tutorial_stage_button.pressed.connect(_on_tutorial_stage_pressed)
+	if tutorial_tactics_button != null:
+		tutorial_tactics_button.pressed.connect(_on_tutorial_tactics_pressed)
 	if tutorial_back_button != null:
 		tutorial_back_button.pressed.connect(_close_tutorial_list)
 	if tutorial_panel != null:
@@ -39,11 +43,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_close_tutorial_list()
 		get_viewport().set_input_as_handled()
 		return
+	if _tutorial_list_open:
+		return
 	if event.is_action_pressed("deploy") or event.is_action_pressed("ui_accept"):
-		if _tutorial_list_open:
-			_on_tutorial_stage_pressed()
-		else:
-			_on_play_pressed()
+		_on_play_pressed()
 		get_viewport().set_input_as_handled()
 
 
@@ -73,6 +76,13 @@ func _on_tutorial_stage_pressed() -> void:
 		RunState.reset_run()
 	if not first_tutorial_scene.is_empty():
 		get_tree().change_scene_to_file(first_tutorial_scene)
+
+
+func _on_tutorial_tactics_pressed() -> void:
+	if RunState != null:
+		RunState.reset_run()
+	if not second_tutorial_scene.is_empty():
+		get_tree().change_scene_to_file(second_tutorial_scene)
 
 
 func _on_quit_pressed() -> void:

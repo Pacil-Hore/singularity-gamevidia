@@ -66,6 +66,7 @@ var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
 var _tutorial_step: int = -1
+var _tutorial_stage_id: StringName = &""
 
 
 func _ready() -> void:
@@ -141,8 +142,14 @@ func _ready() -> void:
 	_update_active_petak(player.grid_cell)
 	_refresh_stat_preview()
 	if active_stage != null and active_stage.is_tutorial:
-		if EventBus != null:
+		_tutorial_stage_id = active_stage.id
+		if EventBus != null and _tutorial_stage_id == &"tutorial_01":
 			EventBus.army_lassoed.connect(_on_tutorial_army_lassoed)
+		if _tutorial_stage_id == &"tutorial_02":
+			if spell_caster != null:
+				spell_caster.spell_cast.connect(_on_tutorial_spell_cast)
+			if buff_manager != null:
+				buff_manager.buffs_changed.connect(_on_tutorial_buffs_changed)
 		_start_simple_tutorial()
 
 	_interact_prompt = get_node_or_null("InteractPrompt") as Node2D
@@ -160,10 +167,16 @@ func _process(_delta: float) -> void:
 
 func _start_simple_tutorial() -> void:
 	_tutorial_step = 0
-	call_deferred("_show_tutorial_message", "Welcome! Move to the Striker plot and draw at least one pixel with 2 or Space.")
+	var opening := "Welcome! Move to the Striker plot and draw at least one pixel with 2 or Space."
+	if _tutorial_stage_id == &"tutorial_02":
+		opening = "Welcome to Buffs & Tactics! Draw and deploy a Striker first, then a Guardian. The Guardian needs a host to protect."
+	call_deferred("_show_tutorial_message", opening)
 
 
 func _update_simple_tutorial() -> void:
+	if _tutorial_stage_id == &"tutorial_02":
+		_update_tactics_tutorial()
+		return
 	if _tutorial_step < 0 or _tutorial_step >= 4:
 		return
 	match _tutorial_step:
@@ -181,6 +194,42 @@ func _update_simple_tutorial() -> void:
 			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
 				_tutorial_step = 3
 				_show_tutorial_message("Move close to your Striker and press L to grab it with the lasso.")
+
+
+func _update_tactics_tutorial() -> void:
+	if _tutorial_step < 0 or _tutorial_step >= 7:
+		return
+	match _tutorial_step:
+		0:
+			if army_manager != null and army_manager.has_deployed_army(&"army_1") and army_manager.has_deployed_army(&"army_2"):
+				_tutorial_step = 1
+				_show_tutorial_message("The Guardian is tethered to your Striker and absorbs damage for nearby allies. Press Start Wave when ready.")
+		1:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				_tutorial_step = 2
+				_show_tutorial_message("Press P to open the Spell Zone. Draw a spell pattern shown on the HUD, then press Enter to cast. The green Neutral Zone reduces damage for everyone inside.")
+		3:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.INTER_WAVE:
+				_tutorial_step = 4
+				_show_tutorial_message("The Buff Shop is open. Buy any card with Ink to try a buff. Pattern buffs activate when you draw their matching shape.")
+		5:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				_tutorial_step = 6
+				_show_tutorial_message("Buff purchased! Some buffs work right away; pattern buffs need their shape. Your team tactics tutorial is complete.")
+
+
+func _on_tutorial_spell_cast(_spell: SpellDef, _world_pos: Vector2) -> void:
+	if _tutorial_stage_id != &"tutorial_02" or _tutorial_step != 2:
+		return
+	_tutorial_step = 3
+	_show_tutorial_message("Spell cast! Finish the wave. After it ends, the Buff Shop opens between waves.")
+
+
+func _on_tutorial_buffs_changed() -> void:
+	if _tutorial_stage_id != &"tutorial_02" or _tutorial_step != 4:
+		return
+	_tutorial_step = 5
+	_show_tutorial_message("Buff bought. Start the next wave to continue.")
 
 
 func _on_tutorial_army_lassoed(_army_id: StringName) -> void:
@@ -433,7 +482,7 @@ func _has_next_stage() -> bool:
 	if DataRegistry == null or RunState == null:
 		return false
 	for s: StageDef in DataRegistry.get_ordered_stages():
-		if s.stage_index > RunState.current_stage_index:
+		if not s.is_tutorial and s.stage_index > RunState.current_stage_index:
 			return true
 	return false
 
@@ -620,7 +669,7 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
 		var stage_title := battle_manager.stage_def.display_name if (battle_manager != null and battle_manager.stage_def != null) else "Stage"
 		var is_tutorial := battle_manager.stage_def != null and battle_manager.stage_def.is_tutorial
-		hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], _has_next_stage(), is_tutorial)
+		hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], not is_tutorial and _has_next_stage(), is_tutorial)
 	elif new_phase == BattleManager.Phase.DEFEAT:
 		hud.show_end_screen(false, battle_manager.defeat_reason, false)
 
@@ -653,7 +702,7 @@ func _on_next_stage_pressed() -> void:
 		RunState.current_stage_index += 1
 		if DataRegistry != null:
 			for s: StageDef in DataRegistry.get_ordered_stages():
-				if s.stage_index == RunState.current_stage_index and not s.scene_path.is_empty():
+				if not s.is_tutorial and s.stage_index == RunState.current_stage_index and not s.scene_path.is_empty():
 					get_tree().change_scene_to_file(s.scene_path)
 					return
 	get_tree().reload_current_scene()
