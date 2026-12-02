@@ -65,6 +65,7 @@ var _known_patterns_by_petak: Dictionary = {}
 var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
+var _tutorial_step: int = -1
 
 
 func _ready() -> void:
@@ -139,6 +140,10 @@ func _ready() -> void:
 	_set_mode(starting_mode)
 	_update_active_petak(player.grid_cell)
 	_refresh_stat_preview()
+	if active_stage != null and active_stage.is_tutorial:
+		if EventBus != null:
+			EventBus.army_lassoed.connect(_on_tutorial_army_lassoed)
+		_start_simple_tutorial()
 
 	_interact_prompt = get_node_or_null("InteractPrompt") as Node2D
 	if _interact_prompt == null:
@@ -150,6 +155,51 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_update_interact_prompt()
 	_update_nearby_army_inspect()
+	_update_simple_tutorial()
+
+
+func _start_simple_tutorial() -> void:
+	_tutorial_step = 0
+	call_deferred("_show_tutorial_message", "Welcome! Move to the Striker plot and draw at least one pixel with 2 or Space.")
+
+
+func _update_simple_tutorial() -> void:
+	if _tutorial_step < 0 or _tutorial_step >= 4:
+		return
+	match _tutorial_step:
+		0:
+			for petak: PetakPlot in _petaks:
+				if petak.petak_id == &"army_1" and not petak.get_drawn_local_cells().is_empty():
+					_tutorial_step = 1
+					_show_tutorial_message("Each pixel adds HP to your Striker, and edge pixels add ATK. Draw more pixels to make it stronger, then press Enter to deploy.")
+					return
+		1:
+			if army_manager != null and army_manager.has_deployed_army(&"army_1"):
+				_tutorial_step = 2
+				_show_tutorial_message("Your army is ready. Press Start Wave in the HUD to begin.")
+		2:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				_tutorial_step = 3
+				_show_tutorial_message("Move close to your Striker and press L to grab it with the lasso.")
+
+
+func _on_tutorial_army_lassoed(_army_id: StringName) -> void:
+	if _tutorial_step != 3:
+		return
+	_tutorial_step = 4
+	_show_tutorial_message("The lasso lets you pull your army into a better position. Move to guide it, then press L again to release it and let it slide.")
+
+
+func _show_tutorial_message(message: String) -> void:
+	if hud != null:
+		hud.show_dialogue("Tutorial", message)
+
+
+func _on_tutorial_stages_pressed() -> void:
+	if RunState != null:
+		RunState.reset_run()
+		RunState.open_tutorial_list_on_title = true
+	get_tree().change_scene_to_file(title_screen_scene)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -268,6 +318,7 @@ func _connect_hud() -> void:
 	hud.retry_pressed.connect(_on_retry_pressed)
 	hud.next_stage_pressed.connect(_on_next_stage_pressed)
 	hud.title_screen_pressed.connect(_on_title_screen_pressed)
+	hud.tutorial_stages_pressed.connect(_on_tutorial_stages_pressed)
 	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
 	hud.buff_shop_closed.connect(_refresh_stat_preview)
 
@@ -393,6 +444,8 @@ func _init_petaks(stage: StageDef = null) -> void:
 	for node in get_tree().get_nodes_in_group("petak_plots"):
 		if node is PetakPlot:
 			var petak := node as PetakPlot
+			if not petak.visible:
+				continue
 			petak.sync_to_grid(draw_layer)
 			_petaks.append(petak)
 			by_id[petak.petak_id] = petak
@@ -566,7 +619,8 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 	elif new_phase == BattleManager.Phase.VICTORY:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
 		var stage_title := battle_manager.stage_def.display_name if (battle_manager != null and battle_manager.stage_def != null) else "Stage"
-		hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], _has_next_stage())
+		var is_tutorial := battle_manager.stage_def != null and battle_manager.stage_def.is_tutorial
+		hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], _has_next_stage(), is_tutorial)
 	elif new_phase == BattleManager.Phase.DEFEAT:
 		hud.show_end_screen(false, battle_manager.defeat_reason, false)
 
@@ -607,6 +661,9 @@ func _on_next_stage_pressed() -> void:
 
 func _on_retry_pressed() -> void:
 	if RunState != null and battle_manager != null and battle_manager.current_phase == BattleManager.Phase.VICTORY:
+		if stage_def_override != null and stage_def_override.is_tutorial:
+			get_tree().reload_current_scene()
+			return
 		RunState.reset_run()
 		if DataRegistry != null:
 			var first := DataRegistry.get_stage(&"stage_01")

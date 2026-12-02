@@ -4,8 +4,10 @@ extends Node
 
 var current_stage_index: int = 1
 var run_ink: int = -1
+var open_tutorial_list_on_title: bool = false
 
 
 func reset_run() -> void:
 	current_stage_index = 1
 	run_ink = -1
+	open_tutorial_list_on_title = false

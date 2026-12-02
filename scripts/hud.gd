@@ -11,6 +11,7 @@ signal start_wave_pressed
 signal retry_pressed
 signal next_stage_pressed
 signal title_screen_pressed
+signal tutorial_stages_pressed
 signal army_recall_requested(army: ArmyEntity)
 signal army_recycle_confirmed(army: ArmyEntity)
 signal buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
@@ -45,6 +46,7 @@ signal buff_shop_closed
 @onready var end_summary_label: Label = $EndScreenPanel/VBox/SummaryLabel
 @onready var end_next_button: Button = $EndScreenPanel/VBox/NextStageButton
 @onready var end_retry_button: Button = $EndScreenPanel/VBox/RetryButton
+@onready var end_tutorial_stages_button: Button = $EndScreenPanel/VBox/TutorialStagesButton
 
 @onready var spell_bar_panel: PanelContainer = $SpellBarPanel
 @onready var spell_bar_label: Label = $SpellBarPanel/SpellBarLabel
@@ -60,6 +62,7 @@ signal buff_shop_closed
 var _on_dialogue_closed: Callable
 var _selected_army: ArmyEntity
 var _pending_refund: int = 0
+var _tree_paused_before_dialogue: bool = false
 
 
 func _ready() -> void:
@@ -81,6 +84,7 @@ func _ready() -> void:
 	start_wave_button.pressed.connect(func() -> void: start_wave_pressed.emit())
 	end_next_button.pressed.connect(func() -> void: next_stage_pressed.emit())
 	end_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
+	end_tutorial_stages_button.pressed.connect(func() -> void: tutorial_stages_pressed.emit())
 	pause_resume_button.pressed.connect(toggle_pause)
 	pause_restart_button.pressed.connect(func() -> void:
 		set_paused(false)
@@ -101,6 +105,10 @@ func _ready() -> void:
 			set_ink(new_amount)
 			buff_shop_view.refresh_affordability(new_amount)
 		)
+	get_viewport().size_changed.connect(func() -> void:
+		if end_screen_panel.visible:
+			call_deferred("_fit_end_screen_to_content")
+	)
 
 
 func _input(event: InputEvent) -> void:
@@ -170,14 +178,29 @@ func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}) -> v
 	spell_bar_label.text = "[P] Spell Zone: %s | %s | %s" % [s_plus, s_bolt, s_box]
 
 
-func show_end_screen(victory: bool, summary: String, has_next_stage: bool = false) -> void:
+func show_end_screen(victory: bool, summary: String, has_next_stage: bool = false, is_tutorial: bool = false) -> void:
 	close_buff_shop()
 	end_title_label.text = "Victory!" if victory else "Defeat"
 	end_summary_label.text = summary
 	end_next_button.visible = victory and has_next_stage
+	end_tutorial_stages_button.visible = victory and is_tutorial
 	end_retry_button.text = "Play Again (Stage 1)" if (victory and not has_next_stage) else "Retry Stage"
 	end_screen_panel.visible = true
+	call_deferred("_fit_end_screen_to_content")
 	modal_opened.emit()
+
+
+func _fit_end_screen_to_content() -> void:
+	if not is_instance_valid(end_screen_panel) or not end_screen_panel.visible:
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var available_size := (viewport_size - Vector2(24.0, 24.0)).max(Vector2(1.0, 1.0))
+	var content_size := end_screen_panel.get_combined_minimum_size()
+	content_size.x = clampf(maxf(content_size.x, 220.0), 1.0, available_size.x)
+	content_size.y = clampf(content_size.y, 1.0, available_size.y)
+	end_screen_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	end_screen_panel.size = content_size
+	end_screen_panel.position = (viewport_size - content_size) * 0.5
 
 
 func show_buff_shop(offers: Array[BuffDef], current_ink: int) -> void:
@@ -244,6 +267,9 @@ func close_army_modals() -> void:
 
 
 func show_dialogue(speaker: String, text: String, on_closed: Callable = Callable()) -> void:
+	if not _dialogue_panel.visible:
+		_tree_paused_before_dialogue = get_tree().paused
+		get_tree().paused = true
 	_on_dialogue_closed = on_closed
 	_speaker_label.text = speaker
 	_body_label.text = text
@@ -282,6 +308,7 @@ func _close_dialogue() -> void:
 	if not _dialogue_panel.visible:
 		return
 	_dialogue_panel.visible = false
+	get_tree().paused = _tree_paused_before_dialogue
 	var cb := _on_dialogue_closed
 	_on_dialogue_closed = Callable()
 	dialogue_closed.emit()
