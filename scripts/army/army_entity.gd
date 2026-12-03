@@ -132,7 +132,12 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, shadow_w, Color(0.06, 0.06, 0.08, 0.16))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	if not is_deployed or is_popping or role_def == null or role_def.aura_radius_px <= 0.0:
+	if not is_deployed or is_popping:
+		return
+	if _speed_boost_timer > 0.0:
+		var haste_r := clampf((_bounds_px.length() * target_scale) * 0.40, 14.0, 40.0)
+		draw_arc(Vector2.ZERO, haste_r, 0.0, TAU, 24, Color(0.18, 0.45, 0.88, 0.78), 1.8)
+	if role_def == null or role_def.aura_radius_px <= 0.0:
 		return
 	var r := role_def.aura_radius_px
 	var is_guardian := is_guardian_role()
@@ -212,6 +217,8 @@ func _physics_process(delta: float) -> void:
 	if DataRegistry != null and DataRegistry.balance != null:
 		attack_range = DataRegistry.balance.army_base_attack_range_px
 		attack_interval = DataRegistry.balance.army_base_attack_interval
+	if _speed_boost_timer > 0.0 and _speed_boost_mult > 1.0:
+		attack_interval /= _speed_boost_mult
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()

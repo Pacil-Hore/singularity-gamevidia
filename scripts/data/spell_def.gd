@@ -2,7 +2,7 @@ class_name SpellDef
 extends Resource
 ## Data definition for drawable battle spell stencils (B-10, B-11).
 
-enum EffectType { HEAL_ALLIES_AND_PLAYER, SPEED_BOOST, BARRICADE }
+enum EffectType { HEAL_ALLIES_AND_PLAYER, SPEED_BOOST, BARRICADE, SHOCKWAVE_BLAST }
 
 @export var id: StringName = &""
 @export var display_name: String = ""

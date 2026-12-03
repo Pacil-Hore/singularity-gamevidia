@@ -25,6 +25,7 @@ var max_hp: float = 20.0
 var current_hp: float = 20.0
 var time_scale_multiplier: float = 1.0
 var slow_ratio: float = 0.0
+var stun_timer: float = 0.0
 
 var _attack_timer: float = 0.0
 var _alive_time: float = 0.0
@@ -87,6 +88,10 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 	var target := _find_best_target()
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - sim_dt)
+		velocity = Vector2.ZERO
+		return
 	if target == null:
 		velocity = Vector2.ZERO
 		return
@@ -118,6 +123,11 @@ func _physics_process(delta: float) -> void:
 
 func apply_knockback(impulse: Vector2) -> void:
 	_knockback_vel = impulse
+
+
+func apply_stun(duration: float) -> void:
+	if duration > 0.0:
+		stun_timer = maxf(stun_timer, duration)
 
 
 func take_damage(amount: float) -> void:
@@ -253,6 +263,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0.0, half_h + 3.0), 0.0, Vector2(1.0, 0.35))
 	draw_circle(Vector2.ZERO, shadow_w, Color(0.12, 0.04, 0.04, 0.16))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	if stun_timer > 0.0:
+		for i in range(3):
+			var ang := _alive_time * 6.5 + float(i) * (TAU / 3.0)
+			var star := Vector2(cos(ang) * 10.0, -half_h - 14.0 + sin(ang) * 3.5)
+			draw_circle(star, 2.2, Color(0.96, 0.80, 0.14, 0.95))
 
 	if not is_gold:
 		return

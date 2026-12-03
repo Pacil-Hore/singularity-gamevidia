@@ -50,8 +50,7 @@ var is_spell_zone_active: Callable
 @onready var end_next_button: Button = $EndScreenPanel/VBox/NextStageButton
 @onready var end_retry_button: Button = $EndScreenPanel/VBox/RetryButton
 
-@onready var spell_bar_panel: PanelContainer = $SpellBarPanel
-@onready var spell_bar_label: Label = $SpellBarPanel/SpellBarLabel
+@onready var rune_bar_panel: RuneBarPanel = get_node_or_null("SpellBarPanel") as RuneBarPanel
 @onready var pause_panel: PanelContainer = $PausePanel
 @onready var pause_resume_button: Button = $PausePanel/VBox/ResumeButton
 @onready var pause_restart_button: Button = $PausePanel/VBox/RestartButton
@@ -72,12 +71,14 @@ func _ready() -> void:
 	army_action_panel.visible = false
 	recycle_confirm_panel.visible = false
 	end_screen_panel.visible = false
-	spell_bar_panel.visible = false
+	if rune_bar_panel != null:
+		rune_bar_panel.visible = false
 	pause_panel.visible = false
 
 	stat_preview_panel.deploy_pressed.connect(func() -> void: deploy_pressed.emit())
 	buff_shop_view.purchase_requested.connect(func(b: BuffDef, ok: bool) -> void: buff_purchase_requested.emit(b, ok))
 	buff_shop_view.shop_closed.connect(func() -> void:
+		_sync_wave_intel_modal_visibility()
 		modal_closed.emit()
 		buff_shop_closed.emit()
 	)
@@ -105,6 +106,7 @@ func _ready() -> void:
 			set_ink(new_amount)
 			buff_shop_view.refresh_affordability(new_amount)
 		)
+	_sync_wave_intel_modal_visibility()
 
 
 func _input(event: InputEvent) -> void:
@@ -118,6 +120,24 @@ func _input(event: InputEvent) -> void:
 		if dismiss:
 			get_viewport().set_input_as_handled()
 			_close_dialogue()
+		return
+
+	var key_event := event as InputEventKey
+	if (
+		key_event != null
+		and key_event.pressed
+		and not key_event.echo
+		and key_event.physical_keycode == KEY_I
+		and wave_intel_panel != null
+		and wave_intel_panel.visible
+		and not pause_panel.visible
+		and not buff_shop_view.visible
+		and not end_screen_panel.visible
+		and not army_action_panel.visible
+		and not recycle_confirm_panel.visible
+	):
+		wave_intel_panel.toggle_collapsed()
+		get_viewport().set_input_as_handled()
 		return
 
 	if not event.is_action_pressed("ui_cancel"):
@@ -142,6 +162,7 @@ func toggle_pause() -> void:
 func set_paused(paused: bool) -> void:
 	pause_panel.visible = paused
 	get_tree().paused = paused
+	_sync_wave_intel_modal_visibility()
 
 
 func set_mode(mode_index: int, is_slowed: bool = false) -> void:
@@ -166,19 +187,26 @@ func set_wave_ui(phase_name: String, current_wave: int, total_waves: int, can_st
 func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
 	if wave_intel_panel != null:
 		wave_intel_panel.update_wave(wave_def, wave_num, total_waves, visible_now)
+	_sync_wave_intel_modal_visibility()
 
 
-func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}) -> void:
-	spell_bar_panel.visible = is_battle
-	if not is_battle:
+func _sync_wave_intel_modal_visibility() -> void:
+	if wave_intel_panel == null:
 		return
-	var plus_cd := float(cooldowns.get(&"plus_heal", 0.0))
-	var bolt_cd := float(cooldowns.get(&"bolt_speed", 0.0))
-	var box_cd := float(cooldowns.get(&"box_barricade", 0.0))
-	var s_plus := "+ Heal" if plus_cd <= 0.0 else "+ Heal(%.0fs)" % ceilf(plus_cd)
-	var s_bolt := "Z Haste" if bolt_cd <= 0.0 else "Z Haste(%.0fs)" % ceilf(bolt_cd)
-	var s_box := "[] Box" if box_cd <= 0.0 else "[] Box(%.0fs)" % ceilf(box_cd)
-	spell_bar_label.text = "[P] Spell Zone: %s | %s | %s" % [s_plus, s_bolt, s_box]
+	var blocked: bool = (
+		_dialogue_panel.visible
+		or buff_shop_view.visible
+		or end_screen_panel.visible
+		or pause_panel.visible
+		or army_action_panel.visible
+		or recycle_confirm_panel.visible
+	)
+	wave_intel_panel.set_suppressed(blocked)
+
+
+func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_id: StringName = &"") -> void:
+	if rune_bar_panel != null:
+		rune_bar_panel.update_state(is_battle, cooldowns, recognized_spell_id)
 
 
 func show_end_screen(victory: bool, summary: String, has_next_stage: bool = false) -> void:
@@ -188,11 +216,13 @@ func show_end_screen(victory: bool, summary: String, has_next_stage: bool = fals
 	end_next_button.visible = victory and has_next_stage
 	end_retry_button.text = "Play Again (Stage 1)" if (victory and not has_next_stage) else "Retry Stage"
 	end_screen_panel.visible = true
+	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
 
 
 func show_buff_shop(offers: Array[BuffDef], current_ink: int) -> void:
 	buff_shop_view.open_offers(offers, current_ink)
+	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
 
 
@@ -202,6 +232,7 @@ func show_buff_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 
 func close_buff_shop() -> void:
 	buff_shop_view.close_shop()
+	_sync_wave_intel_modal_visibility()
 
 
 func update_stat_preview(
@@ -242,6 +273,7 @@ func show_army_actions(army: ArmyEntity, recycle_refund: int) -> void:
 	army_recycle_button.text = "Recycle (+%d Ink)" % recycle_refund
 	recycle_confirm_panel.visible = false
 	army_action_panel.visible = true
+	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
 
 
@@ -250,6 +282,7 @@ func close_army_modals() -> void:
 	army_action_panel.visible = false
 	recycle_confirm_panel.visible = false
 	_selected_army = null
+	_sync_wave_intel_modal_visibility()
 	if was_open:
 		modal_closed.emit()
 
@@ -259,6 +292,7 @@ func show_dialogue(speaker: String, text: String, on_closed: Callable = Callable
 	_speaker_label.text = speaker
 	_body_label.text = text
 	_dialogue_panel.visible = true
+	_sync_wave_intel_modal_visibility()
 	dialogue_opened.emit()
 
 
@@ -293,6 +327,7 @@ func _close_dialogue() -> void:
 	if not _dialogue_panel.visible:
 		return
 	_dialogue_panel.visible = false
+	_sync_wave_intel_modal_visibility()
 	var cb := _on_dialogue_closed
 	_on_dialogue_closed = Callable()
 	dialogue_closed.emit()

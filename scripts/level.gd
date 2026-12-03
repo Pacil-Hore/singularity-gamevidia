@@ -66,6 +66,7 @@ var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
 var _mode_before_spell_zone: Mode = Mode.WALK
+var _mouse_rune_painting: int = -1
 
 
 func _ready() -> void:
@@ -137,7 +138,8 @@ func _ready() -> void:
 		spell_caster.setup(rune_pattern_detector, ink_manager, draw_layer, player, self, _consume_terrain_cells)
 		spell_caster.cooldowns_updated.connect(func(cds: Dictionary) -> void:
 			var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
-			hud.set_battle_spells_visible(is_battle, cds)
+			var rec_id := spell_zone.recognized_spell.id if (spell_zone != null and spell_zone.is_active and spell_zone.recognized_spell != null) else &""
+			hud.set_battle_spells_visible(is_battle, cds, rec_id)
 		)
 
 	if buff_manager != null:
@@ -162,15 +164,34 @@ func _process(_delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var controls_free: bool = not bool(player.get("controls_locked"))
-	if event.is_action_pressed("spell_zone") and controls_free:
+	var mb := event as InputEventMouseButton
+	var toggle_zone := event.is_action_pressed("spell_zone") or (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT)
+	if toggle_zone and controls_free:
 		if spell_zone != null and spell_zone.is_active:
 			_cancel_spell_zone(true)
 		elif battle_manager == null or battle_manager.current_phase == BattleManager.Phase.BATTLE:
 			_activate_spell_zone()
 		else:
-			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Spells only in Battle!", Color(0.55, 0.25, 0.1, 1.0))
+			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Runes only in Battle!", Color(0.55, 0.25, 0.1, 1.0))
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("deploy") and controls_free:
+		return
+	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and controls_free and spell_zone != null and spell_zone.is_active:
+		if mb.pressed:
+			var m_cell := draw_layer.local_to_map(draw_layer.to_local(get_global_mouse_position()))
+			if spell_zone.contains_cell(m_cell):
+				_mouse_rune_painting = Mode.ERASE if is_drawn_tile(m_cell) else Mode.DRAW
+				_apply_mode_to_cell(m_cell, _mouse_rune_painting)
+				get_viewport().set_input_as_handled()
+		else:
+			_mouse_rune_painting = -1
+		return
+	if event is InputEventMouseMotion and _mouse_rune_painting != -1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and controls_free and spell_zone != null and spell_zone.is_active:
+		var drag_cell := draw_layer.local_to_map(draw_layer.to_local(get_global_mouse_position()))
+		if spell_zone.contains_cell(drag_cell):
+			_apply_mode_to_cell(drag_cell, _mouse_rune_painting)
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("deploy") and controls_free:
 		if spell_zone != null and spell_zone.is_active:
 			_try_cast_from_spell_zone()
 		else:
@@ -302,15 +323,16 @@ func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> 
 	match mode_override:
 		Mode.DRAW:
 			if can_draw(cell):
-				var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
-				if ink_manager != null and not ink_manager.spend(pixel_cost):
-					FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
-					return
-				draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
 				if petak != null:
+					var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
+					if ink_manager != null and not ink_manager.spend(pixel_cost):
+						FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
+						return
+					draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
 					petak.set_world_cell_drawn(cell, true)
 				else:
-					_spell_ink_spent += pixel_cost
+					# Battle Rune drawing is free & cooldown-gated.
+					draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
 					_terrain_cells[cell] = true
 					_scan_spell_zone()
 				player.trigger_draw_kick()
@@ -328,10 +350,6 @@ func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> 
 						ink_manager.add(pixel_cost)
 				elif _terrain_cells.has(cell):
 					_terrain_cells.erase(cell)
-					if ink_manager != null and _spell_ink_spent > 0:
-						var refund := mini(_spell_ink_spent, pixel_cost)
-						_spell_ink_spent -= refund
-						ink_manager.add(refund)
 					_scan_spell_zone()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
@@ -804,24 +822,24 @@ func _activate_spell_zone() -> void:
 		return
 	_mode_before_spell_zone = current_mode
 	_spell_ink_spent = 0
+	_mouse_rune_painting = -1
 	spell_zone.activate(player.grid_cell, draw_layer)
 	current_mode = Mode.DRAW
 	_sync_battle_slowdown()
+	_sync_rune_bar_highlight()
 
 
 func _cancel_spell_zone(show_msg: bool = false) -> void:
+	_mouse_rune_painting = -1
 	_clear_all_terrain_cells()
-	var refunded := _spell_ink_spent
 	_spell_ink_spent = 0
-	if refunded > 0 and ink_manager != null:
-		ink_manager.add(refunded)
 	if spell_zone != null and spell_zone.is_active:
 		spell_zone.deactivate()
 		current_mode = _mode_before_spell_zone
 		_sync_battle_slowdown()
+		_sync_rune_bar_highlight()
 		if show_msg and player != null:
-			var msg := "Cancelled (+%d Ink)" % refunded if refunded > 0 else "Spell Zone Closed"
-			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), msg, Color(0.2, 0.32, 0.62, 1.0))
+			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Rune Grid Closed", Color(0.2, 0.32, 0.62, 1.0))
 
 
 func _scan_spell_zone() -> void:
@@ -829,6 +847,7 @@ func _scan_spell_zone() -> void:
 		return
 	if rune_pattern_detector == null or _terrain_cells.is_empty():
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.DRAWING)
+		_sync_rune_bar_highlight()
 		return
 
 	var cells: Array[Vector2i] = []
@@ -838,6 +857,7 @@ func _scan_spell_zone() -> void:
 	var total_matches := rune_pattern_detector.get_total_match_count(&"terrain")
 	if total_matches == 0 or found.is_empty():
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.DRAWING)
+		_sync_rune_bar_highlight()
 		return
 
 	if total_matches >= 2 or found.size() >= 2:
@@ -852,16 +872,28 @@ func _scan_spell_zone() -> void:
 		if overlap_cells.is_empty():
 			overlap_cells = cells
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.OVERLAP, null, overlap_cells)
+		_sync_rune_bar_highlight()
 		return
 
 	var pat_id := found[0]
 	var spell := spell_caster.find_spell_for_pattern(pat_id) if spell_caster != null else null
 	if spell == null:
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.DRAWING)
+		_sync_rune_bar_highlight()
 		return
 	var valid_cells: Array[Vector2i] = []
 	valid_cells.assign(rune_pattern_detector.get_matched_cells(&"terrain").get(pat_id, cells))
 	spell_zone.set_feedback(SpellZoneOverlay.ZoneState.VALID, spell, valid_cells)
+	_sync_rune_bar_highlight()
+
+
+func _sync_rune_bar_highlight() -> void:
+	if hud == null:
+		return
+	var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
+	var rec_id := spell_zone.recognized_spell.id if (spell_zone != null and spell_zone.is_active and spell_zone.recognized_spell != null) else &""
+	hud.set_battle_spells_visible(is_battle, cds, rec_id)
 
 
 func _try_cast_from_spell_zone() -> void:
@@ -871,17 +903,19 @@ func _try_cast_from_spell_zone() -> void:
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Pattern Overlap!", Color(0.85, 0.14, 0.14, 1.0))
 		return
 	if spell_zone.state != SpellZoneOverlay.ZoneState.VALID or spell_zone.recognized_spell == null or spell_caster == null:
-		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Draw a spell pattern first", Color(0.55, 0.25, 0.1, 1.0))
+		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Draw a rune shape first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 
 	var all_cells: Array[Vector2i] = []
 	for c: Vector2i in _terrain_cells.keys():
 		all_cells.append(c)
 	if spell_caster.try_cast_spell_from_zone(spell_zone.recognized_spell, spell_zone.matched_world_cells, all_cells):
+		_mouse_rune_painting = -1
 		_spell_ink_spent = 0
 		spell_zone.deactivate()
 		current_mode = _mode_before_spell_zone
 		_sync_battle_slowdown()
+		_sync_rune_bar_highlight()
 
 
 func _consume_terrain_cells(cells: Array[Vector2i]) -> void:

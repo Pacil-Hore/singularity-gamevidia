@@ -2,17 +2,62 @@ class_name WaveIntelPanel
 extends PanelContainer
 ## Displays incoming wave enemy shapes, counts, gold indicators, and counter hints during Prep/Inter-wave (L-05).
 
-@onready var title_label: Label = $VBox/TitleLabel
+@onready var title_label: Label = $VBox/HeaderRow/TitleLabel
+@onready var toggle_button: Button = $VBox/HeaderRow/ToggleButton
 @onready var entries_box: VBoxContainer = $VBox/EntriesBox
+
+var _has_data: bool = false
+var _suppressed: bool = false
+var _collapsed: bool = false
 
 
 func _ready() -> void:
 	visible = false
+	if toggle_button != null:
+		toggle_button.pressed.connect(toggle_collapsed)
+
+
+func toggle_collapsed() -> void:
+	set_collapsed(not _collapsed)
+
+
+func set_collapsed(collapsed: bool) -> void:
+	_collapsed = collapsed
+	_apply_state()
+
+
+func set_suppressed(suppressed: bool) -> void:
+	_suppressed = suppressed
+	_apply_state()
+
+
+func _apply_state() -> void:
+	visible = _has_data and not _suppressed
+	if entries_box != null:
+		entries_box.visible = not _collapsed
+	if toggle_button != null:
+		toggle_button.text = "+" if _collapsed else "x"
+		toggle_button.tooltip_text = "Show next wave [I]" if _collapsed else "Minimize [I]"
+	if visible:
+		call_deferred("_fit_to_content")
+
+
+func _fit_to_content() -> void:
+	if not is_inside_tree() or not visible:
+		return
+	var target_w: float = 126.0 if _collapsed else 174.0
+	custom_minimum_size = Vector2(target_w, 0.0)
+	offset_left = 8.0
+	offset_right = 8.0 + target_w
+	offset_bottom = -8.0
+	offset_top = -8.0
+	reset_size()
 
 
 func update_wave(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
 	if not visible_now or wave_def == null or DataRegistry == null:
-		visible = false
+		_has_data = false
+		_apply_state()
 		return
 
 	for child in entries_box.get_children():
@@ -33,7 +78,8 @@ func update_wave(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now
 			gold_by_id[entry.enemy_id] = true
 
 	if ordered_ids.is_empty():
-		visible = false
+		_has_data = false
+		_apply_state()
 		return
 
 	title_label.text = "Next Wave (%d/%d)" % [wave_num, maxi(1, total_waves)]
@@ -43,7 +89,8 @@ func update_wave(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now
 			continue
 		entries_box.add_child(_build_enemy_row(edef, int(counts_by_id[eid]), bool(gold_by_id[eid])))
 
-	visible = true
+	_has_data = true
+	_apply_state()
 
 
 func _build_enemy_row(edef: EnemyDef, count: int, has_gold: bool) -> HBoxContainer:
@@ -54,7 +101,7 @@ func _build_enemy_row(edef: EnemyDef, count: int, has_gold: bool) -> HBoxContain
 	var icon := TextureRect.new()
 	icon.texture = _bake_thumbnail(edef, has_gold)
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	icon.custom_minimum_size = Vector2(20, 20)
+	icon.custom_minimum_size = Vector2(18, 18)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
@@ -74,6 +121,7 @@ func _build_enemy_row(edef: EnemyDef, count: int, has_gold: bool) -> HBoxContain
 	if not edef.counter_hint.is_empty():
 		var hint := Label.new()
 		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hint.custom_minimum_size = Vector2(126.0, 0.0)
 		hint.text = edef.counter_hint
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.add_theme_font_size_override("font_size", 9)
