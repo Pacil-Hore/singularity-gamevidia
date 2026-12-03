@@ -15,6 +15,9 @@ var current_phase: Phase = Phase.PREP
 var current_wave_idx: int = 0
 var defeat_reason: String = "You fell in battle. Try reshaping your army!"
 var sim_time_scale: float = 1.0
+var armies_lost: int = 0
+var pixels_eroded: int = 0
+var gold_kills: int = 0
 
 var _solid_layer: TileMapLayer
 var _ink_manager: InkManager
@@ -53,9 +56,26 @@ func setup(
 			_player.died.connect(_on_player_died)
 
 	current_wave_idx = 0
+	armies_lost = 0
+	pixels_eroded = 0
+	gold_kills = 0
 	_set_phase(Phase.PREP)
 	_refresh_telegraphs()
 	wave_updated.emit(1, get_total_waves())
+
+
+func record_army_destroyed() -> void:
+	armies_lost += 1
+
+
+func record_pixel_eroded() -> void:
+	pixels_eroded += 1
+
+
+func get_current_wave_def() -> WaveDef:
+	if stage_def == null or current_wave_idx < 0 or current_wave_idx >= stage_def.waves.size():
+		return null
+	return stage_def.waves[current_wave_idx]
 
 
 func get_total_waves() -> int:
@@ -150,6 +170,8 @@ func _spawn_enemy(enemy_id: StringName, world_pos: Vector2, is_gold: bool) -> vo
 
 func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 	_active_enemies.erase(enemy)
+	if was_gold_bonus:
+		gold_kills += 1
 	if _ink_manager != null:
 		var reward := enemy.get_ink_reward(was_gold_bonus)
 		if reward > 0:

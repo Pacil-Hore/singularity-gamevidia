@@ -4,12 +4,14 @@ extends Node
 ## overwrite detection, and additive capped modifier calculation (E-02..E-06, E-09).
 
 signal buffs_changed
+signal petak_expansion_applied(add_cols: int, add_rows: int)
 
 ## Key: pattern_id (StringName) -> BuffDef (one unified subpixel buff per pattern;
 ## different patterns stack per role so each role can have multiple subpixel buffs).
 var subpixel_buffs: Dictionary = {}
 ## Global permanent/multi-wave BuffDefs -> { "buff": BuffDef, "remaining_waves": int }
 var global_buffs: Array[Dictionary] = []
+var _petak_expansions_bought: int = 0
 
 
 func get_existing_subpixel_buff(buff: BuffDef) -> BuffDef:
@@ -28,6 +30,13 @@ func apply_buff(buff: BuffDef) -> void:
 		return
 	if buff.category == BuffDef.Category.SUBPIXEL_PATTERN:
 		subpixel_buffs[buff.pattern_id] = buff
+	elif buff.category == BuffDef.Category.PETAK_EXPANSION:
+		_petak_expansions_bought += 1
+		var cols := maxi(0, roundi(buff.value)) if buff.stat_target == BuffDef.StatTarget.PETAK_COL else 0
+		var rows := maxi(0, roundi(buff.value)) if buff.stat_target == BuffDef.StatTarget.PETAK_ROW else 0
+		if cols == 0 and rows == 0:
+			cols = 1
+		petak_expansion_applied.emit(cols, rows)
 	else:
 		global_buffs.append({
 			"buff": buff,
@@ -100,6 +109,8 @@ func _is_buff_compatible(buff: BuffDef, petaks: Array[PetakPlot]) -> bool:
 			if PatternDetector.pattern_fits_footprint(pattern, petak.get_allowed_local_cells()):
 				return true
 		return false
+	if buff.category == BuffDef.Category.PETAK_EXPANSION:
+		return _petak_expansions_bought < 2 and not petaks.is_empty()
 	if buff.stat_target == BuffDef.StatTarget.ENEMY_SLOW:
 		var max_slow := DataRegistry.balance.max_enemy_slow_ratio if DataRegistry != null and DataRegistry.balance != null else 0.30
 		if get_enemy_slow_ratio() >= max_slow:
@@ -151,7 +162,9 @@ func get_modifiers_for_army(role_id: StringName, found_patterns: Array[StringNam
 		if eff.is_empty():
 			continue
 		_accumulate_effect(mods, int(eff["stat_target"]), float(eff["value"]), float(eff["hard_cap"]))
-		mods["active_labels"].append("%s (%s)" % [gb.display_name, gb.get_short_effect_text(role_id)])
+		var rem: int = int(entry.get("remaining_waves", 0))
+		var wave_tag := " (%dw)" % rem if rem > 0 else ""
+		mods["active_labels"].append("%s (%s)%s" % [gb.display_name, gb.get_short_effect_text(role_id), wave_tag])
 
 	return mods
 

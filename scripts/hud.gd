@@ -15,6 +15,9 @@ signal army_recall_requested(army: ArmyEntity)
 signal army_recycle_confirmed(army: ArmyEntity)
 signal buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
 signal buff_shop_closed
+signal cancel_spell_zone_requested
+
+var is_spell_zone_active: Callable
 
 @export var label_prefix: String = "Mode: "
 @export var mode_names: PackedStringArray = ["Walk", "Draw", "Erase"]
@@ -28,6 +31,7 @@ signal buff_shop_closed
 
 @onready var stat_preview_panel: StatPreviewPanel = $StatPreviewPanel
 @onready var buff_shop_view: BuffShopView = $BuffShopPanel
+@onready var wave_intel_panel: WaveIntelPanel = get_node_or_null("WaveIntelPanel") as WaveIntelPanel
 
 @onready var army_action_panel: PanelContainer = $ArmyActionPanel
 @onready var army_action_title: Label = $ArmyActionPanel/VBox/TitleLabel
@@ -125,6 +129,8 @@ func _input(event: InputEvent) -> void:
 		buff_shop_view.cancel_overwrite()
 	elif buff_shop_view.visible:
 		close_buff_shop()
+	elif is_spell_zone_active.is_valid() and is_spell_zone_active.call():
+		cancel_spell_zone_requested.emit()
 	elif not end_screen_panel.visible:
 		toggle_pause()
 
@@ -155,6 +161,11 @@ func set_wave_ui(phase_name: String, current_wave: int, total_waves: int, can_st
 	wave_label.text = "%s - Wave %d/%d" % [phase_name, current_wave, total_waves]
 	start_wave_button.visible = can_start
 	start_wave_button.text = "Start Wave %d" % current_wave
+
+
+func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
+	if wave_intel_panel != null:
+		wave_intel_panel.update_wave(wave_def, wave_num, total_waves, visible_now)
 
 
 func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}) -> void:

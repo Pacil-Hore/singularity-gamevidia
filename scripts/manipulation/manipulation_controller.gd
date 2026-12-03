@@ -215,7 +215,11 @@ func _draw() -> void:
 		var p1 := to_local(army.global_position)
 		var p2 := to_local(partner.global_position)
 		draw_dashed_line(p1, p2, tether_color, tether_width, 5.0)
-		draw_circle((p1 + p2) * 0.5, 3.0, tether_color)
+		var t_sec := float(Time.get_ticks_msec()) * 0.001
+		var bead_a := 0.5 + 0.42 * sin(t_sec * 3.2)
+		var bead_b := 0.5 - 0.42 * sin(t_sec * 3.2)
+		draw_circle(p1.lerp(p2, bead_a), 3.2, tether_color)
+		draw_circle(p1.lerp(p2, bead_b), 2.6, Color(0.96, 0.95, 0.91, 0.95))
 
 	# Draw pending tether target ring
 	if pending_tether_army != null and is_instance_valid(pending_tether_army):
@@ -227,12 +231,22 @@ func _draw() -> void:
 		var hc := to_local(_hovered_army.global_position)
 		draw_arc(hc, 20.0, 0.0, TAU, 24, highlight_color, 1.5)
 
-	# Draw active Lasso rope (M-01, M-04)
+	# Draw active Lasso rope (8-segment Bezier sag + shadow + grab loop, M-01, M-04)
 	if lassoed_army != null and is_instance_valid(lassoed_army):
 		var start := to_local(_player.global_position)
 		var end_pt := to_local(lassoed_army.global_position)
 		var dist := start.distance_to(end_pt)
 		var slack := maxf(0.0, rope_rest_length - dist)
-		var mid := (start + end_pt) * 0.5 + Vector2(0.0, slack * 0.35)
-		draw_polyline(PackedVector2Array([start, mid, end_pt]), rope_color, rope_width, true)
+		var ctrl := (start + end_pt) * 0.5 + Vector2(0.0, slack * 0.48 + 4.0)
+		var pts := PackedVector2Array()
+		var shadow_pts := PackedVector2Array()
+		const SEGS := 8
+		for s in range(SEGS + 1):
+			var u := float(s) / float(SEGS)
+			var q := start.lerp(ctrl, u).lerp(ctrl.lerp(end_pt, u), u)
+			pts.append(q)
+			shadow_pts.append(q + Vector2(1.5, 2.0))
+		draw_polyline(shadow_pts, Color(0.06, 0.06, 0.08, 0.22), rope_width + 1.0, true)
+		draw_polyline(pts, rope_color, rope_width, true)
+		draw_arc(end_pt, 14.0, 0.0, TAU, 24, Color(rope_color.r, rope_color.g, rope_color.b, 0.65), 1.6, true)
 		draw_circle(end_pt, 3.5, rope_color)

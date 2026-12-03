@@ -74,7 +74,12 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 		else:
 			name_lbl.visible = true
 			name_lbl.text = b.display_name
-			tag_lbl.text = "Global Buff"
+			if b.category == BuffDef.Category.PETAK_EXPANSION:
+				tag_lbl.text = "Plot Expansion"
+			elif b.category == BuffDef.Category.MULTI_WAVE and b.duration_waves > 0:
+				tag_lbl.text = "Timed Buff (%dw)" % b.duration_waves
+			else:
+				tag_lbl.text = "Global Buff"
 			if pat_slot != null:
 				pat_slot.clear()
 				pat_slot.visible = false
@@ -95,8 +100,7 @@ func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 		var pdef := DataRegistry.get_pattern(new_buff.pattern_id) if DataRegistry != null else null
 		_overwrite_slot.setup(pdef, 18.0)
 		_overwrite_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var old_name := old_buff.display_name if old_buff != null else "current buff"
-	_overwrite_msg.text = "Replace existing pattern buff (%s) for %d Ink?" % [old_name, new_buff.cost_ink]
+	_overwrite_msg.text = "Replace your current buff for this pattern (%d Ink)?" % new_buff.cost_ink
 	visible = false
 	_overwrite_panel.visible = true
 

@@ -87,6 +87,7 @@ func deploy_from_petak(
 	if pattern_detector != null:
 		found_patterns = pattern_detector.get_found_patterns(petak.petak_id)
 
+	var saved_scars := petak.get_scar_local_cells()
 	if draw_layer != null:
 		for wc: Vector2i in world_cells:
 			draw_layer.erase_cell(wc)
@@ -100,7 +101,7 @@ func deploy_from_petak(
 	army.global_position = spawn_world
 	army.arena_bounds = arena_bounds
 	army.solid_cell_check = solid_cell_check
-	army.setup(petak.petak_id, petak.role_def, local_cells, found_patterns, stats, initial_hp)
+	army.setup(petak.petak_id, petak.role_def, local_cells, found_patterns, stats, initial_hp, saved_scars)
 	army.destroyed.connect(func(_destroyed_army: ArmyEntity) -> void:
 		_deployed_by_id.erase(petak.petak_id)
 	)
@@ -127,6 +128,7 @@ func recall_army_to_petak(
 		return false
 
 	var saved_cells: Array[Vector2i] = army.local_cells.duplicate()
+	var saved_scars: Array[Vector2i] = army.scar_cells.duplicate()
 	var saved_hp := army.current_hp
 	army.clear_tether()
 	_deployed_by_id.erase(army.army_id)
@@ -138,7 +140,7 @@ func recall_army_to_petak(
 			if petak.contains_world_cell(world_c) and not petak.is_protected_world_cell(world_c):
 				draw_layer.set_cell(world_c, draw_source_id, draw_atlas_coords)
 
-	petak.load_recalled_local_cells(saved_cells, saved_hp)
+	petak.load_recalled_local_cells(saved_cells, saved_hp, saved_scars)
 
 	army_recalled.emit(petak.petak_id)
 	if EventBus != null:

@@ -198,6 +198,9 @@ func take_damage(amount: float) -> void:
 		body.modulate = Color(0.85, 0.2, 0.2, 1.0)
 		_hit_flash_timer = 0.14
 	_apply_scale_kick(Vector2(-1.0, 1.0), bump_kick)
+	var fx := ArenaEffects.get_active(get_tree())
+	if fx != null:
+		fx.add_trauma(0.35)
 	hp_changed.emit(current_hp, max_hp)
 	if current_hp <= 0.0:
 		controls_locked = true

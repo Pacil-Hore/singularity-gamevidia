@@ -46,6 +46,9 @@ func show_petak(
 	if missing_host_warning:
 		recalled_warning_label.text = "Deploy a host army first!"
 		recalled_warning_label.visible = true
+	elif petak.has_scar_cells():
+		recalled_warning_label.text = "Scarred! Draw red tiles to repair (1 Ink)"
+		recalled_warning_label.visible = true
 	elif has_recalled_cells:
 		recalled_warning_label.text = "Deployed pixels won't refund ink"
 		recalled_warning_label.visible = true
@@ -56,11 +59,13 @@ func show_petak(
 	var hp := int(stats.get("max_hp", 0))
 	var atk := int(stats.get("atk", 0))
 	var spd := roundi(float(stats.get("speed", 0.0)))
+	var dr := float(stats.get("damage_reduction", 0.0))
 	var hp_str := str(hp)
 	if px > 0 and petak.recalled_current_hp >= 0.0:
 		var projected := ceili(petak.compute_redeploy_hp(px, float(hp), float(stats.get("hp_per_pixel", 10.0))))
 		hp_str = "%d/%d" % [projected, hp]
-	stats_label.text = "PX: %d   HP: %s\nATK: %d  SPD: %d" % [px, hp_str, atk, spd]
+	var arm_str := "  ARM: %d%%" % roundi(dr * 100.0) if dr > 0.005 else ""
+	stats_label.text = "PX: %d   HP: %s\nATK: %d  SPD: %d%s" % [px, hp_str, atk, spd, arm_str]
 
 	var rid := petak.role_def.id if petak.role_def != null else &""
 	_apply_subpixel_buffs(active_subpixel_buffs, rid)
@@ -103,12 +108,14 @@ func show_deployed_army(
 
 	var ability := army.role_def.special_ability_id if army.role_def != null else &"edge_atk"
 	var atk_str := str(roundi(army.atk)) if (ability == &"edge_atk" or ability == &"") else "-"
-	stats_label.text = "PX: %d   HP: %d/%d\nATK: %s  SPD: %d" % [
+	var arm_str := "  ARM: %d%%" % roundi(army.damage_reduction * 100.0) if army.damage_reduction > 0.005 else ""
+	stats_label.text = "PX: %d   HP: %d/%d\nATK: %s  SPD: %d%s" % [
 		army.get_pixel_count(),
 		ceili(army.current_hp),
 		roundi(army.max_hp),
 		atk_str,
 		roundi(army.move_speed),
+		arm_str,
 	]
 
 	var rid := army.role_def.id if army.role_def != null else &""

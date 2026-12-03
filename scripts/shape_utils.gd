@@ -65,6 +65,42 @@ static func count_edge_pixels(cells: Array[Vector2i]) -> int:
 	return edge_count
 
 
+## Counts total exposed 4-neighbor faces across all cells (sharp/spiky silhouettes score higher).
+static func count_exposed_edges(cells: Array[Vector2i]) -> int:
+	if cells.is_empty():
+		return 0
+	var cell_set: Dictionary = {}
+	for c: Vector2i in cells:
+		cell_set[c] = true
+
+	var exposed := 0
+	for c: Vector2i in cell_set.keys():
+		for offset: Vector2i in NEIGHBORS_4:
+			if not cell_set.has(c + offset):
+				exposed += 1
+	return exposed
+
+
+## Counts interior cells where all 4 cardinal neighbors are filled (solid bulk grants natural armor).
+static func count_interior_pixels(cells: Array[Vector2i]) -> int:
+	if cells.is_empty():
+		return 0
+	var cell_set: Dictionary = {}
+	for c: Vector2i in cells:
+		cell_set[c] = true
+
+	var interior := 0
+	for c: Vector2i in cell_set.keys():
+		var surrounded := true
+		for offset: Vector2i in NEIGHBORS_4:
+			if not cell_set.has(c + offset):
+				surrounded = false
+				break
+		if surrounded:
+			interior += 1
+	return interior
+
+
 ## Returns the inclusive bounding Rect2i of the given cells, or empty Rect2i if empty.
 static func get_bounds(cells: Array[Vector2i]) -> Rect2i:
 	if cells.is_empty():

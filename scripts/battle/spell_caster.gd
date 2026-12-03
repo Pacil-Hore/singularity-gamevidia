@@ -97,6 +97,10 @@ func try_cast_spell_from_zone(
 
 
 func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:
+	var fx := ArenaEffects.get_active(get_tree())
+	if fx != null:
+		fx.trigger_flash(0.24)
+		fx.add_trauma(0.18)
 	match spell.effect_type:
 		SpellDef.EffectType.HEAL_ALLIES_AND_PLAYER:
 			SpellPulseVFX.spawn(_spawn_parent, world_pos, spell.radius_px, Color(0.12, 0.68, 0.28, 1.0))

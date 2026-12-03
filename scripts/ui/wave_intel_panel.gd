@@ -1,0 +1,109 @@
+class_name WaveIntelPanel
+extends PanelContainer
+## Displays incoming wave enemy shapes, counts, gold indicators, and counter hints during Prep/Inter-wave (L-05).
+
+@onready var title_label: Label = $VBox/TitleLabel
+@onready var entries_box: VBoxContainer = $VBox/EntriesBox
+
+
+func _ready() -> void:
+	visible = false
+
+
+func update_wave(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
+	if not visible_now or wave_def == null or DataRegistry == null:
+		visible = false
+		return
+
+	for child in entries_box.get_children():
+		child.queue_free()
+
+	var counts_by_id: Dictionary = {}
+	var gold_by_id: Dictionary = {}
+	var ordered_ids: Array[StringName] = []
+	for entry: WaveSpawnEntry in wave_def.entries:
+		if entry == null or entry.enemy_id == &"":
+			continue
+		if not counts_by_id.has(entry.enemy_id):
+			counts_by_id[entry.enemy_id] = 0
+			gold_by_id[entry.enemy_id] = false
+			ordered_ids.append(entry.enemy_id)
+		counts_by_id[entry.enemy_id] = int(counts_by_id[entry.enemy_id]) + maxi(1, entry.count)
+		if entry.force_gold:
+			gold_by_id[entry.enemy_id] = true
+
+	if ordered_ids.is_empty():
+		visible = false
+		return
+
+	title_label.text = "Next Wave (%d/%d)" % [wave_num, maxi(1, total_waves)]
+	for eid: StringName in ordered_ids:
+		var edef := DataRegistry.get_enemy(eid)
+		if edef == null:
+			continue
+		entries_box.add_child(_build_enemy_row(edef, int(counts_by_id[eid]), bool(gold_by_id[eid])))
+
+	visible = true
+
+
+func _build_enemy_row(edef: EnemyDef, count: int, has_gold: bool) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+
+	var icon := TextureRect.new()
+	icon.texture = _bake_thumbnail(edef, has_gold)
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	icon.custom_minimum_size = Vector2(20, 20)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+
+	var text_col := VBoxContainer.new()
+	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.add_theme_constant_override("separation", 1)
+
+	var head := Label.new()
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.text = "%s x%d%s" % [edef.display_name, count, "  *Gold 2x" if has_gold else ""]
+	head.add_theme_font_size_override("font_size", 10)
+	head.add_theme_color_override("font_color", Color(0.68, 0.48, 0.04, 1.0) if has_gold else Color(0.08, 0.08, 0.1, 1.0))
+	text_col.add_child(head)
+
+	if not edef.counter_hint.is_empty():
+		var hint := Label.new()
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hint.text = edef.counter_hint
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.add_theme_font_size_override("font_size", 9)
+		hint.add_theme_color_override("font_color", Color(0.28, 0.28, 0.32, 1.0))
+		text_col.add_child(hint)
+
+	row.add_child(text_col)
+	return row
+
+
+func _bake_thumbnail(edef: EnemyDef, has_gold: bool) -> Texture2D:
+	var cells: Array[Vector2i] = edef.pixel_mask
+	if cells.is_empty():
+		cells = [Vector2i.ZERO]
+	var bounds := ShapeUtils.get_bounds(cells)
+	var px_size := 4
+	var pad := 1 if has_gold else 0
+	var w := maxi(4, bounds.size.x * px_size + pad * 2)
+	var h := maxi(4, bounds.size.y * px_size + pad * 2)
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	if has_gold:
+		var gold := Color(0.95, 0.78, 0.12, 1.0)
+		for c: Vector2i in cells:
+			var rel := c - bounds.position
+			img.fill_rect(Rect2i(rel * px_size, Vector2i(px_size + 2, px_size + 2)), gold)
+
+	for c: Vector2i in cells:
+		var rel := c - bounds.position
+		img.fill_rect(Rect2i(rel * px_size + Vector2i(pad, pad), Vector2i(px_size, px_size)), edef.visual_color)
+
+	return ImageTexture.create_from_image(img)

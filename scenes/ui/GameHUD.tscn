@@ -4,42 +4,52 @@
 [ext_resource type="Script" path="res://scripts/ui/stat_preview_panel.gd" id="2_stat_preview"]
 [ext_resource type="Script" path="res://scripts/ui/buff_shop_panel.gd" id="3_buff_shop"]
 [ext_resource type="Script" path="res://scripts/ui/pattern_sprite_slot.gd" id="4_pattern_slot"]
+[ext_resource type="Script" path="res://scripts/ui/wave_intel_panel.gd" id="5_wave_intel"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper_panel"]
 content_margin_left = 7.0
 content_margin_top = 5.0
 content_margin_right = 7.0
 content_margin_bottom = 5.0
-bg_color = Color(0.97, 0.96, 0.93, 0.95)
+bg_color = Color(0.97, 0.955, 0.915, 0.96)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.08, 0.08, 0.1, 1)
+border_color = Color(0.06, 0.06, 0.08, 1)
+shadow_color = Color(0.06, 0.06, 0.08, 0.85)
+shadow_size = 1
+shadow_offset = Vector2(2, 2)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 6.0
 content_margin_top = 2.0
 content_margin_right = 6.0
 content_margin_bottom = 2.0
-bg_color = Color(0.97, 0.96, 0.93, 0.92)
+bg_color = Color(0.97, 0.955, 0.915, 0.95)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.08, 0.08, 0.1, 0.9)
+border_color = Color(0.06, 0.06, 0.08, 0.95)
+shadow_color = Color(0.06, 0.06, 0.08, 0.78)
+shadow_size = 1
+shadow_offset = Vector2(1, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
 content_margin_left = 5.0
 content_margin_top = 4.0
 content_margin_right = 5.0
 content_margin_bottom = 4.0
-bg_color = Color(0.94, 0.93, 0.89, 0.98)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.15, 0.15, 0.18, 0.95)
+bg_color = Color(0.945, 0.93, 0.885, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.08, 0.08, 0.1, 0.95)
+shadow_color = Color(0.06, 0.06, 0.08, 0.82)
+shadow_size = 1
+shadow_offset = Vector2(2, 2)
 
 [node name="HUD" type="CanvasLayer"]
 layer = 3
@@ -650,3 +660,34 @@ layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "Title Screen"
+
+[node name="WaveIntelPanel" type="PanelContainer" parent="."]
+visible = false
+script = ExtResource("5_wave_intel")
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -94.0
+offset_right = 224.0
+offset_bottom = -8.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="WaveIntelPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="TitleLabel" type="Label" parent="WaveIntelPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 12
+text = "Next Wave (1/2)"
+
+[node name="EntriesBox" type="VBoxContainer" parent="WaveIntelPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4

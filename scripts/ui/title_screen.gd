@@ -1,10 +1,23 @@
 extends Control
-## Minimal 1-bit title screen (V-06).
+## Living 1-bit architectural title screen with drifting pixel creatures and Singularity core emblem (V-06).
 
 @export_file("*.tscn") var first_stage_scene: String = "res://scenes/levels/Stage1.tscn"
 
+@onready var backdrop_canvas: Control = get_node_or_null("BackdropCanvas") as Control
+@onready var emblem_slot: Control = get_node_or_null("CenterBox/Panel/VBox/EmblemSlot") as Control
 @onready var play_button: Button = $CenterBox/Panel/VBox/PlayButton
 @onready var quit_button: Button = $CenterBox/Panel/VBox/QuitButton
+
+const DRIFT_SHAPES := [
+	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
+	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1)],
+	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0)],
+	[Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2)],
+	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)],
+]
+
+var _drifters: Array[Dictionary] = []
+var _anim_t: float = 0.0
 
 
 func _ready() -> void:
@@ -14,6 +27,34 @@ func _ready() -> void:
 		quit_button.pressed.connect(_on_quit_pressed)
 		if OS.has_feature("web"):
 			quit_button.visible = false
+
+	_init_drifters()
+	if backdrop_canvas != null:
+		backdrop_canvas.draw.connect(_draw_backdrop)
+	if emblem_slot != null:
+		emblem_slot.draw.connect(_draw_emblem)
+
+
+func _process(delta: float) -> void:
+	_anim_t += delta
+	var view_size := get_viewport_rect().size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		view_size = Vector2(480.0, 270.0)
+	for d: Dictionary in _drifters:
+		var pos: Vector2 = d["pos"] + d["vel"] * delta
+		if pos.x < -40.0:
+			pos.x = view_size.x + 40.0
+		elif pos.x > view_size.x + 40.0:
+			pos.x = -40.0
+		if pos.y < -40.0:
+			pos.y = view_size.y + 40.0
+		elif pos.y > view_size.y + 40.0:
+			pos.y = -40.0
+		d["pos"] = pos
+	if backdrop_canvas != null:
+		backdrop_canvas.queue_redraw()
+	if emblem_slot != null:
+		emblem_slot.queue_redraw()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -31,3 +72,80 @@ func _on_play_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	get_tree().quit()
+
+
+func _init_drifters() -> void:
+	_drifters.clear()
+	var view_size := get_viewport_rect().size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		view_size = Vector2(480.0, 270.0)
+	for i in range(9):
+		var shape: Array = DRIFT_SHAPES[i % DRIFT_SHAPES.size()]
+		var is_crimson := (i % 4 == 3)
+		var angle := randf_range(0.0, TAU)
+		var speed := randf_range(9.0, 18.0)
+		_drifters.append({
+			"shape": shape,
+			"pos": Vector2(randf_range(24.0, view_size.x - 24.0), randf_range(24.0, view_size.y - 24.0)),
+			"vel": Vector2.from_angle(angle) * speed,
+			"phase": randf() * TAU,
+			"cell_px": randf_range(7.0, 10.0),
+			"color": Color(0.76, 0.16, 0.16, 0.72) if is_crimson else Color(0.08, 0.08, 0.1, 0.75),
+		})
+
+
+func _draw_backdrop() -> void:
+	if backdrop_canvas == null:
+		return
+	for d: Dictionary in _drifters:
+		var shape: Array = d["shape"]
+		var base_pos: Vector2 = d["pos"]
+		var phase: float = float(d["phase"])
+		var bob := sin(_anim_t * 1.8 + phase) * 3.0
+		var cs: float = float(d["cell_px"])
+		var col: Color = d["color"]
+		var draw_pos := base_pos + Vector2(0.0, bob)
+
+		# Soft drop shadow underneath drifting shape
+		backdrop_canvas.draw_rect(Rect2(base_pos + Vector2(-cs, cs * 1.6), Vector2(cs * 2.2, 3.0)), Color(0.06, 0.06, 0.08, 0.12), true)
+
+		for c_var in shape:
+			var c := c_var as Vector2i
+			var r := Rect2(draw_pos + Vector2(c) * cs, Vector2(cs - 0.8, cs - 0.8))
+			backdrop_canvas.draw_rect(r, col, true)
+
+		# Blinking 1-bit eyes on the first cell
+		var blink := fmod(_anim_t + phase, 4.2) < 0.14
+		if not blink and not shape.is_empty():
+			var c0 := shape[0] as Vector2i
+			var eye_origin := draw_pos + Vector2(c0) * cs + Vector2(cs * 0.25, cs * 0.35)
+			var eye_col := Color(0.96, 0.945, 0.90, 0.95)
+			backdrop_canvas.draw_rect(Rect2(eye_origin, Vector2(1.6, 2.2)), eye_col, true)
+			backdrop_canvas.draw_rect(Rect2(eye_origin + Vector2(cs * 0.35, 0.0), Vector2(1.6, 2.2)), eye_col, true)
+
+
+func _draw_emblem() -> void:
+	if emblem_slot == null:
+		return
+	var center := emblem_slot.size * 0.5
+	var ink := Color(0.06, 0.06, 0.08, 1.0)
+	var accent := Color(0.18, 0.35, 0.65, 0.85)
+	var pulse := 1.0 + 0.14 * sin(_anim_t * 3.2)
+
+	# Orbiting dashed/segmented ring
+	var r := 15.0
+	for i in range(8):
+		var a0 := _anim_t * 0.85 + float(i) * (TAU / 8.0)
+		var a1 := a0 + (TAU / 16.0)
+		emblem_slot.draw_arc(center, r, a0, a1, 8, Color(ink.r, ink.g, ink.b, 0.45), 1.4, true)
+
+	# 4 orbiting primitive pixels
+	for j in range(4):
+		var oa := -_anim_t * 1.4 + float(j) * (TAU * 0.25)
+		var op := center + Vector2.from_angle(oa) * r
+		emblem_slot.draw_rect(Rect2(op - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), accent if j == 0 else ink, true)
+
+	# Central pulsing Singularity pixel with vellum inner spark
+	var sz := 10.0 * pulse
+	emblem_slot.draw_rect(Rect2(center - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), ink, true)
+	emblem_slot.draw_rect(Rect2(center - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(0.97, 0.955, 0.915, 1.0), true)
