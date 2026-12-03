@@ -16,6 +16,18 @@ var _ambient_particles: CPUParticles2D
 var _splotch_template: CPUParticles2D
 var _haze_rect: ColorRect
 var _burst_parent: Node
+var _invert_tween: Tween
+
+
+func play_palette_inversion(duration: float = 0.85) -> void:
+	if _haze_rect == null or not (_haze_rect.material is ShaderMaterial):
+		return
+	var mat := _haze_rect.material as ShaderMaterial
+	mat.set_shader_parameter("invert_amount", 1.0)
+	if _invert_tween != null and _invert_tween.is_valid():
+		_invert_tween.kill()
+	_invert_tween = create_tween()
+	_invert_tween.tween_property(mat, "shader_parameter/invert_amount", 0.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func setup(

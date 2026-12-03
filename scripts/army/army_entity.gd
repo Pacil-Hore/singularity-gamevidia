@@ -8,6 +8,7 @@ signal deploy_finished(army: ArmyEntity)
 signal damaged(army: ArmyEntity, amount: float)
 signal destroyed(army: ArmyEntity)
 signal interacted(army: ArmyEntity)
+signal pixel_eroded(army: ArmyEntity, eroded_cell: Vector2i)
 
 @export_group("Visuals & Pop")
 @export_range(0.15, 2.0, 0.05) var target_scale: float = 0.50
@@ -43,6 +44,7 @@ var army_id: StringName = &""
 var source_petak_id: StringName = &""
 var role_def: RoleDef
 var local_cells: Array[Vector2i] = []
+var scar_cells: Array[Vector2i] = []
 var active_patterns: Array[StringName] = []
 var stats: Dictionary = {}
 
@@ -51,6 +53,7 @@ var current_hp: float = 10.0
 var atk: float = 1.0
 var move_speed: float = 40.0
 var damage_reduction: float = 0.0
+var hitbox_scale: float = 1.0
 
 var is_popping: bool = false
 var is_deployed: bool = false
@@ -202,12 +205,14 @@ func setup(
 	p_local_cells: Array[Vector2i],
 	p_patterns: Array[StringName],
 	p_stats: Dictionary,
-	p_initial_hp: float = -1.0
+	p_initial_hp: float = -1.0,
+	p_scar_cells: Array[Vector2i] = []
 ) -> void:
 	army_id = p_army_id
 	source_petak_id = p_army_id
 	role_def = p_role
 	local_cells = p_local_cells.duplicate()
+	scar_cells = p_scar_cells.duplicate()
 	active_patterns = p_patterns.duplicate()
 	stats = p_stats.duplicate()
 
@@ -216,6 +221,7 @@ func setup(
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 
 	if is_node_ready():
 		_apply_visuals_and_hitbox()
@@ -431,20 +437,29 @@ func _resolve_arena_bounds(prev_pos: Vector2) -> void:
 		glide_velocity = -glide_velocity * wall_bounce_restitution
 
 
-## Destroys one pixel (used by Eraser enemies) and recalculates shape stats.
+## Destroys one pixel (used by Eraser enemies) and triggers live pattern/buff recalculation.
 func erode_one_pixel() -> void:
 	if local_cells.size() <= 1:
 		take_damage(current_hp)
 		return
-	local_cells.pop_back()
+	var lost_cell: Vector2i = local_cells.pop_back()
+	if not scar_cells.has(lost_cell):
+		scar_cells.append(lost_cell)
 	stats = StatCalculator.compute_stats(local_cells, role_def)
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
 	current_hp = minf(current_hp, max_hp)
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 	_apply_visuals_and_hitbox()
-	visual.scale = Vector2.ONE * target_scale
+	if visual != null:
+		visual.scale = Vector2.ONE * target_scale
+		visual.modulate = Color(0.95, 0.22, 0.22, 1.0)
+		_hit_flash_timer = 0.16
+	if get_parent() != null:
+		FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -24.0), "Pixel Eroded!", Color(0.85, 0.14, 0.14, 1.0))
+	pixel_eroded.emit(self, lost_cell)
 
 
 ## Updates stats on a live deployed army when buffs change between waves.
@@ -457,6 +472,8 @@ func reapply_modifiers(modifiers: Dictionary) -> void:
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
+	_sync_collision_shape()
 	_update_hp_bar()
 
 
@@ -551,6 +568,17 @@ func _bake_shape_texture() -> Texture2D:
 		var px_rect := Rect2i(rel * ts, Vector2i(ts, ts))
 		img.fill_rect(px_rect, fill_col)
 
+	var scar_col := Color(0.85, 0.16, 0.16, 0.85)
+	for sc: Vector2i in scar_cells:
+		if not bounds.has_point(sc) or local_cells.has(sc):
+			continue
+		var s_rel := sc - bounds.position
+		var s_pos := s_rel * ts
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + 2, ts - 4, 2), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + ts - 4, ts - 4, 2), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + 2, 2, ts - 4), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + ts - 4, s_pos.y + 2, 2, ts - 4), scar_col)
+
 	return ImageTexture.create_from_image(img)
 
 
@@ -558,7 +586,7 @@ func _sync_collision_shape() -> void:
 	if collision_shape == null:
 		return
 	var rect := RectangleShape2D.new()
-	rect.size = (_bounds_px * target_scale).max(Vector2(12.0, 12.0))
+	rect.size = (_bounds_px * target_scale * hitbox_scale).max(Vector2(10.0, 10.0))
 	collision_shape.shape = rect
 
 

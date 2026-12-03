@@ -45,7 +45,7 @@ func activate(p_center_cell: Vector2i, p_reference_layer: TileMapLayer) -> void:
 	origin_cell = p_center_cell - Vector2i(2, 2)
 	is_active = true
 	visible = true
-	set_feedback(ZoneState.DRAWING, null, [])
+	set_feedback(ZoneState.DRAWING, null, ([] as Array[Vector2i]))
 
 
 func deactivate() -> void:

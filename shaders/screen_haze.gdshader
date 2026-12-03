@@ -5,6 +5,7 @@ uniform float distortion : hint_range(0.0, 2.0, 0.05) = 0.4;
 uniform float wave_scale : hint_range(0.5, 20.0, 0.1) = 4.0;
 uniform float wave_speed : hint_range(0.0, 5.0, 0.05) = 0.75;
 uniform float grain : hint_range(0.0, 1.0, 0.01) = 0.08;
+uniform float invert_amount : hint_range(0.0, 1.0, 0.01) = 0.0;
 uniform vec2 world_view_size = vec2(800.0, 450.0);
 uniform vec2 camera_pos = vec2(16.0, 16.0);
 
@@ -43,5 +44,8 @@ void fragment() {
 	vec4 col = textureLod(screen_texture, distorted_uv, 0.0);
 	float g = smooth_noise(world_coord * 0.35 + vec2(t * 0.35, t * 0.6)) - 0.5;
 	col.rgb = clamp(col.rgb + vec3(g * grain * 0.05), vec3(0.0), vec3(1.0));
+	if (invert_amount > 0.001) {
+		col.rgb = mix(col.rgb, vec3(1.0) - col.rgb, invert_amount);
+	}
 	COLOR = col;
 }

@@ -1,0 +1,142 @@
+extends Control
+## 30-45s Being of Light awakening & Big Bang palette inversion sequence leading into Stage 1 (N-04, V-04).
+
+@export_file("*.tscn") var next_stage_scene: String = "res://scenes/levels/Stage1.tscn"
+
+@onready var cosmic_canvas: Control = $CosmicCanvas
+@onready var dialogue_panel: PanelContainer = $DialoguePanel
+@onready var speaker_label: Label = $DialoguePanel/VBox/SpeakerLabel
+@onready var body_label: Label = $DialoguePanel/VBox/BodyLabel
+@onready var choice_row: HBoxContainer = $DialoguePanel/VBox/ChoiceRow
+@onready var yes_button: Button = $DialoguePanel/VBox/ChoiceRow/YesButton
+@onready var no_button: Button = $DialoguePanel/VBox/ChoiceRow/NoButton
+@onready var continue_hint: Label = $DialoguePanel/VBox/HintLabel
+@onready var skip_button: Button = $SkipButton
+@onready var flash_rect: ColorRect = $FlashRect
+
+var _lines: Array[Dictionary] = [
+	{"speaker": "Being of Light", "text": "Oh? You're awake."},
+	{"speaker": "Being of Light", "text": "The world grew cluttered... over-built, tangled in noise."},
+	{"speaker": "Being of Light", "text": "Tell me, little one... Do you wish to be born, and bring reality back to its primitives?", "choice": true},
+]
+var _line_idx: int = 0
+var _awaiting_choice: bool = false
+var _transitioning: bool = false
+var _anim_t: float = 0.0
+var _invert_progress: float = 0.0
+
+
+func _ready() -> void:
+	flash_rect.visible = false
+	flash_rect.color = Color(1.0, 1.0, 1.0, 0.0)
+	yes_button.pressed.connect(_on_yes_pressed)
+	no_button.pressed.connect(_on_no_pressed)
+	skip_button.pressed.connect(_finish_intro)
+	cosmic_canvas.draw.connect(_draw_cosmos)
+	_show_line(0)
+
+
+func _process(delta: float) -> void:
+	_anim_t += delta
+	cosmic_canvas.queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _transitioning or _awaiting_choice:
+		return
+	var mb := event as InputEventMouseButton
+	var advance: bool = (
+		event.is_action_pressed("draw_action")
+		or event.is_action_pressed("ui_accept")
+		or (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT)
+	)
+	if advance:
+		get_viewport().set_input_as_handled()
+		_advance_dialogue()
+
+
+func _show_line(idx: int) -> void:
+	_line_idx = idx
+	if idx < 0 or idx >= _lines.size():
+		_on_yes_pressed()
+		return
+	var entry := _lines[idx]
+	speaker_label.text = String(entry.get("speaker", "Being of Light"))
+	body_label.text = String(entry.get("text", ""))
+	_awaiting_choice = bool(entry.get("choice", false))
+	choice_row.visible = _awaiting_choice
+	continue_hint.visible = not _awaiting_choice
+	if _awaiting_choice:
+		yes_button.grab_focus()
+
+
+func _advance_dialogue() -> void:
+	if _line_idx + 1 < _lines.size():
+		_show_line(_line_idx + 1)
+	else:
+		_on_yes_pressed()
+
+
+func _on_no_pressed() -> void:
+	if _transitioning:
+		return
+	_awaiting_choice = false
+	choice_row.visible = false
+	continue_hint.visible = true
+	speaker_label.text = "Being of Light"
+	body_label.text = "Then the canvas shall wait in the dark... Tell me whenever you are ready."
+	_line_idx = _lines.size() - 2
+
+
+func _on_yes_pressed() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	_awaiting_choice = false
+	choice_row.visible = false
+	continue_hint.visible = false
+	speaker_label.text = "Being of Light"
+	body_label.text = "Very well! Let there be something."
+
+	flash_rect.visible = true
+	var tw := create_tween()
+	tw.tween_interval(0.55)
+	tw.tween_property(flash_rect, "color:a", 1.0, 0.55).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		_invert_progress = 1.0
+		dialogue_panel.visible = false
+		skip_button.visible = false
+	)
+	tw.tween_property(flash_rect, "color:a", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.35)
+	tw.tween_callback(_finish_intro)
+
+
+func _finish_intro() -> void:
+	if RunState != null:
+		RunState.intro_seen = true
+		RunState.pending_big_bang_inversion = true
+	if not next_stage_scene.is_empty():
+		get_tree().change_scene_to_file(next_stage_scene)
+
+
+func _draw_cosmos() -> void:
+	var sz := cosmic_canvas.size
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		sz = Vector2(480.0, 270.0)
+	var bg := Color(0.04, 0.04, 0.06, 1.0).lerp(Color(0.97, 0.96, 0.93, 1.0), _invert_progress)
+	cosmic_canvas.draw_rect(Rect2(Vector2.ZERO, sz), bg, true)
+
+	# Being of Light radiance
+	var being_pos := Vector2(sz.x * 0.5, sz.y * 0.36)
+	var pulse := 1.0 + 0.14 * sin(_anim_t * 3.0)
+	var light_col := Color(0.98, 0.97, 0.92, 1.0) if _invert_progress < 0.5 else Color(0.08, 0.08, 0.1, 1.0)
+	for ring in range(3):
+		var r := (18.0 + float(ring) * 14.0) * pulse
+		cosmic_canvas.draw_arc(being_pos, r, 0.0, TAU, 36, Color(light_col.r, light_col.g, light_col.b, 0.25 / float(ring + 1)), 1.5, true)
+	cosmic_canvas.draw_circle(being_pos, 7.0 * pulse, light_col)
+
+	# Player Singularity point (white in void -> black on canvas after Big Bang)
+	var player_pos := Vector2(sz.x * 0.5, sz.y * 0.54 + sin(_anim_t * 2.2) * 3.0)
+	var dot_col := Color(0.98, 0.98, 0.98, 1.0).lerp(Color(0.04, 0.04, 0.05, 1.0), _invert_progress)
+	cosmic_canvas.draw_rect(Rect2(player_pos - Vector2(6.0, 6.0), Vector2(12.0, 12.0)), dot_col, true)

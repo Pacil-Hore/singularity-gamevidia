@@ -1,6 +1,7 @@
 extends Control
 ## Minimal 1-bit title screen (V-06).
 
+@export_file("*.tscn") var intro_scene: String = "res://scenes/narrative/IntroSequence.tscn"
 @export_file("*.tscn") var first_stage_scene: String = "res://scenes/levels/Stage1.tscn"
 @export_file("*.tscn") var first_tutorial_scene: String = "res://scenes/levels/Tutorial1.tscn"
 @export_file("*.tscn") var second_tutorial_scene: String = "res://scenes/levels/Tutorial2.tscn"
@@ -53,6 +54,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_play_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
+		if not RunState.intro_seen and not intro_scene.is_empty():
+			get_tree().change_scene_to_file(intro_scene)
+			return
 	if not first_stage_scene.is_empty():
 		get_tree().change_scene_to_file(first_stage_scene)
 

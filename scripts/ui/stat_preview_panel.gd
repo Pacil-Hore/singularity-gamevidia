@@ -4,7 +4,9 @@ extends PanelContainer
 ## sprites, global buffs, and deployed army live inspection.
 
 signal deploy_pressed
+signal repair_scars_pressed
 
+@onready var vbox: VBoxContainer = $VBox
 @onready var role_label: Label = $VBox/RoleLabel
 @onready var recalled_warning_label: Label = $VBox/RecalledWarningLabel
 @onready var stats_label: Label = $VBox/StatsLabel
@@ -15,12 +17,44 @@ signal deploy_pressed
 @onready var deploy_button: Button = $VBox/DeployButton
 
 var _pattern_pop_tween: Tween
+var _near_miss_row: HBoxContainer
+var _repair_button: Button
+var _mirror_badge_label: Label
 
 
 func _ready() -> void:
 	visible = false
 	if deploy_button != null:
 		deploy_button.pressed.connect(func() -> void: deploy_pressed.emit())
+
+	if vbox != null:
+		_near_miss_row = HBoxContainer.new()
+		_near_miss_row.visible = false
+		_near_miss_row.add_theme_constant_override("separation", 4)
+		var nm_lbl := Label.new()
+		nm_lbl.text = "1px short:"
+		nm_lbl.add_theme_color_override("font_color", Color(0.75, 0.45, 0.05, 1.0))
+		nm_lbl.add_theme_font_size_override("font_size", 10)
+		nm_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_near_miss_row.add_child(nm_lbl)
+		vbox.add_child(_near_miss_row)
+		vbox.move_child(_near_miss_row, subpixel_buffs_list.get_index() + 1)
+
+		_mirror_badge_label = Label.new()
+		_mirror_badge_label.visible = false
+		_mirror_badge_label.text = "Mirror [M]: ON"
+		_mirror_badge_label.add_theme_color_override("font_color", Color(0.18, 0.35, 0.65, 1.0))
+		_mirror_badge_label.add_theme_font_size_override("font_size", 10)
+		vbox.add_child(_mirror_badge_label)
+		vbox.move_child(_mirror_badge_label, deploy_hint_label.get_index())
+
+		_repair_button = Button.new()
+		_repair_button.visible = false
+		_repair_button.focus_mode = Control.FOCUS_NONE
+		_repair_button.add_theme_font_size_override("font_size", 11)
+		_repair_button.pressed.connect(func() -> void: repair_scars_pressed.emit())
+		vbox.add_child(_repair_button)
+		vbox.move_child(_repair_button, deploy_button.get_index())
 
 
 func show_petak(
@@ -30,7 +64,9 @@ func show_petak(
 	already_deployed: bool = false,
 	has_recalled_cells: bool = false,
 	missing_host_warning: bool = false,
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	near_miss_patterns: Array[PatternDef] = [],
+	mirror_draw_on: bool = false
 ) -> void:
 	if petak == null:
 		visible = false
@@ -43,14 +79,28 @@ func show_petak(
 	else:
 		role_label.text = "%s (%dx%d)" % [title, petak.grid_size.x, petak.grid_size.y]
 
+	var scar_count := petak.get_scar_local_cells().size() if petak.has_method("get_scar_local_cells") else 0
 	if missing_host_warning:
 		recalled_warning_label.text = "Deploy a host army first!"
+		recalled_warning_label.visible = true
+	elif scar_count > 0:
+		recalled_warning_label.text = "Scarred (%d px): draw red tiles to repair" % scar_count
 		recalled_warning_label.visible = true
 	elif has_recalled_cells:
 		recalled_warning_label.text = "Deployed pixels won't refund ink"
 		recalled_warning_label.visible = true
 	else:
 		recalled_warning_label.visible = false
+
+	if _repair_button != null:
+		if not already_deployed and scar_count > 0:
+			_repair_button.text = "Repair Scars (%d Ink)" % scar_count
+			_repair_button.visible = true
+		else:
+			_repair_button.visible = false
+
+	if _mirror_badge_label != null:
+		_mirror_badge_label.visible = not already_deployed and mirror_draw_on
 
 	var px := int(stats.get("pixel_count", 0))
 	var hp := int(stats.get("max_hp", 0))
@@ -64,6 +114,7 @@ func show_petak(
 
 	var rid := petak.role_def.id if petak.role_def != null else &""
 	_apply_subpixel_buffs(active_subpixel_buffs, rid)
+	_apply_near_miss_patterns(near_miss_patterns if not already_deployed else ([] as Array[PatternDef]))
 	_apply_buff_labels(active_buff_labels)
 
 	if already_deployed:
@@ -113,6 +164,11 @@ func show_deployed_army(
 
 	var rid := army.role_def.id if army.role_def != null else &""
 	_apply_subpixel_buffs(active_subpixel_buffs, rid)
+	_apply_near_miss_patterns([] as Array[PatternDef])
+	if _repair_button != null:
+		_repair_button.visible = false
+	if _mirror_badge_label != null:
+		_mirror_badge_label.visible = false
 	_apply_buff_labels(active_buff_labels)
 	deploy_hint_label.visible = true
 	deploy_hint_label.text = "[L] Lasso  [T] Tether\n[E] Edit / Recycle" if can_edit else "[L] Lasso  [T] Tether\nFighting in wave..."
@@ -165,6 +221,24 @@ func _apply_subpixel_buffs(subpixel_buffs: Array, role_id: StringName = &"") -> 
 		row.add_child(lbl)
 
 		subpixel_buffs_list.add_child(row)
+
+
+func _apply_near_miss_patterns(patterns: Array[PatternDef]) -> void:
+	if _near_miss_row == null:
+		return
+	for i in range(_near_miss_row.get_child_count() - 1, 0, -1):
+		_near_miss_row.get_child(i).queue_free()
+	if patterns.is_empty():
+		_near_miss_row.visible = false
+		return
+	for pdef: PatternDef in patterns:
+		if pdef == null:
+			continue
+		var slot := PatternSpriteSlot.new()
+		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slot.setup(pdef, 12.0)
+		_near_miss_row.add_child(slot)
+	_near_miss_row.visible = _near_miss_row.get_child_count() > 1
 
 
 func _apply_buff_labels(labels: PackedStringArray) -> void:

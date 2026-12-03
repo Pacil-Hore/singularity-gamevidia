@@ -1,6 +1,7 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+builds/
 
 # Local planning notes
 IMPLEMENTATION_PLAN.md

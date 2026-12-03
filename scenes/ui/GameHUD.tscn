@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ui/stat_preview_panel.gd" id="2_stat_preview"]
 [ext_resource type="Script" path="res://scripts/ui/buff_shop_panel.gd" id="3_buff_shop"]
 [ext_resource type="Script" path="res://scripts/ui/pattern_sprite_slot.gd" id="4_pattern_slot"]
+[ext_resource type="Script" path="res://scripts/ui/wave_intel_panel.gd" id="5_wave_intel"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper_panel"]
 content_margin_left = 7.0
@@ -85,6 +86,22 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
 theme_override_font_sizes/font_size = 12
 text = "HP: 100/100"
+
+[node name="ActiveBuffsBadge" type="PanelContainer" parent="."]
+visible = false
+offset_left = 8.0
+offset_top = 30.0
+offset_right = 236.0
+offset_bottom = 48.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="ActiveBuffsLabel" type="Label" parent="ActiveBuffsBadge"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.12, 0.32, 0.55, 1)
+theme_override_font_sizes/font_size = 10
+text = "Buffs:"
 
 [node name="TopCenterBar" type="VBoxContainer" parent="."]
 anchors_preset = 5
@@ -187,6 +204,49 @@ layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "[Enter] to deploy"
+
+[node name="WaveIntelPanel" type="PanelContainer" parent="."]
+visible = false
+script = ExtResource("5_wave_intel")
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -32.0
+offset_right = 182.0
+offset_bottom = -8.0
+grow_vertical = 0
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="WaveIntelPanel"]
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 3
+
+[node name="HeaderRow" type="HBoxContainer" parent="WaveIntelPanel/VBox"]
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="WaveIntelPanel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 11
+text = "Next Wave (1/2)"
+
+[node name="ToggleButton" type="Button" parent="WaveIntelPanel/VBox/HeaderRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "x"
+
+[node name="EntriesBox" type="VBoxContainer" parent="WaveIntelPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
 
 [node name="BuffShopPanel" type="PanelContainer" parent="."]
 visible = false

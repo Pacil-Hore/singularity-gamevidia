@@ -72,6 +72,7 @@ var _allowed_local_set: Dictionary = {}
 var _protected_local_set: Dictionary = {}
 var _drawn_local_set: Dictionary = {}
 var _recalled_local_set: Dictionary = {}
+var _scar_local_set: Dictionary = {}
 var recalled_current_hp: float = -1.0
 var recalled_pixel_count: int = 0
 var _reference_layer: TileMapLayer
@@ -157,6 +158,8 @@ func set_world_cell_drawn(world_cell: Vector2i, drawn: bool) -> bool:
 		if _drawn_local_set.has(local):
 			return false
 		_drawn_local_set[local] = true
+		if _scar_local_set.erase(local):
+			queue_redraw()
 	else:
 		if not _drawn_local_set.has(local):
 			return false
@@ -170,18 +173,46 @@ func set_world_cell_drawn(world_cell: Vector2i, drawn: bool) -> bool:
 	return true
 
 
-## Loads saved cells and HP snapshot from a recalled army so erasing gives no refund
-## and redeploying preserves damage (Option A: proportional shrink, net expansion bonus).
-func load_recalled_local_cells(local_cells: Array[Vector2i], p_current_hp: float = -1.0) -> void:
+## Loads saved cells, HP snapshot, and eroded scar tiles from a recalled army.
+func load_recalled_local_cells(
+	local_cells: Array[Vector2i],
+	p_current_hp: float = -1.0,
+	p_scar_cells: Array[Vector2i] = []
+) -> void:
 	_drawn_local_set.clear()
 	_recalled_local_set.clear()
+	_scar_local_set.clear()
 	for local: Vector2i in local_cells:
 		if _allowed_local_set.has(local) and not _protected_local_set.has(local):
 			_drawn_local_set[local] = true
 			_recalled_local_set[local] = true
+	for sc: Vector2i in p_scar_cells:
+		if _allowed_local_set.has(sc) and not _protected_local_set.has(sc) and not _drawn_local_set.has(sc):
+			_scar_local_set[sc] = true
 	recalled_current_hp = p_current_hp
 	recalled_pixel_count = _drawn_local_set.size()
+	queue_redraw()
 	_emit_cells_changed()
+
+
+func has_scar_cells() -> bool:
+	return not _scar_local_set.is_empty()
+
+
+func get_scar_local_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for sc: Vector2i in _scar_local_set.keys():
+		out.append(sc)
+	return out
+
+
+func get_mirror_world_cell(world_cell: Vector2i) -> Vector2i:
+	var bounds := ShapeUtils.get_bounds(_allowed_local)
+	if bounds.size == Vector2i.ZERO:
+		return world_cell
+	var local := world_cell - origin_cell
+	var mirrored_x := bounds.position.x + bounds.end.x - 1 - local.x
+	return origin_cell + Vector2i(mirrored_x, local.y)
 
 
 func compute_redeploy_hp(new_pixel_count: int, new_max_hp: float, effective_hp_per_px: float) -> float:
@@ -195,12 +226,14 @@ func compute_redeploy_hp(new_pixel_count: int, new_max_hp: float, effective_hp_p
 
 
 func clear_drawn_cells() -> void:
-	if _drawn_local_set.is_empty() and _recalled_local_set.is_empty() and recalled_current_hp < 0.0:
+	if _drawn_local_set.is_empty() and _recalled_local_set.is_empty() and _scar_local_set.is_empty() and recalled_current_hp < 0.0:
 		return
 	_drawn_local_set.clear()
 	_recalled_local_set.clear()
+	_scar_local_set.clear()
 	recalled_current_hp = -1.0
 	recalled_pixel_count = 0
+	queue_redraw()
 	_emit_cells_changed()
 
 
@@ -241,10 +274,32 @@ func set_active(active: bool) -> void:
 	active_state_changed.emit(petak_id, is_active)
 
 
-## Expands rectangular petak capacity by +cols / +rows (E-08).
+## Expands petak capacity by +cols / +rows (E-08), preserving asymmetric custom shapes.
 func expand_grid(add_cols: int, add_rows: int) -> void:
-	custom_local_cells.clear()
 	use_role_footprint = false
+	if not custom_local_cells.is_empty():
+		var next_cells: Array[Vector2i] = custom_local_cells.duplicate()
+		var seen: Dictionary = {}
+		for c: Vector2i in next_cells:
+			seen[c] = true
+		var bounds := ShapeUtils.get_bounds(next_cells)
+		for i in range(maxi(0, add_cols)):
+			var col_x := bounds.end.x + i
+			for y in range(bounds.position.y, bounds.end.y):
+				var nc := Vector2i(col_x, y)
+				if not seen.has(nc):
+					seen[nc] = true
+					next_cells.append(nc)
+		bounds = ShapeUtils.get_bounds(next_cells)
+		for j in range(maxi(0, add_rows)):
+			var row_y := bounds.end.y + j
+			for x in range(bounds.position.x, bounds.end.x):
+				var nc := Vector2i(x, row_y)
+				if not seen.has(nc):
+					seen[nc] = true
+					next_cells.append(nc)
+		custom_local_cells = next_cells
+		return
 	grid_size = Vector2i(maxi(1, grid_size.x + add_cols), maxi(1, grid_size.y + add_rows))
 
 
@@ -321,6 +376,12 @@ func _draw() -> void:
 			draw_line(rect.position + Vector2(ts - 4, 4), rect.position + Vector2(4, ts - 4), protected_fill_color * 1.4, 1.5)
 		else:
 			draw_rect(rect, fill_col, true)
+			if _scar_local_set.has(c):
+				var scar_col := Color(0.82, 0.14, 0.14, 0.85)
+				draw_rect(rect.grow(-3.0), Color(0.82, 0.14, 0.14, 0.18), true)
+				draw_rect(rect.grow(-3.0), scar_col, false, 1.5)
+				draw_line(rect.position + Vector2(6, 6), rect.end - Vector2(6, 6), scar_col, 1.2)
+				draw_line(rect.position + Vector2(ts - 6, 6), rect.position + Vector2(6, ts - 6), scar_col, 1.2)
 
 	# Draw merged outer border along exposed cell edges (supports arbitrary/asymmetric shapes).
 	for c: Vector2i in _allowed_local:

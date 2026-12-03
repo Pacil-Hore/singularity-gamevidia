@@ -54,6 +54,7 @@ static func compute_stats(
 		0.0,
 		bal.max_damage_reduction_ratio
 	)
+	var hitbox_scale := clampf(1.0 - float(modifiers.get("hitbox_shrink", 0.0)), 0.5, 1.0)
 
 	return {
 		"pixel_count": pixel_count,
@@ -65,4 +66,5 @@ static func compute_stats(
 		"atk": atk,
 		"speed": speed,
 		"damage_reduction": damage_reduction,
+		"hitbox_scale": hitbox_scale,
 	}

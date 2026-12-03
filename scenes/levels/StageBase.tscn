@@ -92,7 +92,7 @@ script = ExtResource("8_error_overlay")
 [node name="PatternDetector" type="Node" parent="."]
 script = ExtResource("9_pattern_detector")
 auto_load_from_registry = false
-detect_near_misses = false
+detect_near_misses = true
 
 [node name="RunePatternDetector" type="Node" parent="."]
 script = ExtResource("9_pattern_detector")
