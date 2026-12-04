@@ -8,7 +8,6 @@ id = &"bolt_speed"
 display_name = "Bolt Haste"
 pattern_id = &"spell_bolt"
 effect_type = 1
-cost_ink = 0
 cooldown_sec = 5.5
 magnitude = 0.45
 duration_sec = 4.5

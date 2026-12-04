@@ -8,7 +8,6 @@ id = &"plus_heal"
 display_name = "Plus Heal"
 pattern_id = &"spell_plus"
 effect_type = 0
-cost_ink = 0
 cooldown_sec = 4.5
 magnitude = 25.0
 duration_sec = 0.0
