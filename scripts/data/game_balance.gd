@@ -43,6 +43,9 @@ extends Resource
 @export_range(0.0, 1.0, 0.05) var guardian_absorb_cap_ratio: float = 0.50
 @export_range(0.0, 1.0, 0.05) var max_enemy_slow_ratio: float = 0.30
 @export_range(0.0, 1.0, 0.05) var max_damage_reduction_ratio: float = 0.50
+## In battle a Medic walks until it is this close to the ally it follows
+## (its tether partner, else the most hurt army, else the player) (R-07).
+@export_range(8.0, 120.0, 2.0, "suffix:px") var medic_follow_distance_px: float = 36.0
 
 @export_group("Zone Pickups")
 ## B-13 neutral-zone pickup payouts.
