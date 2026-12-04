@@ -74,13 +74,27 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 		var pat_slot := card.get("pattern_slot") as PatternSpriteSlot
 		var desc_lbl := card["desc"] as Label
 
-		if b.category == BuffDef.Category.SUBPIXEL_PATTERN:
+		if b.category == BuffDef.Category.RUNE_UNLOCK:
+			# B-20: show the rune's shape so the player knows what to draw after buying.
+			name_lbl.visible = true
+			name_lbl.text = b.display_name
+			tag_lbl.text = "Rune Spell"
+			var spell := DataRegistry.get_spell(b.spell_id) if DataRegistry != null else null
+			var rdef := DataRegistry.get_pattern(spell.pattern_id) if spell != null else null
+			if pat_slot != null:
+				pat_slot.visible = true
+				pat_slot.setup(rdef, 18.0)
+				pat_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			desc_lbl.text = b.description
+		elif b.category == BuffDef.Category.SUBPIXEL_PATTERN:
 			name_lbl.visible = false
 			tag_lbl.text = "Subpixel Buff"
 			var pdef := DataRegistry.get_pattern(b.pattern_id) if DataRegistry != null else null
 			if pat_slot != null:
 				pat_slot.setup(pdef, 18.0)
 				pat_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			if pat_slot != null:
+				pat_slot.visible = true
 			desc_lbl.text = b.get_shop_effects_summary()
 		else:
 			name_lbl.visible = true

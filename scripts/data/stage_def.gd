@@ -16,3 +16,5 @@ extends Resource
 ## When true, every between-wave shop roll includes at least one compatible pattern buff
 ## (a buff with a pattern_id), e.g. for a tutorial lesson that asks the player to buy one.
 @export var guarantee_pattern_buff_offer: bool = false
+## B-20: runes usable in this stage without buying them (for tutorials).
+@export var granted_runes: Array[StringName] = []

@@ -64,4 +64,5 @@ player_spawn_cell = Vector2i(-14, 0)
 petaks = Array[ExtResource("2_petak")]([SubResource("Petak_Striker"), SubResource("Petak_Guardian"), SubResource("Petak_Medic")])
 waves = Array[ExtResource("3_wave")]([SubResource("Wave_1"), SubResource("Wave_2")])
 is_tutorial = true
+granted_runes = Array[StringName]([&"plus_heal"])
 guarantee_pattern_buff_offer = true

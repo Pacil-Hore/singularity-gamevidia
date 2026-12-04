@@ -145,6 +145,12 @@ func _ready() -> void:
 
 	if spell_caster != null:
 		spell_caster.setup(rune_pattern_detector, ink_manager, draw_layer, player, self, _consume_terrain_cells)
+		if active_stage != null:
+			spell_caster.granted_runes = active_stage.granted_runes.duplicate()
+			if buff_manager != null:
+				buff_manager.granted_runes = active_stage.granted_runes.duplicate()
+		if hud != null and hud.rune_bar_panel != null:
+			hud.rune_bar_panel.unlocked_check = spell_caster.is_rune_unlocked
 		spell_caster.cooldowns_updated.connect(func(cds: Dictionary) -> void:
 			var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
 			var rec_id := spell_zone.recognized_spell.id if (spell_zone != null and spell_zone.is_active and spell_zone.recognized_spell != null) else &""

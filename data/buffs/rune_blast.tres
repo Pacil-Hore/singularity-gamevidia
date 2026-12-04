@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="BuffDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/buff_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"rune_blast"
+display_name = "Rune: Blast"
+description = "Unlocks the Blast rune for this run. Cast it in battle to hit enemies around you."
+category = 4
+spell_id = &"x_blast"
+cost_ink = 6
+duration_waves = 0
+rarity_weight = 1.0
