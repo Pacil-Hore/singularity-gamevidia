@@ -73,6 +73,7 @@ var _tutorial_step: int = -1
 var _tutorial_stage_id: StringName = &""
 var _tutorial_pattern_id: StringName = &""
 var _tutorial_medic_last_hp: float = -1.0
+var _basics_tutorial: BasicsTutorial
 
 
 func _ready() -> void:
@@ -168,7 +169,14 @@ func _ready() -> void:
 				spell_caster.spell_cast.connect(_on_tutorial_spell_cast)
 		if _tutorial_stage_id == &"tutorial_03" and EventBus != null:
 			EventBus.armies_tethered.connect(_on_tutorial_armies_tethered)
-		_start_simple_tutorial()
+		if _tutorial_stage_id == &"tutorial_basics":
+			# L-08: the step-by-step tutorial drives its own dialogue and checklist.
+			_basics_tutorial = BasicsTutorial.new()
+			_basics_tutorial.name = "BasicsTutorial"
+			add_child(_basics_tutorial)
+			_basics_tutorial.setup(self)
+		else:
+			_start_simple_tutorial()
 	elif active_stage != null:
 		call_deferred("_maybe_show_advisor_prompt", active_stage)
 
@@ -195,6 +203,13 @@ func _update_objectives() -> void:
 		return
 	var phase := battle_manager.current_phase if battle_manager != null else BattleManager.Phase.PREP
 	var items: Array = []
+	if _basics_tutorial != null:
+		items = _basics_tutorial.get_objective_items()
+		if phase == BattleManager.Phase.BATTLE:
+			var enemies_left := battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
+			items.append({"text": "Enemies left: %d" % enemies_left, "note": true})
+		hud.set_objectives(items if phase != BattleManager.Phase.VICTORY and phase != BattleManager.Phase.DEFEAT else [])
+		return
 	match phase:
 		BattleManager.Phase.PREP:
 			var has_army := army_manager != null and not army_manager.get_all_deployed_armies().is_empty()

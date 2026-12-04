@@ -290,6 +290,7 @@ func show_end_screen(victory: bool, summary: String, has_next_stage: bool = fals
 	end_summary_label.text = summary
 	end_next_button.visible = victory and has_next_stage
 	end_tutorial_stages_button.visible = victory and is_tutorial
+	end_tutorial_stages_button.text = "Back to Title"
 	if is_tutorial:
 		end_retry_button.text = "Retry Tutorial"
 	else:
