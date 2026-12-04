@@ -804,7 +804,9 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		manipulation_controller.release_on_phase_change()
 
 	if new_phase == BattleManager.Phase.INTER_WAVE and buff_manager != null:
-		var offers := buff_manager.roll_offers(_petaks, 3)
+		var stage_for_offers := _resolve_active_stage()
+		var require_pattern := stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
+		var offers := buff_manager.roll_offers(_petaks, 3, require_pattern)
 		if not offers.is_empty():
 			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
 	elif new_phase == BattleManager.Phase.VICTORY:
