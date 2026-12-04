@@ -77,6 +77,8 @@ var _heal_pulse_timer: float = 0.0
 var _last_absorbed_target_pos: Vector2 = Vector2.ZERO
 var _speed_boost_mult: float = 1.0
 var _speed_boost_timer: float = 0.0
+## Enemies already slammed during the current glide (instance_id -> true).
+var _slam_hit_ids: Dictionary = {}
 var _pop_tween: Tween
 var _bounds_px: Vector2 = Vector2(32.0, 32.0)
 
@@ -132,15 +134,21 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Air-hockey glide after Lasso release (M-01)
-	if not is_lassoed and glide_velocity.length_squared() > 1.0:
+	if is_lassoed:
+		_slam_hit_ids.clear()
+	elif glide_velocity.length_squared() > 1.0:
 		var prev_pos := global_position
 		global_position += glide_velocity * delta
 		_resolve_arena_bounds(prev_pos)
+		_check_lasso_slam()
 		glide_velocity *= exp(-glide_friction * delta)
 		if glide_velocity.length_squared() <= 4.0:
 			glide_velocity = Vector2.ZERO
+			_slam_hit_ids.clear()
 		velocity = Vector2.ZERO
 		return
+	else:
+		_slam_hit_ids.clear()
 
 	# Spring-follow tethered partner when stretched beyond rest distance (M-02, M-03)
 	if not is_lassoed and tethered_partner != null and is_instance_valid(tethered_partner):
@@ -505,6 +513,29 @@ func heal(amount: float) -> void:
 		return
 	current_hp = minf(max_hp, current_hp + amount)
 	_update_hp_bar()
+
+
+## Lasso slam (M-01): a fast-gliding army hits each enemy it passes once (damage + knockback).
+func _check_lasso_slam() -> void:
+	var bal: GameBalance = DataRegistry.balance if DataRegistry != null else null
+	if bal == null or glide_velocity.length() <= bal.lasso_slam_min_speed:
+		return
+	var slam_dir := glide_velocity.normalized()
+	var slam_dmg := maxf(bal.lasso_slam_min_damage, atk * bal.lasso_slam_atk_ratio)
+	for node in get_tree().get_nodes_in_group("enemies"):
+		var enemy := node as EnemyEntity
+		if enemy == null or not is_instance_valid(enemy) or enemy.current_hp <= 0.0:
+			continue
+		var iid := enemy.get_instance_id()
+		if _slam_hit_ids.has(iid):
+			continue
+		if global_position.distance_to(enemy.global_position) > bal.lasso_slam_radius_px:
+			continue
+		_slam_hit_ids[iid] = true
+		enemy.apply_knockback(slam_dir * bal.lasso_slam_knockback_speed)
+		enemy.take_damage(slam_dmg)
+		if get_parent() != null:
+			FloatingText.spawn(get_parent(), enemy.global_position + Vector2(0.0, -26.0), "Slam! -%d" % roundi(slam_dmg), Color(0.12, 0.35, 0.72, 1.0))
 
 
 func apply_speed_boost(bonus_ratio: float, duration_sec: float) -> void:
