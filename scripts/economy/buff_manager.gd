@@ -75,7 +75,7 @@ func advance_wave() -> void:
 
 
 ## Rolls up to `count` randomized buffs compatible with the stage's petaks (E-02, E-05, E-13).
-func roll_offers(petaks: Array[PetakPlot], count: int = 3) -> Array[BuffDef]:
+func roll_offers(petaks: Array[PetakPlot], count: int = 3, require_pattern_buff: bool = false) -> Array[BuffDef]:
 	if DataRegistry == null:
 		return []
 	var pool: Array[BuffDef] = []
@@ -88,7 +88,19 @@ func roll_offers(petaks: Array[PetakPlot], count: int = 3) -> Array[BuffDef]:
 		var idx := _pick_weighted_index(pool)
 		chosen.append(pool[idx])
 		pool.remove_at(idx)
+
+	if require_pattern_buff and not chosen.is_empty() and not chosen.any(_is_pattern_buff):
+		var pattern_pool: Array[BuffDef] = []
+		for b: BuffDef in pool:
+			if _is_pattern_buff(b):
+				pattern_pool.append(b)
+		if not pattern_pool.is_empty():
+			chosen[chosen.size() - 1] = pattern_pool[_pick_weighted_index(pattern_pool)]
 	return chosen
+
+
+func _is_pattern_buff(buff: BuffDef) -> bool:
+	return buff != null and buff.pattern_id != &""
 
 
 func _is_buff_compatible(buff: BuffDef, petaks: Array[PetakPlot]) -> bool:
