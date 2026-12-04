@@ -66,6 +66,8 @@ var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
 var _mode_before_spell_zone: Mode = Mode.WALK
+## Mode being painted with the mouse inside the rune grid (-1 = not painting).
+var _mouse_rune_painting: int = -1
 var mirror_draw_enabled: bool = false
 var _tutorial_step: int = -1
 var _tutorial_stage_id: StringName = &""
@@ -312,7 +314,11 @@ func _on_tutorial_stages_pressed() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var controls_free: bool = not bool(player.get("controls_locked"))
-	if event.is_action_pressed("spell_zone") and controls_free:
+	var mb := event as InputEventMouseButton
+	if _handle_rune_mouse_paint(event, mb, controls_free):
+		return
+	var toggle_zone := event.is_action_pressed("spell_zone") or (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT)
+	if toggle_zone and controls_free:
 		if spell_zone != null and spell_zone.is_active:
 			_cancel_spell_zone(true)
 		elif battle_manager == null or battle_manager.current_phase == BattleManager.Phase.BATTLE:
@@ -360,6 +366,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		arena_effects.zoom_in()
 	elif event.is_action_pressed("zoom_out") and arena_effects != null:
 		arena_effects.zoom_out()
+
+
+## Mouse rune painting: LMB click/drag inside the open rune grid paints (or erases, if the
+## first cell was already inked). Returns true when the event was consumed.
+func _handle_rune_mouse_paint(event: InputEvent, mb: InputEventMouseButton, controls_free: bool) -> bool:
+	var zone_open := controls_free and spell_zone != null and spell_zone.is_active
+	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT:
+		if not mb.pressed:
+			_mouse_rune_painting = -1
+			return false
+		if not zone_open:
+			return false
+		var m_cell := _mouse_event_cell(mb)
+		if not spell_zone.contains_cell(m_cell):
+			return false
+		_mouse_rune_painting = Mode.ERASE if is_drawn_tile(m_cell) else Mode.DRAW
+		_apply_mode_to_cell(m_cell, _mouse_rune_painting)
+		get_viewport().set_input_as_handled()
+		return true
+	var motion := event as InputEventMouseMotion
+	if motion != null and _mouse_rune_painting != -1 and zone_open:
+		if (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+			_mouse_rune_painting = -1
+			return false
+		var drag_cell := _mouse_event_cell(motion)
+		if spell_zone.contains_cell(drag_cell):
+			_apply_mode_to_cell(drag_cell, _mouse_rune_painting)
+		get_viewport().set_input_as_handled()
+		return true
+	return false
+
+
+## Grid cell under a mouse event (event position is in viewport/screen space).
+func _mouse_event_cell(event: InputEventMouse) -> Vector2i:
+	var world := get_viewport().get_canvas_transform().affine_inverse() * event.position
+	return draw_layer.local_to_map(draw_layer.to_local(world))
 
 
 func can_walk(cell: Vector2i) -> bool:
@@ -1050,12 +1092,14 @@ func _activate_spell_zone() -> void:
 		return
 	_mode_before_spell_zone = current_mode
 	_spell_ink_spent = 0
+	_mouse_rune_painting = -1
 	spell_zone.activate(player.grid_cell, draw_layer)
 	current_mode = Mode.DRAW
 	_sync_battle_slowdown()
 
 
 func _cancel_spell_zone(show_msg: bool = false) -> void:
+	_mouse_rune_painting = -1
 	_clear_all_terrain_cells()
 	var refunded := _spell_ink_spent
 	_spell_ink_spent = 0
@@ -1142,6 +1186,7 @@ func _try_cast_from_spell_zone() -> void:
 	for c: Vector2i in _terrain_cells.keys():
 		all_cells.append(c)
 	if spell_caster.try_cast_spell_from_zone(spell_zone.recognized_spell, spell_zone.matched_world_cells, all_cells):
+		_mouse_rune_painting = -1
 		_spell_ink_spent = 0
 		spell_zone.deactivate()
 		current_mode = _mode_before_spell_zone

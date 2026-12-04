@@ -108,7 +108,7 @@ func _update_status_label() -> void:
 			_status_label.text = "Pattern Overlap"
 			_status_label.add_theme_color_override("font_color", Color(0.85, 0.14, 0.14, 1.0))
 		_:
-			_status_label.text = "Spell Zone [Enter] Cast | [P] Cancel"
+			_status_label.text = "Spell Zone [Enter] Cast | [P/RMB] Cancel"
 			_status_label.add_theme_color_override("font_color", Color(0.16, 0.3, 0.65, 1.0))
 
 	_status_label.visible = true

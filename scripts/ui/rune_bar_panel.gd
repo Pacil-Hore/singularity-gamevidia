@@ -33,7 +33,7 @@ func _build_ui() -> void:
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.add_theme_font_size_override("font_size", 9)
 	_hint_label.add_theme_color_override("font_color", Color(0.18, 0.24, 0.36, 1.0))
-	_hint_label.text = "[P] Open Rune Grid  ->  Draw  ->  [Enter] Cast"
+	_hint_label.text = "[P/RMB] Rune Grid  ->  Draw or Click  ->  [Enter] Cast"
 	root_vbox.add_child(_hint_label)
 
 	var row := HBoxContainer.new()
