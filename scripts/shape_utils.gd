@@ -129,3 +129,27 @@ static func normalize_cells(cells: Array[Vector2i]) -> Array[Vector2i]:
 		return a.y < b.y or (a.y == b.y and a.x < b.x)
 	)
 	return out
+
+
+## Grid cells on the 8-connected (Bresenham) line from `from` to `to`, both ends included.
+## Used to fill cells a fast mouse drag skipped between two motion events.
+static func line_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var dx := absi(to.x - from.x)
+	var dy := -absi(to.y - from.y)
+	var sx := 1 if from.x < to.x else -1
+	var sy := 1 if from.y < to.y else -1
+	var err := dx + dy
+	var c := from
+	while true:
+		cells.append(c)
+		if c == to:
+			break
+		var e2 := 2 * err
+		if e2 >= dy:
+			err += dy
+			c.x += sx
+		if e2 <= dx:
+			err += dx
+			c.y += sy
+	return cells
