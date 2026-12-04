@@ -492,11 +492,17 @@ func _resolve_arena_bounds(prev_pos: Vector2) -> void:
 
 
 ## Destroys one pixel (used by Eraser enemies) and triggers live pattern/buff recalculation.
-func erode_one_pixel() -> void:
+## D-09: with `hit_from` (the attacker's world position) the pixel facing the
+## attacker is removed; without it, the last drawn pixel is (old behavior).
+func erode_one_pixel(hit_from: Vector2 = Vector2.INF) -> void:
 	if local_cells.size() <= 1:
 		take_damage(current_hp)
 		return
-	var lost_cell: Vector2i = local_cells.pop_back()
+	var lost_idx := local_cells.size() - 1
+	if hit_from != Vector2.INF:
+		lost_idx = _cell_index_nearest(hit_from)
+	var lost_cell: Vector2i = local_cells[lost_idx]
+	local_cells.remove_at(lost_idx)
 	if not scar_cells.has(lost_cell):
 		scar_cells.append(lost_cell)
 	# Keep current buffs: recomputing without them would clamp HP to the unbuffed max,
@@ -516,6 +522,25 @@ func erode_one_pixel() -> void:
 	if get_parent() != null:
 		FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -24.0), "Pixel Eroded!", Color(0.85, 0.14, 0.14, 1.0))
 	pixel_eroded.emit(self, lost_cell)
+
+
+## Index of the cell whose on-screen center is closest to `world_pos`.
+## Mirrors _bake_shape_texture: the sprite is centered on the army and
+## drawn at target_scale, one tile per cell (hover bob/tilt ignored).
+func _cell_index_nearest(world_pos: Vector2) -> int:
+	var bounds := ShapeUtils.get_bounds(local_cells)
+	var ts := float(GameConfig.TILE_SIZE) * target_scale
+	var half := Vector2(bounds.size) * ts * 0.5
+	var target := world_pos - global_position
+	var best := local_cells.size() - 1
+	var best_d := INF
+	for i in local_cells.size():
+		var rel := Vector2(local_cells[i] - bounds.position) + Vector2(0.5, 0.5)
+		var d := (rel * ts - half).distance_squared_to(target)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
 
 
 func _play_attack_lunge(dir: Vector2) -> void:
