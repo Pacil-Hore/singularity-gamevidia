@@ -1,6 +1,6 @@
 extends Node
 ## Read-only registry loading data Resources from res://data/ so adding new
-## roles, patterns, buffs, enemies, spells, or stages requires zero code changes.
+## roles, patterns, buffs, enemies, spells, stages, or sfx requires zero code changes.
 
 const BALANCE_PATH := "res://data/balance/default_balance.tres"
 const ROLES_DIR := "res://data/roles"
@@ -9,6 +9,7 @@ const BUFFS_DIR := "res://data/buffs"
 const ENEMIES_DIR := "res://data/enemies"
 const SPELLS_DIR := "res://data/spells"
 const STAGES_DIR := "res://data/stages"
+const SFX_DIR := "res://data/sfx"
 
 var balance: GameBalance
 var roles: Dictionary = {} # StringName -> RoleDef
@@ -17,6 +18,7 @@ var buffs: Dictionary = {} # StringName -> BuffDef
 var enemies: Dictionary = {} # StringName -> EnemyDef
 var spells: Dictionary = {} # StringName -> SpellDef
 var stages: Dictionary = {} # StringName -> StageDef
+var sfx: Dictionary = {} # StringName -> SfxDef
 
 
 func _ready() -> void:
@@ -35,6 +37,7 @@ func reload_all() -> void:
 	enemies = _load_dir(ENEMIES_DIR, EnemyDef)
 	spells = _load_dir(SPELLS_DIR, SpellDef)
 	stages = _load_dir(STAGES_DIR, StageDef)
+	sfx = _load_dir(SFX_DIR, SfxDef)
 
 
 func get_role(id: StringName) -> RoleDef:

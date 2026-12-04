@@ -194,6 +194,7 @@ func take_damage(amount: float) -> void:
 	if final_damage <= 0.0:
 		return
 	current_hp = maxf(0.0, current_hp - final_damage)
+	EventBus.sfx_requested.emit(&"player_hit")
 	if body != null:
 		body.modulate = Color(0.85, 0.2, 0.2, 1.0)
 		_hit_flash_timer = 0.14

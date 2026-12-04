@@ -5,7 +5,9 @@ extends Node
 ## nodes directly. Owns the "SFX" and "Music" buses and a small pool of
 ## voices. The draw/erase ticks are synthesized in code at startup (no
 ## audio files), tuned by the "Audio" group in GameBalance.
-## Later passes (S-02/S-03) register more streams with register_sfx().
+## S-02: every SfxDef in res://data/sfx is synthesized the same way and
+## played on the gameplay events wired in _connect_events(); code that has
+## no EventBus signal emits EventBus.sfx_requested(<SfxDef.id>).
 
 const SFX_BUS := &"SFX"
 const MUSIC_BUS := &"Music"
@@ -16,6 +18,7 @@ const MIX_RATE := 22050
 var _streams: Dictionary = {}  # StringName -> AudioStream
 var _volume_db: Dictionary = {}  # StringName -> float
 var _last_play_msec: Dictionary = {}  # StringName -> int
+var _min_interval_msec: Dictionary = {}  # StringName -> int (per-sound override)
 var _voices: Array[AudioStreamPlayer] = []
 var _next_voice: int = 0
 var _balance: GameBalance
@@ -35,7 +38,26 @@ func _ready() -> void:
 	register_sfx(ERASE_TICK, _make_tick(_balance.erase_tick_hz), _balance.tick_volume_db)
 	EventBus.pixel_drawn.connect(func(_cell: Vector2i) -> void: play_sfx(DRAW_TICK))
 	EventBus.pixel_erased.connect(func(_cell: Vector2i) -> void: play_sfx(ERASE_TICK))
+	var placeholders: PackedStringArray = []
+	for def: SfxDef in DataRegistry.sfx.values():
+		register_sfx(def.id, _synthesize(def), def.volume_db)
+		if def.min_interval_sec > 0.0:
+			_min_interval_msec[def.id] = int(def.min_interval_sec * 1000.0)
+		if def.placeholder:
+			placeholders.append(String(def.id))
+	if OS.is_debug_build() and not placeholders.is_empty():
+		placeholders.sort()
+		print("[Audio] placeholder SFX: ", ", ".join(placeholders))
+	_connect_events()
 	EventBus.sfx_requested.connect(play_sfx)
+
+
+## Gameplay signals -> SfxDef ids (sounds without a signal use sfx_requested).
+func _connect_events() -> void:
+	EventBus.army_deployed.connect(func(_id: StringName) -> void: play_sfx(&"deploy"))
+	EventBus.army_lassoed.connect(func(_id: StringName) -> void: play_sfx(&"lasso"))
+	EventBus.armies_tethered.connect(func(_a: StringName, _b: StringName) -> void: play_sfx(&"tether"))
+	EventBus.army_damaged.connect(func(_id: StringName, _amount: int) -> void: play_sfx(&"army_hit"))
 
 
 ## Registers (or replaces) the stream played for an sfx event id.
@@ -57,7 +79,7 @@ func play_sfx(event_id: StringName) -> void:
 	if stream == null:
 		return
 	var now := Time.get_ticks_msec()
-	var min_gap := int(_balance.sfx_min_interval_sec * 1000.0)
+	var min_gap := int(_min_interval_msec.get(event_id, int(_balance.sfx_min_interval_sec * 1000.0)))
 	if now - int(_last_play_msec.get(event_id, -min_gap)) < min_gap:
 		return
 	_last_play_msec[event_id] = now
@@ -113,3 +135,46 @@ func _make_tick(freq_hz: float) -> AudioStreamWAV:
 	wav.stereo = false
 	wav.data = data
 	return wav
+
+
+## Renders an SfxDef: its notes back to back, each sweeping from its pitch
+## to pitch * pitch_sweep with an exponential decay, a 2 ms fade-in to avoid
+## clicks, and optional attack noise.
+func _synthesize(def: SfxDef) -> AudioStreamWAV:
+	var note_frames := maxi(1, int(MIX_RATE * maxf(0.005, def.note_length_sec)))
+	var notes := def.notes_hz if not def.notes_hz.is_empty() else PackedFloat32Array([440.0])
+	var data := PackedByteArray()
+	data.resize(note_frames * notes.size() * 2)
+	var fade_in := maxi(1, int(MIX_RATE * 0.002))
+	var noise_frames := int(note_frames * 0.15)
+	var frame := 0
+	for f0 in notes:
+		var phase := 0.0
+		for i in note_frames:
+			var t := float(i) / MIX_RATE
+			var progress := float(i) / note_frames
+			var freq := f0 * pow(def.pitch_sweep, progress)
+			phase = fmod(phase + freq / MIX_RATE, 1.0)
+			var s := _wave(def.waveform, phase)
+			if i < noise_frames and def.attack_noise > 0.0:
+				s += randf_range(-1.0, 1.0) * def.attack_noise * (1.0 - float(i) / noise_frames)
+			var env := exp(-def.decay_per_sec * t) * minf(1.0, float(i) / fade_in)
+			data.encode_s16(frame * 2, int(clampf(s * env, -1.0, 1.0) * 32767.0 * 0.7))
+			frame += 1
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = MIX_RATE
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+func _wave(kind: SfxDef.Waveform, phase: float) -> float:
+	match kind:
+		SfxDef.Waveform.TRIANGLE:
+			return 1.0 - 4.0 * absf(phase - 0.5)
+		SfxDef.Waveform.SQUARE:
+			return 0.5 if phase < 0.5 else -0.5
+		SfxDef.Waveform.NOISE:
+			return randf_range(-1.0, 1.0)
+	return sin(TAU * phase)
