@@ -45,11 +45,13 @@ Mainkan dari Title Screen: Tutorial 1–3, lalu Stage 1 sampai sejauh yang kamu 
 | --- | --- |
 | W A S D | Gerak |
 | 1 / 2 / 3 | Mode jalan / gambar / hapus |
-| Klik kiri atau Spasi | Gambar atau hapus di mode yang aktif |
+| Jalan di mode gambar/hapus | Mengisi/menghapus piksel petak yang dilewati (pakai ink) |
+| Tahan Spasi sambil jalan | Menggambar sementara dari mode jalan |
 | Enter | Deploy army |
 | L | Lasso |
 | T | Tether |
-| P | Zona spell |
+| P atau klik kanan | Buka/tutup zona spell (saat battle) |
+| Klik kiri (tahan, seret) | Menggambar di zona spell |
 | E | Interaksi |
 | G | Tampilkan grid |
 | Roda mouse atau = / - | Zoom |
