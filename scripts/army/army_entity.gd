@@ -47,6 +47,8 @@ var local_cells: Array[Vector2i] = []
 var scar_cells: Array[Vector2i] = []
 var active_patterns: Array[StringName] = []
 var stats: Dictionary = {}
+## Last buff modifiers applied (from BuffManager), reused when the shape changes (erosion).
+var modifiers: Dictionary = {}
 
 var max_hp: float = 10.0
 var current_hp: float = 10.0
@@ -206,9 +208,11 @@ func setup(
 	p_patterns: Array[StringName],
 	p_stats: Dictionary,
 	p_initial_hp: float = -1.0,
-	p_scar_cells: Array[Vector2i] = []
+	p_scar_cells: Array[Vector2i] = [],
+	p_modifiers: Dictionary = {}
 ) -> void:
 	army_id = p_army_id
+	modifiers = p_modifiers.duplicate()
 	source_petak_id = p_army_id
 	role_def = p_role
 	local_cells = p_local_cells.duplicate()
@@ -445,7 +449,9 @@ func erode_one_pixel() -> void:
 	var lost_cell: Vector2i = local_cells.pop_back()
 	if not scar_cells.has(lost_cell):
 		scar_cells.append(lost_cell)
-	stats = StatCalculator.compute_stats(local_cells, role_def)
+	# Keep current buffs: recomputing without them would clamp HP to the unbuffed max,
+	# and the follow-up reapply_modifiers() would then add the difference back as free HP.
+	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
 	current_hp = minf(current_hp, max_hp)
 	atk = maxf(1.0, float(stats.get("atk", 1)))
@@ -463,8 +469,9 @@ func erode_one_pixel() -> void:
 
 
 ## Updates stats on a live deployed army when buffs change between waves.
-func reapply_modifiers(modifiers: Dictionary) -> void:
+func reapply_modifiers(p_modifiers: Dictionary) -> void:
 	var prev_max := maxf(1.0, max_hp)
+	modifiers = p_modifiers.duplicate()
 	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
 	var gained := maxf(0.0, max_hp - prev_max)
