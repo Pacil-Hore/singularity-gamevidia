@@ -16,6 +16,7 @@ signal army_recall_requested(army: ArmyEntity)
 signal army_recycle_confirmed(army: ArmyEntity)
 signal buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
 signal buff_shop_closed
+signal buff_shop_refresh_requested
 signal cancel_spell_zone_requested
 signal repair_scars_requested
 signal mode_selected(mode_index: int)
@@ -90,6 +91,7 @@ func _ready() -> void:
 		show_recycle_confirm(army, _inspected_refund)
 	)
 	buff_shop_view.purchase_requested.connect(func(b: BuffDef, ok: bool) -> void: buff_purchase_requested.emit(b, ok))
+	buff_shop_view.refresh_requested.connect(func() -> void: buff_shop_refresh_requested.emit())
 	buff_shop_view.shop_closed.connect(func() -> void:
 		_sync_wave_intel_modal_visibility()
 		modal_closed.emit()
@@ -318,6 +320,10 @@ func show_buff_shop(offers: Array[BuffDef], current_ink: int) -> void:
 	buff_shop_view.open_offers(offers, current_ink)
 	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
+
+
+func set_buff_shop_refresh_cost(cost: int, current_ink: int) -> void:
+	buff_shop_view.set_refresh_cost(cost, current_ink)
 
 
 func show_buff_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:

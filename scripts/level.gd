@@ -74,6 +74,7 @@ var _tutorial_stage_id: StringName = &""
 var _tutorial_pattern_id: StringName = &""
 var _tutorial_medic_last_hp: float = -1.0
 var _basics_tutorial: BasicsTutorial
+var _shop_refreshes: int = 0
 
 
 func _ready() -> void:
@@ -550,6 +551,7 @@ func _connect_hud() -> void:
 	hud.tutorial_stages_pressed.connect(_on_tutorial_stages_pressed)
 	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
 	hud.buff_shop_closed.connect(_refresh_stat_preview)
+	hud.buff_shop_refresh_requested.connect(_on_buff_shop_refresh_requested)
 	hud.repair_scars_requested.connect(_on_repair_scars_requested)
 	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
 	hud.cancel_spell_zone_requested.connect(func() -> void: _cancel_spell_zone(true))
@@ -901,11 +903,8 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		manipulation_controller.release_on_phase_change()
 
 	if new_phase == BattleManager.Phase.INTER_WAVE and buff_manager != null:
-		var stage_for_offers := _resolve_active_stage()
-		var require_pattern := stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
-		var offers := buff_manager.roll_offers(_petaks, 3, require_pattern)
-		if not offers.is_empty():
-			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
+		_shop_refreshes = 0
+		_open_buff_shop()
 	elif new_phase == BattleManager.Phase.VICTORY:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
 		var active_stage := _resolve_active_stage()
@@ -944,6 +943,36 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 			hud.show_end_screen(true, summary, true, false)
 	elif new_phase == BattleManager.Phase.DEFEAT:
 		hud.show_end_screen(false, battle_manager.defeat_reason, false)
+
+
+func _open_buff_shop() -> void:
+	var stage_for_offers := _resolve_active_stage()
+	var require_pattern := stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
+	var offers := buff_manager.roll_offers(_petaks, 3, require_pattern)
+	if offers.is_empty():
+		return
+	var ink := ink_manager.ink if ink_manager != null else 0
+	hud.show_buff_shop(offers, ink)
+	hud.set_buff_shop_refresh_cost(_get_shop_refresh_cost(), ink)
+
+
+## B-19: the price grows with each refresh in the same break between waves.
+func _get_shop_refresh_cost() -> int:
+	var bal := DataRegistry.balance if DataRegistry != null else null
+	if bal == null:
+		return 2 + _shop_refreshes
+	return bal.shop_refresh_cost + bal.shop_refresh_cost_step * _shop_refreshes
+
+
+func _on_buff_shop_refresh_requested() -> void:
+	if buff_manager == null or ink_manager == null or battle_manager == null:
+		return
+	if battle_manager.current_phase != BattleManager.Phase.INTER_WAVE:
+		return
+	if not ink_manager.spend(_get_shop_refresh_cost()):
+		return
+	_shop_refreshes += 1
+	_open_buff_shop()
 
 
 func _on_battle_wave_updated(_cur: int, _total: int) -> void:

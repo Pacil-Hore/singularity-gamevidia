@@ -4,6 +4,8 @@ extends PanelContainer
 
 signal purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
 signal shop_closed
+## B-19: the player wants new offers for ink.
+signal refresh_requested
 
 @export var overwrite_panel_path: NodePath = NodePath("../BuffOverwritePanel")
 
@@ -17,6 +19,8 @@ var _overwrite_msg: Label
 var _overwrite_confirm: Button
 var _overwrite_cancel: Button
 var _pending_overwrite_buff: BuffDef
+var _refresh_button: Button
+var _refresh_cost: int = 0
 
 
 func _ready() -> void:
@@ -24,6 +28,13 @@ func _ready() -> void:
 	_cache_cards()
 	if skip_button != null:
 		skip_button.pressed.connect(close_shop)
+		_refresh_button = Button.new()
+		_refresh_button.name = "RefreshButton"
+		_refresh_button.focus_mode = Control.FOCUS_NONE
+		_refresh_button.add_theme_font_size_override("font_size", 11)
+		_refresh_button.pressed.connect(func() -> void: refresh_requested.emit())
+		skip_button.get_parent().add_child(_refresh_button)
+		skip_button.get_parent().move_child(_refresh_button, skip_button.get_index())
 
 	_overwrite_panel = get_node_or_null(overwrite_panel_path) as PanelContainer
 	if _overwrite_panel != null:
@@ -122,9 +133,19 @@ func close_shop() -> void:
 		shop_closed.emit()
 
 
+## B-19: shows the price of the next refresh.
+func set_refresh_cost(cost: int, current_ink: int) -> void:
+	_refresh_cost = cost
+	if _refresh_button != null:
+		_refresh_button.text = "Refresh Offers (%d Ink)" % cost
+		_refresh_button.disabled = current_ink < cost
+
+
 func refresh_affordability(current_ink: int) -> void:
 	if not visible:
 		return
+	if _refresh_button != null:
+		_refresh_button.disabled = current_ink < _refresh_cost
 	for i in range(mini(_card_nodes.size(), _offers.size())):
 		var b := _offers[i]
 		if b != null:

@@ -47,6 +47,12 @@ extends Resource
 ## (its tether partner, else the most hurt army, else the player) (R-07).
 @export_range(8.0, 120.0, 2.0, "suffix:px") var medic_follow_distance_px: float = 36.0
 
+@export_group("Shop")
+## B-19: ink for the first Buff Shop refresh between two waves; each further
+## refresh in the same break costs this much more.
+@export_range(0, 20) var shop_refresh_cost: int = 2
+@export_range(0, 10) var shop_refresh_cost_step: int = 1
+
 @export_group("Zone Pickups")
 ## B-13 neutral-zone pickup payouts.
 @export var pickup_ink_amount: int = 3
