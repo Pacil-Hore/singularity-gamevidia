@@ -69,6 +69,8 @@ var _mode_before_spell_zone: Mode = Mode.WALK
 var mirror_draw_enabled: bool = false
 var _tutorial_step: int = -1
 var _tutorial_stage_id: StringName = &""
+var _tutorial_pattern_id: StringName = &""
+var _tutorial_medic_last_hp: float = -1.0
 
 
 func _ready() -> void:
@@ -155,8 +157,8 @@ func _ready() -> void:
 		if _tutorial_stage_id == &"tutorial_02":
 			if spell_caster != null:
 				spell_caster.spell_cast.connect(_on_tutorial_spell_cast)
-			if buff_manager != null:
-				buff_manager.buffs_changed.connect(_on_tutorial_buffs_changed)
+		if _tutorial_stage_id == &"tutorial_03" and EventBus != null:
+			EventBus.armies_tethered.connect(_on_tutorial_armies_tethered)
 		_start_simple_tutorial()
 	elif active_stage != null:
 		call_deferred("_maybe_show_advisor_prompt", active_stage)
@@ -179,12 +181,17 @@ func _start_simple_tutorial() -> void:
 	var opening := "Welcome! Move to the Striker plot and draw at least one pixel with 2 or Space."
 	if _tutorial_stage_id == &"tutorial_02":
 		opening = "Welcome to Buffs & Tactics! Draw and deploy a Striker first, then a Guardian. The Guardian needs a host to protect."
+	elif _tutorial_stage_id == &"tutorial_03":
+		opening = "Welcome to Medic & Tether! Draw and deploy a Striker and a Medic. Try drawing several Striker pixels so it has enough HP."
 	call_deferred("_show_tutorial_message", opening)
 
 
 func _update_simple_tutorial() -> void:
 	if _tutorial_stage_id == &"tutorial_02":
 		_update_tactics_tutorial()
+		return
+	if _tutorial_stage_id == &"tutorial_03":
+		_update_medic_tutorial()
 		return
 	if _tutorial_step < 0 or _tutorial_step >= 4:
 		return
@@ -220,25 +227,71 @@ func _update_tactics_tutorial() -> void:
 		3:
 			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.INTER_WAVE:
 				_tutorial_step = 4
-				_show_tutorial_message("The Buff Shop is open. Buy any card with Ink to try a buff. Pattern buffs activate when you draw their matching shape.")
+				_show_tutorial_message("Open the Buff Shop and buy a pattern buff (its card shows the shape). Global buffs won't advance this lesson.")
 		5:
+			if _tutorial_pattern_id != &"" and army_manager != null:
+				var striker := army_manager.get_deployed_army(&"army_1")
+				if striker != null and striker.active_patterns.has(_tutorial_pattern_id):
+					_tutorial_step = 6
+					_show_tutorial_message("Pattern activated! The matching shape now applies its buff to your Striker. Press Start Wave to try it.")
+		6:
 			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
-				_tutorial_step = 6
-				_show_tutorial_message("Buff purchased! Some buffs work right away; pattern buffs need their shape. Your team tactics tutorial is complete.")
+				_tutorial_step = 7
+				_show_tutorial_message("Your Striker, Guardian, spells, and pattern buff are ready. Team tactics tutorial complete!")
 
 
-func _on_tutorial_spell_cast(_spell: SpellDef, _world_pos: Vector2) -> void:
+func _on_tutorial_spell_cast(spell: SpellDef, _world_pos: Vector2) -> void:
 	if _tutorial_stage_id != &"tutorial_02" or _tutorial_step != 2:
 		return
 	_tutorial_step = 3
-	_show_tutorial_message("Spell cast! Finish the wave. After it ends, the Buff Shop opens between waves.")
+	var effect_text := ""
+	match spell.effect_type:
+		SpellDef.EffectType.HEAL_ALLIES_AND_PLAYER:
+			effect_text = "Healing spells restore HP to you and allies inside the circle."
+		SpellDef.EffectType.SPEED_BOOST:
+			effect_text = "Speed spells temporarily speed up you and allies inside the circle."
+		SpellDef.EffectType.BARRICADE:
+			effect_text = "This spell creates a temporary barricade that blocks enemies."
+	_show_tutorial_message("%s Finish the wave; the Buff Shop opens between waves." % effect_text)
 
 
-func _on_tutorial_buffs_changed() -> void:
-	if _tutorial_stage_id != &"tutorial_02" or _tutorial_step != 4:
+func _on_tutorial_armies_tethered(army_a: StringName, army_b: StringName) -> void:
+	if _tutorial_stage_id != &"tutorial_03" or _tutorial_step != 4:
 		return
-	_tutorial_step = 5
-	_show_tutorial_message("Buff bought. Start the next wave to continue.")
+	if not ((army_a == &"army_1" and army_b == &"army_3") or (army_a == &"army_3" and army_b == &"army_1")):
+		return
+	_tutorial_step = 1
+	_show_tutorial_message("Tether linked! The link keeps the armies close. The Medic heals nearby allies over time. Press Start Wave and watch the Striker recover HP.")
+
+
+func _update_medic_tutorial() -> void:
+	if _tutorial_step < 0 or _tutorial_step >= 4:
+		return
+	match _tutorial_step:
+		0:
+			if army_manager != null and army_manager.has_deployed_army(&"army_1") and army_manager.has_deployed_army(&"army_3"):
+				_show_tutorial_message("Press T near the Striker, then move near the Medic and press T again to tether them.")
+				_tutorial_step = 4
+		1:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				var battle_striker := army_manager.get_deployed_army(&"army_1") if army_manager != null else null
+				if battle_striker != null:
+					_tutorial_step = 2
+					_tutorial_medic_last_hp = battle_striker.current_hp
+					battle_striker.damaged.connect(_on_tutorial_medic_striker_damaged, CONNECT_ONE_SHOT)
+		2:
+			var healing_striker := army_manager.get_deployed_army(&"army_1") if army_manager != null else null
+			if healing_striker != null and _tutorial_medic_last_hp >= 0.0:
+				if healing_striker.current_hp > _tutorial_medic_last_hp + 0.01:
+					_tutorial_step = 3
+					_show_tutorial_message("The Medic restored your Striker's HP. Keep allies inside its healing aura during battle!")
+				else:
+					_tutorial_medic_last_hp = healing_striker.current_hp
+
+
+func _on_tutorial_medic_striker_damaged(_army: ArmyEntity, _amount: float) -> void:
+	if _tutorial_stage_id == &"tutorial_03" and _tutorial_step == 2:
+		_tutorial_medic_last_hp = _army.current_hp
 
 
 func _on_tutorial_army_lassoed(_army_id: StringName) -> void:
@@ -811,11 +864,18 @@ func _on_title_screen_pressed() -> void:
 func _on_buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool = false) -> void:
 	if buff_manager == null or (battle_manager != null and battle_manager.current_phase != BattleManager.Phase.INTER_WAVE):
 		return
+	if _tutorial_stage_id == &"tutorial_02" and _tutorial_step == 4 and buff.pattern_id == &"":
+		hud.show_dialogue("Tutorial", "Choose a pattern buff. Its card shows a shape that you can draw inside the Striker's plot.")
+		return
 	var status := buff_manager.try_purchase(buff, ink_manager, confirmed_overwrite)
 	if status == &"needs_confirm":
 		hud.show_buff_overwrite_confirm(buff, buff_manager.get_existing_subpixel_buff(buff))
 		return
 	if status == &"ok":
+		if _tutorial_stage_id == &"tutorial_02" and _tutorial_step == 4:
+			_tutorial_pattern_id = buff.pattern_id
+			_tutorial_step = 5
+			hud.show_dialogue("Tutorial", "Pattern buff bought. Press E near your Striker, choose Edit, draw the card's shape inside its plot, then press Enter to deploy.")
 		hud.close_buff_shop()
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -26.0), "Bought: %s" % buff.display_name, Color(0.1, 0.38, 0.15, 1.0))
 

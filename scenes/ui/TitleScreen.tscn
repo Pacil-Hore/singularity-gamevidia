@@ -123,6 +123,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Stage 2 — Buffs & Tactics"
 
+[node name="TutorialMedicButton" type="Button" parent="CenterBox/TutorialPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+focus_neighbor_top = NodePath("../TutorialTacticsButton")
+focus_neighbor_bottom = NodePath("../BackButton")
+text = "Stage 3 — Medic & Tether"
+
 [node name="BackButton" type="Button" parent="CenterBox/TutorialPanel/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
