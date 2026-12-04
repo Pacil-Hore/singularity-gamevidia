@@ -104,6 +104,7 @@ func _process(delta: float) -> void:
 		_speed_boost_timer = maxf(0.0, _speed_boost_timer - delta)
 		if _speed_boost_timer <= 0.0:
 			_speed_boost_mult = 1.0
+		queue_redraw()  # haste ring on/off
 	if is_popping or not is_deployed:
 		return
 	_hover_time += delta
@@ -114,7 +115,13 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if not is_deployed or is_popping or role_def == null or role_def.aura_radius_px <= 0.0:
+	if not is_deployed or is_popping:
+		return
+	if _speed_boost_timer > 0.0:
+		# Haste ring (B-10 Bolt / zone haste): sized to the drawn shape.
+		var haste_r := clampf((_bounds_px.length() * target_scale) * 0.40, 14.0, 40.0)
+		draw_arc(Vector2.ZERO, haste_r, 0.0, TAU, 24, Color(0.18, 0.45, 0.88, 0.78), 1.8)
+	if role_def == null or role_def.aura_radius_px <= 0.0:
 		return
 	var r := role_def.aura_radius_px
 	var is_guardian := is_guardian_role()
@@ -193,6 +200,9 @@ func _physics_process(delta: float) -> void:
 	if DataRegistry != null and DataRegistry.balance != null:
 		attack_range = DataRegistry.balance.army_base_attack_range_px
 		attack_interval = DataRegistry.balance.army_base_attack_interval
+	# Haste speeds up attacks by the same ratio as movement.
+	if _speed_boost_timer > 0.0 and _speed_boost_mult > 1.0:
+		attack_interval /= _speed_boost_mult
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
