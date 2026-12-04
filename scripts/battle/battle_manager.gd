@@ -175,7 +175,9 @@ func _spawn_enemy(enemy_id: StringName, world_pos: Vector2, is_gold: bool) -> vo
 	enemy.time_scale_multiplier = sim_time_scale
 	if _buff_manager != null:
 		enemy.slow_ratio = _buff_manager.get_enemy_slow_ratio()
-	enemy.setup(edef, is_gold)
+	var hp_mult := stage_def.enemy_hp_mult if stage_def != null else 1.0
+	var atk_mult := stage_def.enemy_atk_mult if stage_def != null else 1.0
+	enemy.setup(edef, is_gold, hp_mult, atk_mult)
 	enemy.died.connect(_on_enemy_died)
 	_active_enemies.append(enemy)
 

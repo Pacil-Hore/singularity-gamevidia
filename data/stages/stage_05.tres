@@ -122,3 +122,5 @@ petaks = Array[ExtResource("2_petak")]([SubResource("PetakPlacement_1"), SubReso
 waves = Array[ExtResource("3_wave")]([SubResource("WaveDef_1"), SubResource("WaveDef_2"), SubResource("WaveDef_3")])
 neutral_zone_rects = Array[Rect2i]([])
 is_tutorial = false
+enemy_hp_mult = 1.5
+enemy_atk_mult = 1.3
