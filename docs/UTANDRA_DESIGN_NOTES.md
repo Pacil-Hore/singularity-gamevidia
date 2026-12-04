@@ -26,6 +26,7 @@ Menggambar Rune sekarang dijadikan mekanik aktif utama di tengah pertempuran:
   * Menampilkan **diagram pixel-art asli** untuk keempat Rune beserta status **Ready** / hitung mundur cooldown.
   * Kartu Rune otomatis menyala **hijau (`MATCH!`)** secara real-time begitu bentuk gambar di grid 5×5 cocok.
 * **4 Rune Inti (Gratis Ink, Cooldown-Gated):**
+  * > **Update (integrasi ke main):** dikembalikan ke desain — setiap piksel rune memakai `1 Ink` (`GameBalance.ink_per_pixel`), dikembalikan saat grid dibatalkan / piksel dihapus, dan terpakai saat cast. Cooldown tetap berlaku.
   * Rune tidak lagi menguras Ink permanen (agar player bebas berkreasi dan aktif cast sepanjang wave tanpa takut bangkrut untuk beli army/buff).
   * **`+` Heal (`data/spells/plus_heal.tres`):** Memulihkan `25 HP` army & player di area radius `128px`.
   * **`Z` Haste (`data/spells/bolt_speed.tres`):** Memberi `+45%` gerak **dan mempercepat interval serangan army** selama `4.5s`, lengkap dengan aura cincin biru (`ArmyEntity._draw()`).
