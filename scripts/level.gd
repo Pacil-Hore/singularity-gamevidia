@@ -713,7 +713,7 @@ func _try_deploy_active_petak() -> void:
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Draw >= 1 pixel first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 	if active_petak.role_def != null and active_petak.role_def.requires_tethered_host and not army_manager.has_host_army_for_guardian():
-		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Deploy a host army first!", Color(0.75, 0.15, 0.15, 1.0))
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Needs an untethered host army!", Color(0.75, 0.15, 0.15, 1.0))
 		return
 
 	var found_patterns := pattern_detector.get_found_patterns(active_petak.petak_id) if pattern_detector != null else ([] as Array[StringName])

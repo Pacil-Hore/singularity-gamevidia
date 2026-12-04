@@ -34,11 +34,10 @@ func get_all_deployed_armies() -> Array[ArmyEntity]:
 	return out
 
 
+## True only if a host the Guardian can actually be tethered to exists, so the check before
+## deploy and the host picked after deploy (find_untethered_host) always agree (R-03).
 func has_host_army_for_guardian() -> bool:
-	for army: ArmyEntity in get_all_deployed_armies():
-		if army.current_hp > 0.0 and (army.role_def == null or not army.role_def.requires_tethered_host):
-			return true
-	return false
+	return find_untethered_host(Vector2.ZERO) != null
 
 
 func find_untethered_host(near_pos: Vector2) -> ArmyEntity:
