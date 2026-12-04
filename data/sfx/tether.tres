@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SfxDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+
+[resource]
+script = ExtResource("1_sfx")
+id = &"tether"
+waveform = 1
+notes_hz = PackedFloat32Array(440.0, 554.37, 659.25)
+note_length_sec = 0.05
+pitch_sweep = 1.0
+decay_per_sec = 30.0
+attack_noise = 0.0
+volume_db = -12.0
+min_interval_sec = 0.0
+placeholder = true

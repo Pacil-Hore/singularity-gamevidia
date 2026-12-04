@@ -93,6 +93,7 @@ func try_cast_spell_from_zone(
 
 	_execute_spell(spell, center_world)
 	spell_cast.emit(spell, center_world)
+	EventBus.sfx_requested.emit(&"spell_cast")
 	return true
 
 

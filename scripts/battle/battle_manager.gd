@@ -178,6 +178,7 @@ func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 	_active_enemies.erase(enemy)
 	if was_gold_bonus:
 		gold_kills += 1
+		EventBus.sfx_requested.emit(&"gold_kill")
 	if _ink_manager != null:
 		var reward := enemy.get_ink_reward(was_gold_bonus)
 		if reward > 0:

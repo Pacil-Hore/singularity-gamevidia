@@ -46,6 +46,7 @@ extends Resource
 
 @export_group("Audio")
 ## S-01 mixer levels and the code-synthesized draw/erase ticks.
+## The tick sounds are placeholders (see SfxDef.placeholder for S-02 sounds).
 @export_range(-60.0, 6.0, 0.5) var sfx_bus_volume_db: float = -6.0
 @export_range(-60.0, 6.0, 0.5) var music_bus_volume_db: float = -10.0
 @export_range(1, 32) var sfx_voice_count: int = 8

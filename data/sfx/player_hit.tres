@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SfxDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+
+[resource]
+script = ExtResource("1_sfx")
+id = &"player_hit"
+waveform = 2
+notes_hz = PackedFloat32Array(140.0)
+note_length_sec = 0.12
+pitch_sweep = 0.6
+decay_per_sec = 20.0
+attack_noise = 0.5
+volume_db = -11.0
+min_interval_sec = 0.15
+placeholder = true

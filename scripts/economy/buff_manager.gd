@@ -55,6 +55,7 @@ func try_purchase(buff: BuffDef, ink_manager: InkManager, confirmed_overwrite: b
 	if not ink_manager.spend(buff.cost_ink):
 		return &"cannot_afford"
 	apply_buff(buff)
+	EventBus.sfx_requested.emit(&"shop_buy")
 	return &"ok"
 
 
