@@ -288,7 +288,7 @@ func _gather_input(delta: float) -> void:
 			if not is_moving and pending_dir != Vector2i.ZERO:
 				_try_step(pending_dir)
 
-	if Input.is_action_just_pressed("draw_action"):
+	if Input.is_action_just_pressed("draw_action") or Input.is_action_just_pressed("erase_action"):
 		action_requested.emit(grid_cell)
 
 	if auto_bump_timer > 0.0:

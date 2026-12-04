@@ -18,24 +18,25 @@ signal buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
 signal buff_shop_closed
 signal cancel_spell_zone_requested
 signal repair_scars_requested
+signal mode_selected(mode_index: int)
 
 var is_spell_zone_active: Callable
 
-@export var label_prefix: String = "Mode: "
-@export var mode_names: PackedStringArray = ["Walk", "Draw", "Erase"]
 @export var ink_prefix: String = "Ink: "
 
-@onready var mode_label: Label = $TopLeftBar/ModeBadge/ModeLabel
+@onready var mode_switcher: ModeSwitcher = $TopLeftBar/TopRow/ModeSwitcher
 @onready var ink_label: Label = $TopLeftBar/InkBadge/InkLabel
-@onready var hp_label: Label = $TopLeftBar/HPBadge/HPLabel
+@onready var hp_badge: PanelContainer = $TopLeftBar/TopRow/HPBadge
+@onready var hp_heart_icon: TextureRect = $TopLeftBar/TopRow/HPBadge/HBox/HeartIcon
+@onready var hp_label: Label = $TopLeftBar/TopRow/HPBadge/HBox/HPLabel
 @onready var wave_label: Label = $TopCenterBar/WaveBadge/WaveLabel
 @onready var start_wave_button: Button = $TopCenterBar/StartWaveButton
 
 @onready var stat_preview_panel: StatPreviewPanel = $StatPreviewPanel
 @onready var buff_shop_view: BuffShopView = $BuffShopPanel
 @onready var wave_intel_panel: WaveIntelPanel = get_node_or_null("WaveIntelPanel") as WaveIntelPanel
-@onready var active_buffs_badge: PanelContainer = get_node_or_null("ActiveBuffsBadge") as PanelContainer
-@onready var active_buffs_label: Label = get_node_or_null("ActiveBuffsBadge/ActiveBuffsLabel") as Label
+@onready var active_buffs_badge: PanelContainer = get_node_or_null("TopLeftBar/ActiveBuffsBadge") as PanelContainer
+@onready var active_buffs_label: Label = get_node_or_null("TopLeftBar/ActiveBuffsBadge/ActiveBuffsLabel") as Label
 
 @onready var army_action_panel: PanelContainer = $ArmyActionPanel
 @onready var army_action_title: Label = $ArmyActionPanel/VBox/TitleLabel
@@ -94,6 +95,13 @@ func _ready() -> void:
 	)
 
 	start_wave_button.pressed.connect(func() -> void: start_wave_pressed.emit())
+	if hp_heart_icon != null:
+		hp_heart_icon.texture = _build_heart_texture()
+	if hp_badge != null:
+		hp_badge.resized.connect(_sync_toggle_height)
+		call_deferred("_sync_toggle_height")
+	if mode_switcher != null:
+		mode_switcher.mode_selected.connect(func(mode_index: int) -> void: mode_selected.emit(mode_index))
 	end_next_button.pressed.connect(func() -> void: next_stage_pressed.emit())
 	end_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
 	end_tutorial_stages_button.pressed.connect(func() -> void: tutorial_stages_pressed.emit())
@@ -181,8 +189,8 @@ func set_paused(paused: bool) -> void:
 
 
 func set_mode(mode_index: int, is_slowed: bool = false) -> void:
-	if mode_index >= 0 and mode_index < mode_names.size():
-		mode_label.text = label_prefix + mode_names[mode_index] + (" (Slow)" if is_slowed else "")
+	if mode_switcher != null:
+		mode_switcher.set_mode(mode_index, is_slowed)
 
 
 func set_ink(amount: int) -> void:
@@ -190,7 +198,32 @@ func set_ink(amount: int) -> void:
 
 
 func set_player_hp(current_hp: float, max_hp: float) -> void:
-	hp_label.text = "HP: %d/%d" % [ceili(current_hp), roundi(max_hp)]
+	hp_label.text = "%d/%d" % [ceili(current_hp), roundi(max_hp)]
+
+
+func _sync_toggle_height() -> void:
+	if mode_switcher != null and hp_badge != null and hp_badge.size.y > 0.0:
+		mode_switcher.set_slider_min_height(hp_badge.size.y)
+
+
+func _build_heart_texture() -> ImageTexture:
+	const HEART_ROWS: PackedStringArray = [
+		".XX.XX.",
+		"XXXXXXX",
+		"XXXXXXX",
+		".XXXXX.",
+		"..XXX..",
+		"...X...",
+	]
+	var w := HEART_ROWS[0].length()
+	var h := HEART_ROWS.size()
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var col := Color(0.65, 0.12, 0.12, 1.0)
+	for y in range(h):
+		for x in range(w):
+			if HEART_ROWS[y][x] == "X":
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 func set_wave_ui(phase_name: String, current_wave: int, total_waves: int, can_start: bool) -> void:

@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/ui/pattern_sprite_slot.gd" id="4_pattern_slot"]
 [ext_resource type="Script" path="res://scripts/ui/wave_intel_panel.gd" id="5_wave_intel"]
 [ext_resource type="Script" path="res://scripts/ui/rune_bar_panel.gd" id="6_rune_bar"]
+[ext_resource type="Script" path="res://scripts/ui/mode_switcher.gd" id="7_mode_switcher"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper_panel"]
 content_margin_left = 7.0
@@ -56,27 +57,56 @@ shadow_offset = Vector2(2, 2)
 layer = 3
 script = ExtResource("1_hud_script")
 
-[node name="TopLeftBar" type="HBoxContainer" parent="."]
+[node name="TopLeftBar" type="VBoxContainer" parent="."]
 offset_left = 8.0
 offset_top = 6.0
-offset_right = 260.0
-offset_bottom = 26.0
+offset_right = 200.0
+offset_bottom = 60.0
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="TopRow" type="HBoxContainer" parent="TopLeftBar"]
+layout_mode = 2
+size_flags_horizontal = 0
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="ModeBadge" type="PanelContainer" parent="TopLeftBar"]
+[node name="ModeSwitcher" type="VBoxContainer" parent="TopLeftBar/TopRow"]
 layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+mouse_filter = 2
+script = ExtResource("7_mode_switcher")
+
+[node name="HPBadge" type="PanelContainer" parent="TopLeftBar/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="ModeLabel" type="Label" parent="TopLeftBar/ModeBadge"]
+[node name="HBox" type="HBoxContainer" parent="TopLeftBar/TopRow/HPBadge"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
-theme_override_font_sizes/font_size = 12
-text = "Mode: Walk"
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="HeartIcon" type="TextureRect" parent="TopLeftBar/TopRow/HPBadge/HBox"]
+texture_filter = 1
+custom_minimum_size = Vector2(7, 6)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+stretch_mode = 3
+
+[node name="HPLabel" type="Label" parent="TopLeftBar/TopRow/HPBadge/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
+theme_override_font_sizes/font_size = 11
+text = "100/100"
 
 [node name="InkBadge" type="PanelContainer" parent="TopLeftBar"]
 layout_mode = 2
+size_flags_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
@@ -86,27 +116,14 @@ theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
 theme_override_font_sizes/font_size = 12
 text = "Ink: 12"
 
-[node name="HPBadge" type="PanelContainer" parent="TopLeftBar"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
-
-[node name="HPLabel" type="Label" parent="TopLeftBar/HPBadge"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
-theme_override_font_sizes/font_size = 12
-text = "HP: 100/100"
-
-[node name="ActiveBuffsBadge" type="PanelContainer" parent="."]
+[node name="ActiveBuffsBadge" type="PanelContainer" parent="TopLeftBar"]
 visible = false
-offset_left = 8.0
-offset_top = 30.0
-offset_right = 236.0
-offset_bottom = 48.0
+layout_mode = 2
+size_flags_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="ActiveBuffsLabel" type="Label" parent="ActiveBuffsBadge"]
+[node name="ActiveBuffsLabel" type="Label" parent="TopLeftBar/ActiveBuffsBadge"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.12, 0.32, 0.55, 1)
@@ -117,9 +134,9 @@ text = "Buffs:"
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -42.0
+offset_left = -36.0
 offset_top = 6.0
-offset_right = 66.0
+offset_right = 68.0
 offset_bottom = 52.0
 grow_horizontal = 2
 mouse_filter = 2

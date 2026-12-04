@@ -65,7 +65,7 @@ var _known_patterns_by_petak: Dictionary = {}
 var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
-var _mode_before_spell_zone: Mode = Mode.WALK
+var _last_effective_mode: Mode = Mode.WALK
 var _mouse_rune_painting: int = -1
 var _mouse_rune_last_cell: Vector2i = Vector2i.ZERO
 var mirror_draw_enabled: bool = false
@@ -180,6 +180,8 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _get_effective_mode() != _last_effective_mode:
+		_sync_battle_slowdown()
 	_update_interact_prompt()
 	_update_nearby_army_inspect()
 	_update_simple_tutorial()
@@ -380,13 +382,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			var refund := ink_manager.get_recycle_refund(army.get_pixel_count()) if ink_manager != null else 0
 			hud.show_army_actions(army, refund)
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("mode_walk"):
+	elif event.is_action_pressed("mode_walk") and controls_free:
 		_set_mode(Mode.WALK)
-	elif event.is_action_pressed("mode_draw"):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("mode_draw") and controls_free:
 		_set_mode(Mode.DRAW)
-	elif event.is_action_pressed("mode_erase"):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("mode_erase") and controls_free:
 		_set_mode(Mode.ERASE)
-	elif event.is_action_pressed("draw_action") or event.is_action_released("draw_action"):
+		get_viewport().set_input_as_handled()
+	elif (
+		event.is_action_pressed("draw_action")
+		or event.is_action_released("draw_action")
+		or event.is_action_pressed("erase_action")
+		or event.is_action_released("erase_action")
+	):
 		_sync_battle_slowdown()
 	elif event.is_action_pressed("toggle_grid"):
 		show_grid_dots = not show_grid_dots
@@ -458,10 +468,26 @@ func find_petak_by_id(petak_id: StringName) -> PetakPlot:
 func _connect_hud() -> void:
 	if hud == null:
 		return
-	hud.dialogue_opened.connect(func() -> void: player.controls_locked = true)
-	hud.dialogue_closed.connect(func() -> void: player.set_deferred("controls_locked", false))
-	hud.modal_opened.connect(func() -> void: player.controls_locked = true)
-	hud.modal_closed.connect(func() -> void: player.set_deferred("controls_locked", false))
+	hud.dialogue_opened.connect(func() -> void:
+		player.controls_locked = true
+		_sync_battle_slowdown()
+	)
+	hud.dialogue_closed.connect(func() -> void:
+		player.set_deferred("controls_locked", false)
+		call_deferred("_sync_battle_slowdown")
+	)
+	hud.modal_opened.connect(func() -> void:
+		player.controls_locked = true
+		_sync_battle_slowdown()
+	)
+	hud.modal_closed.connect(func() -> void:
+		player.set_deferred("controls_locked", false)
+		call_deferred("_sync_battle_slowdown")
+	)
+	hud.mode_selected.connect(func(mode_index: int) -> void:
+		if not bool(player.get("controls_locked")) and mode_index >= 0 and mode_index <= Mode.ERASE:
+			_set_mode(mode_index as Mode)
+	)
 	hud.deploy_pressed.connect(_try_deploy_active_petak)
 	hud.army_recall_requested.connect(_on_army_recall_requested)
 	hud.army_recycle_confirmed.connect(_on_army_recycle_confirmed)
@@ -485,13 +511,11 @@ func _on_player_stepped_onto(cell: Vector2i) -> void:
 		_cancel_spell_zone(true)
 	_update_active_petak(cell)
 	if draw_on_move:
-		var effective_mode := Mode.DRAW if (current_mode == Mode.WALK and Input.is_action_pressed("draw_action")) else current_mode
-		_apply_mode_to_cell(cell, effective_mode)
+		_apply_mode_to_cell(cell, _get_effective_mode())
 
 
 func _on_player_action_requested(cell: Vector2i) -> void:
-	var effective_mode := Mode.DRAW if current_mode == Mode.WALK else current_mode
-	_apply_mode_to_cell(cell, effective_mode)
+	_apply_mode_to_cell(cell, _get_effective_mode())
 
 
 func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> void:
@@ -575,19 +599,34 @@ func _set_mode(new_mode: Mode) -> void:
 		_apply_mode_to_cell(player.grid_cell)
 
 
-func _sync_battle_slowdown() -> void:
-	var is_battle: bool = battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+func _get_effective_mode() -> Mode:
 	var controls_free: bool = player != null and not bool(player.get("controls_locked"))
-	var holding_space_draw: bool = current_mode == Mode.WALK and Input.is_action_pressed("draw_action") and controls_free
+	if not controls_free:
+		return current_mode
+	var holding_draw: bool = Input.is_action_pressed("draw_action")
+	var holding_erase: bool = Input.is_action_pressed("erase_action")
+	if holding_erase and not holding_draw:
+		return Mode.ERASE
+	if holding_draw and not holding_erase:
+		return Mode.DRAW
+	if holding_draw and holding_erase:
+		return Mode.ERASE if current_mode == Mode.DRAW else Mode.DRAW
+	return current_mode
+
+
+func _sync_battle_slowdown() -> void:
+	var effective_mode := _get_effective_mode()
+	_last_effective_mode = effective_mode
+	var is_battle: bool = battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
 	var zone_open: bool = spell_zone != null and spell_zone.is_active
-	var slowed: bool = is_battle and (current_mode == Mode.DRAW or holding_space_draw or zone_open)
+	var slowed: bool = is_battle and (effective_mode == Mode.DRAW or zone_open)
 	if battle_manager != null:
 		var slow_scale := DataRegistry.balance.battle_draw_time_scale if (DataRegistry != null and DataRegistry.balance != null) else 0.7
 		battle_manager.set_battle_time_scale(slow_scale if slowed else 1.0)
 	if arena_effects != null:
 		arena_effects.set_slowmo_visual(slowed)
 	if hud != null:
-		hud.set_mode(Mode.DRAW if holding_space_draw else current_mode, slowed)
+		hud.set_mode(effective_mode, slowed)
 
 
 func _resolve_active_stage() -> StageDef:
@@ -1100,11 +1139,9 @@ func _update_nearby_army_inspect() -> void:
 func _activate_spell_zone() -> void:
 	if spell_zone == null or player == null:
 		return
-	_mode_before_spell_zone = current_mode
 	_spell_ink_spent = 0
 	_mouse_rune_painting = -1
 	spell_zone.activate(player.grid_cell, draw_layer)
-	current_mode = Mode.DRAW
 	_sync_battle_slowdown()
 	_sync_rune_bar_highlight()
 
@@ -1118,7 +1155,6 @@ func _cancel_spell_zone(show_msg: bool = false) -> void:
 		ink_manager.add(refunded)
 	if spell_zone != null and spell_zone.is_active:
 		spell_zone.deactivate()
-		current_mode = _mode_before_spell_zone
 		_sync_battle_slowdown()
 		_sync_rune_bar_highlight()
 		if show_msg and player != null:
@@ -1197,7 +1233,6 @@ func _try_cast_from_spell_zone() -> void:
 		_mouse_rune_painting = -1
 		_spell_ink_spent = 0
 		spell_zone.deactivate()
-		current_mode = _mode_before_spell_zone
 		_sync_battle_slowdown()
 		_sync_rune_bar_highlight()
 
