@@ -136,6 +136,7 @@ func _ready() -> void:
 	if player.has_signal("hp_changed"):
 		player.hp_changed.connect(func(cur: float, mx: float) -> void: hud.set_player_hp(cur, mx))
 		hud.set_player_hp(player.current_hp, player.max_hp)
+	_init_run_lives(active_stage)
 
 	if battle_manager != null:
 		battle_manager.phase_changed.connect(_on_battle_phase_changed)
@@ -948,7 +949,12 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		else:
 			hud.show_end_screen(true, summary, true, false)
 	elif new_phase == BattleManager.Phase.DEFEAT:
-		hud.show_end_screen(false, battle_manager.defeat_reason, false)
+		var lost_stage := _resolve_active_stage()
+		if RunState == null or (lost_stage != null and lost_stage.is_tutorial):
+			hud.show_end_screen(false, battle_manager.defeat_reason, false)
+		else:
+			RunState.run_lives = maxi(0, RunState.run_lives - 1)
+			hud.show_defeat_screen(battle_manager.defeat_reason, RunState.run_lives, _get_max_lives(), _has_next_stage(), _get_defeat_carry_ink())
 
 
 func _open_buff_shop() -> void:
@@ -1004,9 +1010,33 @@ func _sync_wave_hud() -> void:
 	hud.update_wave_intel(battle_manager.get_current_wave_def(), wave_num, battle_manager.get_total_waves(), can_start)
 
 
+func _init_run_lives(stage: StageDef) -> void:
+	if RunState == null or hud == null:
+		return
+	if stage != null and stage.is_tutorial:
+		hud.set_run_lives(0, 0)
+		return
+	if RunState.run_lives < 0:
+		RunState.run_lives = _get_max_lives()
+	hud.set_run_lives(RunState.run_lives, _get_max_lives())
+
+
+func _get_max_lives() -> int:
+	return DataRegistry.balance.run_max_lives if DataRegistry != null and DataRegistry.balance != null else 3
+
+
+## P-01: after a loss only part of the remaining ink carries over.
+func _get_defeat_carry_ink() -> int:
+	var ink := ink_manager.ink if ink_manager != null else 0
+	var ratio := DataRegistry.balance.defeat_ink_ratio if DataRegistry != null and DataRegistry.balance != null else 0.5
+	return floori(float(ink) * ratio)
+
+
 func _on_next_stage_pressed() -> void:
 	if RunState != null:
-		if ink_manager != null:
+		if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.DEFEAT:
+			RunState.run_ink = _get_defeat_carry_ink()
+		elif ink_manager != null:
 			RunState.run_ink = ink_manager.ink
 		RunState.current_stage_index += 1
 		if DataRegistry != null:

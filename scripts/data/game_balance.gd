@@ -72,3 +72,9 @@ extends Resource
 @export_range(0.005, 0.2, 0.005) var tick_length_sec: float = 0.04
 @export var tick_decay_per_sec: float = 110.0
 @export_range(-40.0, 6.0, 0.5) var tick_volume_db: float = -8.0
+
+@export_group("Run")
+## P-01: losing a stage costs one life; the run ends at zero lives.
+@export_range(1, 10) var run_max_lives: int = 3
+## P-01: share of the ink left at defeat that carries into the next stage.
+@export_range(0.0, 1.0, 0.05) var defeat_ink_ratio: float = 0.5

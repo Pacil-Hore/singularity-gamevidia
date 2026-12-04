@@ -69,6 +69,7 @@ var _inspected_refund: int = 0
 var _tree_paused_before_dialogue: bool = false
 var _is_battle_spells_active: bool = false
 var objective_list: ObjectiveList
+var _lives_label: Label
 
 
 func _ready() -> void:
@@ -293,6 +294,8 @@ func show_end_screen(victory: bool, summary: String, has_next_stage: bool = fals
 	end_next_button.visible = victory and has_next_stage
 	end_tutorial_stages_button.visible = victory and is_tutorial
 	end_tutorial_stages_button.text = "Back to Title"
+	end_next_button.text = "Next Stage"
+	end_retry_button.visible = true
 	if is_tutorial:
 		end_retry_button.text = "Retry Tutorial"
 	else:
@@ -303,7 +306,45 @@ func show_end_screen(victory: bool, summary: String, has_next_stage: bool = fals
 	modal_opened.emit()
 
 
+## P-01: a lost stage costs a life. With lives left the player may continue to
+## the next stage (with less ink) or retry; at zero lives the run is over.
+func show_defeat_screen(reason: String, lives: int, max_lives: int, can_continue: bool, carry_ink: int) -> void:
+	show_end_screen(false, reason, false, false)
+	if lives <= 0:
+		end_title_label.text = "Game Over"
+		end_summary_label.text = "%s
+No lives left. The run is over." % reason
+		end_retry_button.visible = false
+		end_tutorial_stages_button.visible = true
+		end_tutorial_stages_button.text = "Back to Title"
+	else:
+		end_summary_label.text = "%s
+Lives left: %d/%d" % [reason, lives, max_lives]
+		end_next_button.visible = can_continue
+		end_next_button.text = "Continue (%d Ink)" % carry_ink
+	set_run_lives(lives, max_lives)
+
+
+## P-01: lives shown under the wave badge; max_lives <= 0 hides it (tutorials).
+func set_run_lives(lives: int, max_lives: int) -> void:
+	if _lives_label == null:
+		var bar := get_node_or_null("TopCenterBar") as Control
+		if bar == null:
+			return
+		_lives_label = Label.new()
+		_lives_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lives_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_lives_label.add_theme_font_size_override("font_size", 10)
+		_lives_label.add_theme_color_override("font_color", Color(0.45, 0.1, 0.1, 1.0))
+		bar.add_child(_lives_label)
+		bar.move_child(_lives_label, 1)
+	_lives_label.visible = max_lives > 0
+	_lives_label.text = "Lives %d/%d" % [lives, max_lives]
+
+
 func _fit_end_screen_to_content() -> void:
+	if not is_inside_tree():
+		return
 	if not is_instance_valid(end_screen_panel) or not end_screen_panel.visible:
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
