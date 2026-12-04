@@ -182,7 +182,7 @@ func _perform_attack(target: Node2D) -> void:
 			# Medics slow pixel loss during battle (Issue #5).
 			var medic_protected := ArmyEntity.has_medic_in_range(get_tree(), army.global_position)
 			if not medic_protected or randf() >= 0.5:
-				army.erode_one_pixel()
+				army.erode_one_pixel(global_position)
 	elif target.has_method("take_damage"):
 		target.take_damage(enemy_def.attack_damage)
 
