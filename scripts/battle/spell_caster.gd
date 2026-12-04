@@ -104,7 +104,7 @@ func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:
 		fx.add_trauma(0.18)
 	match spell.effect_type:
 		SpellDef.EffectType.HEAL_ALLIES_AND_PLAYER:
-			SpellPulseVFX.spawn(_spawn_parent, world_pos, spell.radius_px, Color(0.12, 0.68, 0.28, 1.0))
+			SpellPulseVFX.spawn(_spawn_parent, world_pos, spell.radius_px, spell.tint_color)
 			if _player != null and _player.has_method("heal") and _player.global_position.distance_to(world_pos) <= spell.radius_px:
 				_player.heal(spell.magnitude)
 			for node in get_tree().get_nodes_in_group("armies"):
@@ -112,10 +112,11 @@ func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:
 					var army := node as ArmyEntity
 					if army.is_deployed and army.global_position.distance_to(world_pos) <= spell.radius_px:
 						army.heal(spell.magnitude)
-			FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -22.0), "+%d HP" % roundi(spell.magnitude), Color(0.1, 0.55, 0.2, 1.0))
+						army.flash_spell_outline(spell.tint_color)
+			FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -22.0), "+%d HP" % roundi(spell.magnitude), spell.tint_color.darkened(0.1))
 
 		SpellDef.EffectType.SPEED_BOOST:
-			SpellPulseVFX.spawn(_spawn_parent, world_pos, spell.radius_px, Color(0.18, 0.45, 0.85, 1.0))
+			SpellPulseVFX.spawn(_spawn_parent, world_pos, spell.radius_px, spell.tint_color)
 			if _player != null and _player.has_method("apply_speed_boost") and _player.global_position.distance_to(world_pos) <= spell.radius_px:
 				_player.apply_speed_boost(spell.magnitude, spell.duration_sec)
 			for node in get_tree().get_nodes_in_group("armies"):
@@ -123,7 +124,8 @@ func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:
 					var army := node as ArmyEntity
 					if army.is_deployed and army.global_position.distance_to(world_pos) <= spell.radius_px:
 						army.apply_speed_boost(spell.magnitude, spell.duration_sec)
-			FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -22.0), "Haste!", Color(0.18, 0.42, 0.82, 1.0))
+						army.flash_spell_outline(spell.tint_color)
+			FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -22.0), "Haste!", spell.tint_color.darkened(0.25))
 
 		SpellDef.EffectType.BARRICADE:
 			if barricade_scene != null and _spawn_parent != null:
@@ -134,7 +136,7 @@ func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:
 				FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -28.0), "Barricade!", Color(0.1, 0.1, 0.12, 1.0))
 
 		SpellDef.EffectType.SHOCKWAVE_BLAST:
-			var blast_col := Color(0.84, 0.16, 0.16, 1.0)
+			var blast_col := spell.tint_color
 			SpellPulseVFX.spawn(_spawn_parent, world_pos, spell.radius_px, blast_col)
 			if fx != null:
 				fx.add_trauma(0.36)

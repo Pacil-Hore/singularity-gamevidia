@@ -32,6 +32,11 @@ extends Resource
 @export_group("Player & Battle")
 @export var player_max_hp: int = 100
 @export_range(0.1, 1.0, 0.05) var battle_draw_time_scale: float = 0.70
+## How long an army hit by a spell shows the spell's coloured outline (B-17).
+@export_range(0.1, 3.0, 0.05, "suffix:s") var spell_outline_sec: float = 0.6
+## Colour of every speed boost (haste ring on armies, Haste Spark pickup).
+## Keep equal to bolt_speed.tres tint_color (B-17).
+@export var haste_color: Color = Color(0.86, 0.64, 0.04, 1.0)
 @export_range(0.1, 1.0, 0.05) var neutral_zone_damage_multiplier: float = 0.65
 
 @export_group("Guardian & Caps")

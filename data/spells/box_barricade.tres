@@ -12,3 +12,4 @@ cooldown_sec = 5.5
 magnitude = 75.0
 duration_sec = 10.0
 radius_px = 48.0
+tint_color = Color(0.42, 0.34, 0.24, 1)

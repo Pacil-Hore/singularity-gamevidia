@@ -78,7 +78,13 @@ func _build_ui() -> void:
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if pdef != null:
 			slot.setup(pdef, 12.0)
-		cv.add_child(slot)
+		# Frame the rune icon in its spell colour, matching the outline it leaves on armies (B-17).
+		var icon_frame := PanelContainer.new()
+		icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon_frame.add_theme_stylebox_override("panel", _make_icon_frame_style(spell.tint_color))
+		icon_frame.add_child(slot)
+		cv.add_child(icon_frame)
 
 		var tv := VBoxContainer.new()
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -156,4 +162,13 @@ func _make_card_style(is_matched: bool, on_cd: bool) -> StyleBoxFlat:
 	else:
 		st.bg_color = Color(0.97, 0.96, 0.92, 0.98)
 		st.border_color = Color(0.08, 0.08, 0.1, 0.95)
+	return st
+
+
+func _make_icon_frame_style(tint: Color) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(tint.r, tint.g, tint.b, 0.12)
+	st.border_color = tint
+	st.set_border_width_all(2)
+	st.set_content_margin_all(2.0)
 	return st
