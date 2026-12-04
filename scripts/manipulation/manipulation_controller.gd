@@ -61,7 +61,10 @@ func _process(delta: float) -> void:
 	elif lassoed_army != null:
 		lassoed_army = null
 
-	_hovered_army = _army_manager.find_nearest_army(_player.global_position, maxf(grab_range, tether_range))
+	# While a tether waits for its 2nd army, highlight the army T would pick.
+	_hovered_army = _army_manager.find_nearest_army(
+		_player.global_position, maxf(grab_range, tether_range), pending_tether_army
+	)
 	queue_redraw()
 
 
@@ -90,28 +93,31 @@ func toggle_tether() -> void:
 	if _player == null or _army_manager == null:
 		return
 
-	var target := _army_manager.find_nearest_army(_player.global_position, tether_range)
+	var has_pending := pending_tether_army != null and is_instance_valid(pending_tether_army)
+	# While picking the 2nd army, skip the 1st so a second T press doesn't
+	# land on the same army again.
+	var target := _army_manager.find_nearest_army(
+		_player.global_position, tether_range, pending_tether_army if has_pending else null
+	)
 	if target == null or not target.is_deployed:
-		if pending_tether_army != null:
+		if has_pending:
+			FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "Tether cancelled", Color(0.45, 0.45, 0.5, 1.0))
 			pending_tether_army = null
 		else:
 			FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "No army in Tether range", Color(0.45, 0.45, 0.5, 1.0))
 		return
 
-	# Pressing T on an already-tethered army unlinks it (M-02).
-	if target.tethered_partner != null and is_instance_valid(target.tethered_partner):
+	# Pressing T on an already-tethered army unlinks it (M-02). While picking
+	# the 2nd army, a tethered target is re-linked to the 1st instead.
+	if not has_pending and target.tethered_partner != null and is_instance_valid(target.tethered_partner):
 		target.clear_tether()
 		pending_tether_army = null
 		FloatingText.spawn(get_parent(), target.global_position + Vector2(0.0, -26.0), "Untethered", Color(0.18, 0.35, 0.65, 1.0))
 		return
 
-	if pending_tether_army == null or not is_instance_valid(pending_tether_army):
+	if not has_pending:
 		pending_tether_army = target
 		FloatingText.spawn(get_parent(), target.global_position + Vector2(0.0, -26.0), "Tether: pick 2nd [T]", Color(0.18, 0.35, 0.65, 1.0))
-		return
-
-	if pending_tether_army == target:
-		pending_tether_army = null
 		return
 
 	# Link A <-> B cleanly (enforce max 1 Guardian per host / no Guardian-Guardian tether).
