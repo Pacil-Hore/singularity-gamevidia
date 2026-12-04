@@ -780,15 +780,8 @@ func _try_deploy_active_petak() -> void:
 		if battle_manager != null:
 			battle_manager.record_army_destroyed()
 	)
-	if deployed.role_def != null and deployed.role_def.requires_tethered_host:
-		var host := army_manager.find_untethered_host(deployed.global_position)
-		if host != null:
-			deployed.tethered_partner = host
-			host.tethered_partner = deployed
-			deployed.refresh_role_label()
-			host.refresh_role_label()
-			if EventBus != null:
-				EventBus.armies_tethered.emit(deployed.army_id, host.army_id)
+	# A new Guardian links to a host; a new host picks up any Guardian left alone (M-05).
+	army_manager.retether_orphaned_guardians()
 	player.refresh_tile_visual()
 	if arena_effects != null:
 		arena_effects.spawn_splotch(deployed.global_position)
