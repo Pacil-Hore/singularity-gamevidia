@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="StageDef" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_def.gd" id="1_stage"]
+[ext_resource type="Script" path="res://scripts/data/petak_placement.gd" id="2_petak"]
+[ext_resource type="Script" path="res://scripts/data/wave_def.gd" id="3_wave"]
+[ext_resource type="Script" path="res://scripts/data/wave_spawn_entry.gd" id="4_entry"]
+
+[sub_resource type="Resource" id="PetakPlacement_Striker"]
+script = ExtResource("2_petak")
+petak_id = &"army_1"
+role_id = &"striker"
+grid_origin = Vector2i(-4, -2)
+
+[sub_resource type="Resource" id="WaveSpawnEntry_1"]
+script = ExtResource("4_entry")
+enemy_id = &"line_runner"
+count = 2
+interval_sec = 1.5
+
+[sub_resource type="Resource" id="WaveDef_1"]
+script = ExtResource("3_wave")
+entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_1")])
+clear_ink_bonus = 3
+
+[resource]
+script = ExtResource("1_stage")
+id = &"tutorial_01"
+stage_index = 0
+display_name = "Tutorial 1: First Lines"
+scene_path = "res://scenes/levels/Tutorial1.tscn"
+starting_ink = 12
+player_spawn_cell = Vector2i(0, 0)
+petaks = Array[ExtResource("2_petak")]([SubResource("PetakPlacement_Striker")])
+waves = Array[ExtResource("3_wave")]([SubResource("WaveDef_1")])
+is_tutorial = true

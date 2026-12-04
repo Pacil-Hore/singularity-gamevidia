@@ -67,6 +67,10 @@ var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
 var _mode_before_spell_zone: Mode = Mode.WALK
 var _mouse_rune_painting: int = -1
+var _tutorial_step: int = -1
+var _tutorial_stage_id: StringName = &""
+var _tutorial_pattern_id: StringName = &""
+var _tutorial_medic_last_hp: float = -1.0
 
 
 func _ready() -> void:
@@ -149,6 +153,16 @@ func _ready() -> void:
 	_set_mode(starting_mode)
 	_update_active_petak(player.grid_cell)
 	_refresh_stat_preview()
+	if active_stage != null and active_stage.is_tutorial:
+		_tutorial_stage_id = active_stage.id
+		if EventBus != null and _tutorial_stage_id == &"tutorial_01":
+			EventBus.army_lassoed.connect(_on_tutorial_army_lassoed)
+		if _tutorial_stage_id == &"tutorial_02":
+			if spell_caster != null:
+				spell_caster.spell_cast.connect(_on_tutorial_spell_cast)
+		if _tutorial_stage_id == &"tutorial_03" and EventBus != null:
+			EventBus.armies_tethered.connect(_on_tutorial_armies_tethered)
+		_start_simple_tutorial()
 
 	_interact_prompt = get_node_or_null("InteractPrompt") as Node2D
 	if _interact_prompt == null:
@@ -160,6 +174,146 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_update_interact_prompt()
 	_update_nearby_army_inspect()
+	_update_simple_tutorial()
+
+
+func _start_simple_tutorial() -> void:
+	_tutorial_step = 0
+	var opening := "Welcome! Move to the Striker plot and draw at least one pixel with 2 or Space."
+	if _tutorial_stage_id == &"tutorial_02":
+		opening = "Welcome to Buffs & Tactics! Draw and deploy a Striker first, then a Guardian. The Guardian needs a host to protect."
+	elif _tutorial_stage_id == &"tutorial_03":
+		opening = "Welcome to Medic & Tether! Draw and deploy a Striker and a Medic. Try drawing several Striker pixels so it has enough HP."
+	call_deferred("_show_tutorial_message", opening)
+
+
+func _update_simple_tutorial() -> void:
+	if _tutorial_stage_id == &"tutorial_02":
+		_update_tactics_tutorial()
+		return
+	if _tutorial_stage_id == &"tutorial_03":
+		_update_medic_tutorial()
+		return
+	if _tutorial_step < 0 or _tutorial_step >= 4:
+		return
+	match _tutorial_step:
+		0:
+			for petak: PetakPlot in _petaks:
+				if petak.petak_id == &"army_1" and not petak.get_drawn_local_cells().is_empty():
+					_tutorial_step = 1
+					_show_tutorial_message("Each pixel adds HP to your Striker, and edge pixels add ATK. Draw more pixels to make it stronger, then press Enter to deploy.")
+					return
+		1:
+			if army_manager != null and army_manager.has_deployed_army(&"army_1"):
+				_tutorial_step = 2
+				_show_tutorial_message("Your army is ready. Press Start Wave in the HUD to begin.")
+		2:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				_tutorial_step = 3
+				_show_tutorial_message("Move close to your Striker and press L to grab it with the lasso.")
+
+
+func _update_tactics_tutorial() -> void:
+	if _tutorial_step < 0 or _tutorial_step >= 7:
+		return
+	match _tutorial_step:
+		0:
+			if army_manager != null and army_manager.has_deployed_army(&"army_1") and army_manager.has_deployed_army(&"army_2"):
+				_tutorial_step = 1
+				_show_tutorial_message("The Guardian is tethered to your Striker and absorbs damage for nearby allies. Press Start Wave when ready.")
+		1:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				_tutorial_step = 2
+				_show_tutorial_message("Press P to open the Spell Zone. Draw a spell pattern shown on the HUD, then press Enter to cast. The green Neutral Zone reduces damage for everyone inside.")
+		3:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.INTER_WAVE:
+				_tutorial_step = 4
+				_show_tutorial_message("Open the Buff Shop and buy a pattern buff (its card shows the shape). Global buffs won't advance this lesson.")
+		5:
+			if _tutorial_pattern_id != &"" and army_manager != null:
+				var striker := army_manager.get_deployed_army(&"army_1")
+				if striker != null and striker.active_patterns.has(_tutorial_pattern_id):
+					_tutorial_step = 6
+					_show_tutorial_message("Pattern activated! The matching shape now applies its buff to your Striker. Press Start Wave to try it.")
+		6:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				_tutorial_step = 7
+				_show_tutorial_message("Your Striker, Guardian, spells, and pattern buff are ready. Team tactics tutorial complete!")
+
+
+func _on_tutorial_spell_cast(spell: SpellDef, _world_pos: Vector2) -> void:
+	if _tutorial_stage_id != &"tutorial_02" or _tutorial_step != 2:
+		return
+	_tutorial_step = 3
+	var effect_text := ""
+	match spell.effect_type:
+		SpellDef.EffectType.HEAL_ALLIES_AND_PLAYER:
+			effect_text = "Healing spells restore HP to you and allies inside the circle."
+		SpellDef.EffectType.SPEED_BOOST:
+			effect_text = "Speed spells temporarily speed up you and allies inside the circle."
+		SpellDef.EffectType.BARRICADE:
+			effect_text = "This spell creates a temporary barricade that blocks enemies."
+		SpellDef.EffectType.SHOCKWAVE_BLAST:
+			effect_text = "Ink Blast deals AoE damage, knocks enemies back, and stuns them."
+	_show_tutorial_message("%s Finish the wave; the Buff Shop opens between waves." % effect_text)
+
+
+func _on_tutorial_armies_tethered(army_a: StringName, army_b: StringName) -> void:
+	if _tutorial_stage_id != &"tutorial_03" or _tutorial_step != 4:
+		return
+	if not ((army_a == &"army_1" and army_b == &"army_3") or (army_a == &"army_3" and army_b == &"army_1")):
+		return
+	_tutorial_step = 1
+	_show_tutorial_message("Tether linked! The link keeps the armies close. The Medic heals nearby allies over time. Press Start Wave and watch the Striker recover HP.")
+
+
+func _update_medic_tutorial() -> void:
+	if _tutorial_step < 0 or _tutorial_step >= 4:
+		return
+	match _tutorial_step:
+		0:
+			if army_manager != null and army_manager.has_deployed_army(&"army_1") and army_manager.has_deployed_army(&"army_3"):
+				_show_tutorial_message("Press T near the Striker, then move near the Medic and press T again to tether them.")
+				_tutorial_step = 4
+		1:
+			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
+				var battle_striker := army_manager.get_deployed_army(&"army_1") if army_manager != null else null
+				if battle_striker != null:
+					_tutorial_step = 2
+					_tutorial_medic_last_hp = battle_striker.current_hp
+					battle_striker.damaged.connect(_on_tutorial_medic_striker_damaged, CONNECT_ONE_SHOT)
+		2:
+			var healing_striker := army_manager.get_deployed_army(&"army_1") if army_manager != null else null
+			if healing_striker != null and _tutorial_medic_last_hp >= 0.0:
+				if healing_striker.current_hp > _tutorial_medic_last_hp + 0.01:
+					_tutorial_step = 3
+					_show_tutorial_message("The Medic restored your Striker's HP. Keep allies inside its healing aura during battle!")
+				else:
+					_tutorial_medic_last_hp = healing_striker.current_hp
+
+
+func _on_tutorial_medic_striker_damaged(_army: ArmyEntity, _amount: float) -> void:
+	if _tutorial_stage_id == &"tutorial_03" and _tutorial_step == 2:
+		_tutorial_medic_last_hp = _army.current_hp
+
+
+func _on_tutorial_army_lassoed(_army_id: StringName) -> void:
+	if _tutorial_step != 3:
+		return
+	_tutorial_step = 4
+	_show_tutorial_message("The lasso lets you pull your army into a better position. Move to guide it, then press L again to release it and let it slide.")
+
+
+func _show_tutorial_message(message: String) -> void:
+	if hud != null:
+		hud.show_dialogue("Tutorial", message)
+
+
+func _on_tutorial_stages_pressed() -> void:
+	if RunState != null:
+		RunState.reset_run()
+		RunState.open_tutorial_list_on_title = true
+	get_tree().change_scene_to_file(title_screen_scene)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -297,6 +451,7 @@ func _connect_hud() -> void:
 	hud.retry_pressed.connect(_on_retry_pressed)
 	hud.next_stage_pressed.connect(_on_next_stage_pressed)
 	hud.title_screen_pressed.connect(_on_title_screen_pressed)
+	hud.tutorial_stages_pressed.connect(_on_tutorial_stages_pressed)
 	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
 	hud.buff_shop_closed.connect(_refresh_stat_preview)
 	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
@@ -413,7 +568,7 @@ func _has_next_stage() -> bool:
 	if DataRegistry == null or RunState == null:
 		return false
 	for s: StageDef in DataRegistry.get_ordered_stages():
-		if s.stage_index > RunState.current_stage_index:
+		if not s.is_tutorial and s.stage_index > RunState.current_stage_index:
 			return true
 	return false
 
@@ -424,6 +579,8 @@ func _init_petaks(stage: StageDef = null) -> void:
 	for node in get_tree().get_nodes_in_group("petak_plots"):
 		if node is PetakPlot:
 			var petak := node as PetakPlot
+			if not petak.visible:
+				continue
 			petak.sync_to_grid(draw_layer)
 			_petaks.append(petak)
 			by_id[petak.petak_id] = petak
@@ -606,23 +763,27 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
 		var active_stage := _resolve_active_stage()
 		var stage_title := active_stage.display_name if active_stage != null else "Stage"
-		var start_ink := active_stage.starting_ink if active_stage != null else 0
-		var integrity_star: bool = (
-			battle_manager.armies_lost == 0
-			and battle_manager.pixels_eroded == 0
-			and float(player.get("current_hp")) >= float(player.get("max_hp")) * 0.6
-		)
-		var ink_star: bool = remaining_ink >= start_ink or battle_manager.gold_kills > 0
-		var stars := 1 + int(integrity_star) + int(ink_star)
-		var star_bar := "*".repeat(stars) + "-".repeat(3 - stars)
-		var summary := "[%s] %d/3 Stars\n[%s] Stage Cleared\n[%s] Pixel Integrity\n[%s] Ink Mastery (Ink: %d)" % [
-			star_bar, stars,
-			"x",
-			"x" if integrity_star else " ",
-			"x" if ink_star else " ",
-			remaining_ink,
-		]
-		hud.show_end_screen(true, summary, _has_next_stage())
+		var is_tutorial := active_stage != null and active_stage.is_tutorial
+		if is_tutorial:
+			hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], false, true)
+		else:
+			var start_ink := active_stage.starting_ink if active_stage != null else 0
+			var integrity_star: bool = (
+				battle_manager.armies_lost == 0
+				and battle_manager.pixels_eroded == 0
+				and float(player.get("current_hp")) >= float(player.get("max_hp")) * 0.6
+			)
+			var ink_star: bool = remaining_ink >= start_ink or battle_manager.gold_kills > 0
+			var stars := 1 + int(integrity_star) + int(ink_star)
+			var star_bar := "*".repeat(stars) + "-".repeat(3 - stars)
+			var summary := "[%s] %d/3 Stars\n[%s] Stage Cleared\n[%s] Pixel Integrity\n[%s] Ink Mastery (Ink: %d)" % [
+				star_bar, stars,
+				"x",
+				"x" if integrity_star else " ",
+				"x" if ink_star else " ",
+				remaining_ink,
+			]
+			hud.show_end_screen(true, summary, _has_next_stage(), false)
 	elif new_phase == BattleManager.Phase.DEFEAT:
 		hud.show_end_screen(false, battle_manager.defeat_reason, false)
 
@@ -657,7 +818,7 @@ func _on_next_stage_pressed() -> void:
 		RunState.current_stage_index += 1
 		if DataRegistry != null:
 			for s: StageDef in DataRegistry.get_ordered_stages():
-				if s.stage_index == RunState.current_stage_index and not s.scene_path.is_empty():
+				if not s.is_tutorial and s.stage_index == RunState.current_stage_index and not s.scene_path.is_empty():
 					get_tree().change_scene_to_file(s.scene_path)
 					return
 	get_tree().reload_current_scene()
@@ -665,6 +826,9 @@ func _on_next_stage_pressed() -> void:
 
 func _on_retry_pressed() -> void:
 	if RunState != null and battle_manager != null and battle_manager.current_phase == BattleManager.Phase.VICTORY:
+		if stage_def_override != null and stage_def_override.is_tutorial:
+			get_tree().reload_current_scene()
+			return
 		RunState.reset_run()
 		if DataRegistry != null:
 			var first := DataRegistry.get_stage(&"stage_01")
@@ -684,11 +848,18 @@ func _on_title_screen_pressed() -> void:
 func _on_buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool = false) -> void:
 	if buff_manager == null or (battle_manager != null and battle_manager.current_phase != BattleManager.Phase.INTER_WAVE):
 		return
+	if _tutorial_stage_id == &"tutorial_02" and _tutorial_step == 4 and buff.pattern_id == &"":
+		hud.show_dialogue("Tutorial", "Choose a pattern buff. Its card shows a shape that you can draw inside the Striker's plot.")
+		return
 	var status := buff_manager.try_purchase(buff, ink_manager, confirmed_overwrite)
 	if status == &"needs_confirm":
 		hud.show_buff_overwrite_confirm(buff, buff_manager.get_existing_subpixel_buff(buff))
 		return
 	if status == &"ok":
+		if _tutorial_stage_id == &"tutorial_02" and _tutorial_step == 4:
+			_tutorial_pattern_id = buff.pattern_id
+			_tutorial_step = 5
+			hud.show_dialogue("Tutorial", "Pattern buff bought. Press E near your Striker, choose Edit, draw the card's shape inside its plot, then press Enter to deploy.")
 		hud.close_buff_shop()
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -26.0), "Bought: %s" % buff.display_name, Color(0.1, 0.38, 0.15, 1.0))
 

@@ -1,0 +1,13 @@
+[gd_scene format=4]
+
+[ext_resource type="PackedScene" path="res://scenes/levels/Stage3.tscn" id="1_stage"]
+[ext_resource type="Resource" path="res://data/stages/tutorial_03.tres" id="2_tutorial"]
+
+[node name="Tutorial3" instance=ExtResource("1_stage")]
+stage_def_override = ExtResource("2_tutorial")
+
+[node name="GuardianPetak" parent="Petaks" index="1"]
+visible = false
+
+[node name="BattleManager" parent="." index="12"]
+stage_def = ExtResource("2_tutorial")
