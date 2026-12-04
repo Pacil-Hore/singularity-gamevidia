@@ -77,6 +77,9 @@ var _heal_pulse_timer: float = 0.0
 var _last_absorbed_target_pos: Vector2 = Vector2.ZERO
 var _speed_boost_mult: float = 1.0
 var _speed_boost_timer: float = 0.0
+var _spell_outline_color: Color = Color.WHITE
+var _spell_outline_timer: float = 0.0
+var _spell_outline_duration: float = 0.0
 var _pop_tween: Tween
 var _bounds_px: Vector2 = Vector2(32.0, 32.0)
 var _lunge_offset: Vector2 = Vector2.ZERO
@@ -112,6 +115,8 @@ func _process(delta: float) -> void:
 		_speed_boost_timer = maxf(0.0, _speed_boost_timer - delta)
 		if _speed_boost_timer <= 0.0:
 			_speed_boost_mult = 1.0
+	if _spell_outline_timer > 0.0:
+		_spell_outline_timer = maxf(0.0, _spell_outline_timer - delta)
 	if is_popping or not is_deployed:
 		return
 	_hover_time += delta
@@ -139,7 +144,10 @@ func _draw() -> void:
 		return
 	if _speed_boost_timer > 0.0:
 		var haste_r := clampf((_bounds_px.length() * target_scale) * 0.40, 14.0, 40.0)
-		draw_arc(Vector2.ZERO, haste_r, 0.0, TAU, 24, Color(0.18, 0.45, 0.88, 0.78), 1.8)
+		var bal: GameBalance = DataRegistry.balance if DataRegistry.balance != null else GameBalance.new()
+		var haste_col := bal.haste_color
+		haste_col.a = 0.85
+		draw_arc(Vector2.ZERO, haste_r, 0.0, TAU, 24, haste_col, 1.8)
 	if role_def == null or role_def.aura_radius_px <= 0.0:
 		return
 	var r := role_def.aura_radius_px
@@ -626,6 +634,15 @@ func apply_speed_boost(bonus_ratio: float, duration_sec: float) -> void:
 	_speed_boost_timer = maxf(_speed_boost_timer, duration_sec)
 
 
+## Briefly rings the army's silhouette in a spell's colour so the player sees
+## which armies a spell hit (B-17). Length: GameBalance.spell_outline_sec.
+func flash_spell_outline(color: Color) -> void:
+	var bal: GameBalance = DataRegistry.balance if DataRegistry.balance != null else GameBalance.new()
+	_spell_outline_color = color
+	_spell_outline_duration = maxf(0.01, bal.spell_outline_sec)
+	_spell_outline_timer = _spell_outline_duration
+
+
 func get_pixel_count() -> int:
 	return local_cells.size()
 
@@ -754,6 +771,8 @@ func _bake_shape_texture() -> Texture2D:
 func _draw_face_overlay() -> void:
 	if _face_overlay == null or local_cells.is_empty():
 		return
+	if _spell_outline_timer > 0.0:
+		_draw_spell_outline()
 	var cream := Color(0.96, 0.945, 0.90, 0.96)
 	var look_off := _look_dir.normalized() * 2.5
 	if is_guardian_role():
@@ -772,6 +791,30 @@ func _draw_face_overlay() -> void:
 		var e_pos := _face_anchor_local + look_off
 		_face_overlay.draw_rect(Rect2(e_pos + Vector2(-5.5, -2.5), Vector2(3.5, 5.0)), cream, true)
 		_face_overlay.draw_rect(Rect2(e_pos + Vector2(2.0, -2.5), Vector2(3.5, 5.0)), cream, true)
+
+
+## Draws a 3px band just outside every exposed pixel edge, in the face
+## overlay's space (the army texture, centred on the visual).
+func _draw_spell_outline() -> void:
+	var ts := float(GameConfig.TILE_SIZE)
+	var w := 3.0
+	var origin := ShapeUtils.get_bounds(local_cells).position
+	var tex_half := _bounds_px * 0.5
+	var col := _spell_outline_color
+	col.a *= clampf(_spell_outline_timer / _spell_outline_duration, 0.0, 1.0)
+	var cell_set: Dictionary = {}
+	for c: Vector2i in local_cells:
+		cell_set[c] = true
+	for c: Vector2i in local_cells:
+		var p := Vector2(c - origin) * ts - tex_half
+		if not cell_set.has(c + Vector2i.UP):
+			_face_overlay.draw_rect(Rect2(p + Vector2(-w, -w), Vector2(ts + w * 2.0, w)), col, true)
+		if not cell_set.has(c + Vector2i.DOWN):
+			_face_overlay.draw_rect(Rect2(p + Vector2(-w, ts), Vector2(ts + w * 2.0, w)), col, true)
+		if not cell_set.has(c + Vector2i.LEFT):
+			_face_overlay.draw_rect(Rect2(p + Vector2(-w, 0.0), Vector2(w, ts)), col, true)
+		if not cell_set.has(c + Vector2i.RIGHT):
+			_face_overlay.draw_rect(Rect2(p + Vector2(ts, 0.0), Vector2(w, ts)), col, true)
 
 
 func _sync_collision_shape() -> void:

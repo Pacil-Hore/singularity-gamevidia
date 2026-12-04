@@ -64,7 +64,7 @@ func _collect() -> void:
 					if army.is_deployed and army.global_position.distance_to(global_position) <= 140.0:
 						army.apply_speed_boost(0.35, 4.0)
 			if parent != null:
-				FloatingText.spawn(parent, global_position + Vector2(0.0, -18.0), "Zone Haste!", Color(0.18, 0.42, 0.82, 1.0))
+				FloatingText.spawn(parent, global_position + Vector2(0.0, -18.0), "Zone Haste!", _haste_color().darkened(0.25))
 	queue_free()
 
 
@@ -78,7 +78,7 @@ func _draw() -> void:
 		PickupType.HEAL_ORB:
 			col = Color(0.12, 0.62, 0.26, 1.0)
 		PickupType.HASTE_SPARK:
-			col = Color(0.18, 0.44, 0.85, 1.0)
+			col = _haste_color()
 
 	var c := Vector2(0.0, bob)
 	draw_arc(c, 11.0, 0.0, TAU, 20, Color(col.r, col.g, col.b, 0.35 * pulse), 1.4, true)
@@ -90,3 +90,8 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(pts, col)
 	draw_rect(Rect2(c - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(0.97, 0.96, 0.92, 0.95), true)
+
+
+func _haste_color() -> Color:
+	var bal: GameBalance = DataRegistry.balance if DataRegistry.balance != null else GameBalance.new()
+	return bal.haste_color
