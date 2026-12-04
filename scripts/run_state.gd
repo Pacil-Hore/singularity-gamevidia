@@ -8,6 +8,8 @@ var run_ink: int = -1
 var run_lives: int = -1
 var open_tutorial_list_on_title: bool = false
 var intro_seen: bool = false
+## L-09: the Buff Shop explains itself once per run.
+var buff_shop_intro_seen: bool = false
 var pending_big_bang_inversion: bool = false
 var seen_advisors: Dictionary = {}
 ## B-20: rune spells bought in the Buff Shop this run.
@@ -19,5 +21,6 @@ func reset_run() -> void:
 	run_ink = -1
 	run_lives = -1
 	open_tutorial_list_on_title = false
+	buff_shop_intro_seen = false
 	seen_advisors.clear()
 	unlocked_runes.clear()

@@ -562,6 +562,7 @@ func _connect_hud() -> void:
 	hud.repair_scars_requested.connect(_on_repair_scars_requested)
 	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
 	hud.cancel_spell_zone_requested.connect(func() -> void: _cancel_spell_zone(true))
+	hud.buff_shop_view.visibility_changed.connect(_on_buff_shop_visibility_changed)
 
 
 func _on_player_stepped_onto(cell: Vector2i) -> void:
@@ -1376,3 +1377,16 @@ func _clear_all_terrain_cells() -> void:
 		draw_layer.erase_cell(c)
 	_terrain_cells.clear()
 	player.refresh_tile_visual()
+
+
+## L-09: the first time the Buff Shop opens in a run (outside tutorials, which
+## teach it themselves), explain how buffs work.
+func _on_buff_shop_visibility_changed() -> void:
+	if hud == null or not hud.buff_shop_view.visible or RunState == null or RunState.buff_shop_intro_seen:
+		return
+	var stage := _resolve_active_stage()
+	if stage != null and stage.is_tutorial:
+		return
+	RunState.buff_shop_intro_seen = true
+	hud.show_dialogue("Buff Shop",
+		"Between waves you can spend ink on one buff. A pattern buff works for any army whose drawing contains the shape on its card, so draw that shape inside a plot before you deploy. Other buffs work right away. Skip if you'd rather save ink.")

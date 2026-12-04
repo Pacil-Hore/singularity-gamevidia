@@ -110,6 +110,7 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 				pat_slot.visible = false
 			desc_lbl.text = b.description
 
+		_set_card_hint(card, b)
 		var btn := card["buy"] as Button
 		btn.text = "Buy (%d Ink)" % b.cost_ink
 		btn.disabled = current_ink < b.cost_ink
@@ -195,3 +196,35 @@ func _on_overwrite_confirmed() -> void:
 		_overwrite_panel.visible = false
 	if buff != null:
 		purchase_requested.emit(buff, true)
+
+
+## L-09: one plain line under each card saying how that kind of buff works.
+static func get_category_hint(b: BuffDef) -> String:
+	match b.category:
+		BuffDef.Category.SUBPIXEL_PATTERN:
+			return "Works for any army whose drawing contains this shape."
+		BuffDef.Category.PERMANENT:
+			return "Works right away, until the stage ends."
+		BuffDef.Category.MULTI_WAVE:
+			return "Works right away for %d waves." % maxi(1, b.duration_waves)
+		BuffDef.Category.PETAK_EXPANSION:
+			return "Makes a plot bigger, so you can draw a larger army."
+	return ""
+
+
+func _set_card_hint(card: Dictionary, b: BuffDef) -> void:
+	var hint := card.get("hint") as Label
+	if hint == null:
+		var buy := card["buy"] as Button
+		hint = Label.new()
+		hint.name = "HintLabel"
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.add_theme_font_size_override("font_size", 8)
+		hint.add_theme_color_override("font_color", Color(0.18, 0.24, 0.36, 1.0))
+		buy.get_parent().add_child(hint)
+		buy.get_parent().move_child(hint, buy.get_index())
+		card["hint"] = hint
+	hint.text = get_category_hint(b)
+	hint.visible = not hint.text.is_empty()
