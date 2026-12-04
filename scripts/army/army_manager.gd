@@ -101,7 +101,7 @@ func deploy_from_petak(
 	army.global_position = spawn_world
 	army.arena_bounds = arena_bounds
 	army.solid_cell_check = solid_cell_check
-	army.setup(petak.petak_id, petak.role_def, local_cells, found_patterns, stats, initial_hp, saved_scars)
+	army.setup(petak.petak_id, petak.role_def, local_cells, found_patterns, stats, initial_hp, saved_scars, modifiers)
 	army.destroyed.connect(func(_destroyed_army: ArmyEntity) -> void:
 		_deployed_by_id.erase(petak.petak_id)
 	)
