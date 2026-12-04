@@ -518,6 +518,7 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
 				_spawn_splotch(cell)
+				EventBus.pixel_drawn.emit(cell)
 				return true
 		Mode.ERASE:
 			if can_erase(cell):
@@ -537,6 +538,7 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 					_scan_spell_zone()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
+				EventBus.pixel_erased.emit(cell)
 				return true
 	return false
 
@@ -964,6 +966,7 @@ func _on_repair_scars_requested() -> void:
 		draw_layer.set_cell(wc, draw_source_id, draw_atlas_coords)
 		active_petak.set_world_cell_drawn(wc, true)
 		_spawn_splotch(wc)
+		EventBus.pixel_drawn.emit(wc)
 		repaired += 1
 	if repaired > 0:
 		player.refresh_tile_visual()
