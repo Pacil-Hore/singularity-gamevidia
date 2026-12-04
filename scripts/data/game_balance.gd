@@ -38,3 +38,17 @@ extends Resource
 @export_range(0.0, 1.0, 0.05) var guardian_absorb_cap_ratio: float = 0.50
 @export_range(0.0, 1.0, 0.05) var max_enemy_slow_ratio: float = 0.30
 @export_range(0.0, 1.0, 0.05) var max_damage_reduction_ratio: float = 0.50
+
+@export_group("Audio")
+## S-01 mixer levels and the code-synthesized draw/erase ticks.
+@export_range(-60.0, 6.0, 0.5) var sfx_bus_volume_db: float = -6.0
+@export_range(-60.0, 6.0, 0.5) var music_bus_volume_db: float = -10.0
+@export_range(1, 32) var sfx_voice_count: int = 8
+## Repeats of one sfx id closer than this are dropped (keeps drag-painting crisp).
+@export_range(0.0, 0.5, 0.005) var sfx_min_interval_sec: float = 0.03
+@export_range(0.0, 0.5, 0.01) var sfx_pitch_jitter: float = 0.06
+@export var draw_tick_hz: float = 1760.0
+@export var erase_tick_hz: float = 880.0
+@export_range(0.005, 0.2, 0.005) var tick_length_sec: float = 0.04
+@export var tick_decay_per_sec: float = 110.0
+@export_range(-40.0, 6.0, 0.5) var tick_volume_db: float = -8.0

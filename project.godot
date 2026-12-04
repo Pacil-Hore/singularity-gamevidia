@@ -21,6 +21,7 @@ GameConfig="*res://scripts/game_config.gd"
 EventBus="*res://scripts/event_bus.gd"
 DataRegistry="*res://scripts/data/data_registry.gd"
 RunState="*res://scripts/run_state.gd"
+AudioManager="*res://scripts/audio/audio_manager.gd"
 
 [display]
 
