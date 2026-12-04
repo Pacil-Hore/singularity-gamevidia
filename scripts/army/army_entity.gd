@@ -166,8 +166,7 @@ func _physics_process(delta: float) -> void:
 		var prev_pos := global_position
 		global_position += glide_velocity * delta
 		_resolve_arena_bounds(prev_pos)
-		if glide_velocity.length() > 130.0:
-			_check_lasso_slam()
+		_check_lasso_slam()
 		glide_velocity *= exp(-glide_friction * delta)
 		if glide_velocity.length_squared() <= 4.0:
 			glide_velocity = Vector2.ZERO
@@ -527,9 +526,13 @@ func _play_attack_lunge(dir: Vector2) -> void:
 		visual.scale = Vector2(1.16, 0.86) * target_scale
 
 
+## Lasso slam (M-01): a fast-gliding army hits each enemy it passes once. Tuning lives in GameBalance.
 func _check_lasso_slam() -> void:
+	var bal: GameBalance = DataRegistry.balance if DataRegistry != null else null
+	if bal == null or glide_velocity.length() <= bal.lasso_slam_min_speed:
+		return
 	var slam_dir := glide_velocity.normalized()
-	var slam_dmg := maxf(2.0, atk * 0.75)
+	var slam_dmg := maxf(bal.lasso_slam_min_damage, atk * bal.lasso_slam_atk_ratio)
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if not (node is EnemyEntity):
 			continue
@@ -539,10 +542,10 @@ func _check_lasso_slam() -> void:
 		var iid := enemy.get_instance_id()
 		if _slam_hit_ids.has(iid):
 			continue
-		if global_position.distance_to(enemy.global_position) <= 34.0:
+		if global_position.distance_to(enemy.global_position) <= bal.lasso_slam_radius_px:
 			_slam_hit_ids[iid] = true
 			if enemy.has_method("apply_knockback"):
-				enemy.apply_knockback(slam_dir * 220.0)
+				enemy.apply_knockback(slam_dir * bal.lasso_slam_knockback_speed)
 			else:
 				enemy.global_position += slam_dir * 18.0
 			enemy.take_damage(slam_dmg)
