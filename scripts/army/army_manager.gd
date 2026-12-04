@@ -57,6 +57,28 @@ func find_untethered_host(near_pos: Vector2) -> ArmyEntity:
 	return best
 
 
+## Links every Guardian left without a host to the nearest untethered host
+## (M-05). Runs after a deploy and whenever an army leaves the field, so a
+## Guardian whose Striker died or was recalled re-links on its own.
+func retether_orphaned_guardians() -> void:
+	for army: ArmyEntity in get_all_deployed_armies():
+		if army.current_hp <= 0.0 or not army.is_orphaned_guardian():
+			continue
+		var host := find_untethered_host(army.global_position)
+		if host == null:
+			return
+		tether_pair(army, host)
+
+
+func tether_pair(a: ArmyEntity, b: ArmyEntity) -> void:
+	a.tethered_partner = b
+	b.tethered_partner = a
+	a.refresh_role_label()
+	b.refresh_role_label()
+	if EventBus != null:
+		EventBus.armies_tethered.emit(a.army_id, b.army_id)
+
+
 ## Converts drawn cells inside petak into a deployed ArmyEntity (D-02, D-05).
 func deploy_from_petak(
 	petak: PetakPlot,
@@ -103,6 +125,7 @@ func deploy_from_petak(
 	army.setup(petak.petak_id, petak.role_def, local_cells, found_patterns, stats, initial_hp, saved_scars, modifiers)
 	army.destroyed.connect(func(_destroyed_army: ArmyEntity) -> void:
 		_deployed_by_id.erase(petak.petak_id)
+		retether_orphaned_guardians.call_deferred()
 	)
 	_deployed_by_id[petak.petak_id] = army
 
@@ -140,6 +163,7 @@ func recall_army_to_petak(
 				draw_layer.set_cell(world_c, draw_source_id, draw_atlas_coords)
 
 	petak.load_recalled_local_cells(saved_cells, saved_hp, saved_scars)
+	retether_orphaned_guardians()
 
 	army_recalled.emit(petak.petak_id)
 	if EventBus != null:
@@ -157,6 +181,7 @@ func recycle_army(army: ArmyEntity, ink_manager: InkManager) -> int:
 	army.clear_tether()
 	_deployed_by_id.erase(aid)
 	army.queue_free()
+	retether_orphaned_guardians()
 
 	if ink_manager != null and refund > 0:
 		ink_manager.add(refund)
