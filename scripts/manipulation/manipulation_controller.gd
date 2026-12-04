@@ -9,8 +9,11 @@ signal recall_requested(army: ArmyEntity, petak: PetakPlot)
 @export_range(32.0, 200.0, 4.0, "suffix:px") var grab_range: float = 88.0
 @export_range(16.0, 96.0, 2.0, "suffix:px") var rope_rest_length: float = 42.0
 @export_range(2.0, 25.0, 0.5) var rope_follow_speed: float = 11.0
-@export_range(0.5, 2.5, 0.05) var release_velocity_scale: float = 1.15
-@export_range(50.0, 600.0, 10.0, "suffix:px/s") var max_release_speed: float = 340.0
+@export_range(0.5, 2.5, 0.05) var release_velocity_scale: float = 1.4
+@export_range(50.0, 600.0, 10.0, "suffix:px/s") var max_release_speed: float = 420.0
+## How long the fastest recent drag speed is remembered for the fling, so
+## releasing L just after the player stops still throws the army.
+@export_range(0.0, 1.0, 0.05, "suffix:s") var release_memory_sec: float = 0.3
 
 @export_group("Tether (T)")
 @export_range(32.0, 200.0, 4.0, "suffix:px") var tether_range: float = 88.0
@@ -32,6 +35,7 @@ var _petaks: Array[PetakPlot] = []
 var _can_recall_to_petak: Callable
 
 var _smoothed_velocity: Vector2 = Vector2.ZERO
+var _fling_velocity: Vector2 = Vector2.ZERO
 var _hovered_army: ArmyEntity = null
 
 
@@ -85,6 +89,7 @@ func toggle_lasso() -> void:
 	lassoed_army.is_lassoed = true
 	lassoed_army.glide_velocity = Vector2.ZERO
 	_smoothed_velocity = Vector2.ZERO
+	_fling_velocity = Vector2.ZERO
 	if EventBus != null:
 		EventBus.army_lassoed.emit(lassoed_army.army_id)
 
@@ -160,6 +165,11 @@ func _update_lasso_drag(delta: float) -> void:
 
 	var inst_vel := (lassoed_army.global_position - prev_pos) / maxf(delta, 0.0001)
 	_smoothed_velocity = _smoothed_velocity.lerp(inst_vel, 1.0 - exp(-12.0 * delta))
+	# Peak-hold: keep the fastest recent velocity, fading over release_memory_sec.
+	var keep := exp(-delta / maxf(release_memory_sec, 0.001))
+	_fling_velocity *= keep
+	if _smoothed_velocity.length() >= _fling_velocity.length():
+		_fling_velocity = _smoothed_velocity
 
 
 func _release_lasso() -> void:
@@ -177,9 +187,10 @@ func _release_lasso() -> void:
 			recall_requested.emit(army, petak)
 			return
 
-	var release_vel := (_smoothed_velocity * release_velocity_scale).limit_length(max_release_speed)
+	var release_vel := (_fling_velocity * release_velocity_scale).limit_length(max_release_speed)
 	army.glide_velocity = release_vel
 	_smoothed_velocity = Vector2.ZERO
+	_fling_velocity = Vector2.ZERO
 	if EventBus != null:
 		EventBus.army_released.emit(army.army_id)
 
