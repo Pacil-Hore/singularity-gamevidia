@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="StageDef" load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_def.gd" id="1_stage"]
+[ext_resource type="Script" path="res://scripts/data/petak_placement.gd" id="2_petak"]
+[ext_resource type="Script" path="res://scripts/data/wave_def.gd" id="3_wave"]
+[ext_resource type="Script" path="res://scripts/data/wave_spawn_entry.gd" id="4_entry"]
+
+[sub_resource type="Resource" id="Petak_Striker"]
+script = ExtResource("2_petak")
+petak_id = &"army_1"
+role_id = &"striker"
+grid_origin = Vector2i(-12, -3)
+
+[sub_resource type="Resource" id="Petak_Guardian"]
+script = ExtResource("2_petak")
+petak_id = &"army_2"
+role_id = &"guardian"
+grid_origin = Vector2i(-12, 3)
+
+[sub_resource type="Resource" id="Petak_Medic"]
+script = ExtResource("2_petak")
+petak_id = &"army_3"
+role_id = &"medic"
+grid_origin = Vector2i(-17, -2)
+
+[sub_resource type="Resource" id="Wave1_Tank"]
+script = ExtResource("4_entry")
+enemy_id = &"block_tank"
+count = 1
+interval_sec = 1.5
+
+[sub_resource type="Resource" id="Wave1_Runner"]
+script = ExtResource("4_entry")
+enemy_id = &"line_runner"
+count = 1
+interval_sec = 4.0
+
+[sub_resource type="Resource" id="Wave_1"]
+script = ExtResource("3_wave")
+wave_index = 1
+entries = Array[ExtResource("4_entry")]([SubResource("Wave1_Tank"), SubResource("Wave1_Runner")])
+clear_ink_bonus = 6
+
+[sub_resource type="Resource" id="Wave2_Runners"]
+script = ExtResource("4_entry")
+enemy_id = &"line_runner"
+count = 2
+interval_sec = 1.8
+
+[sub_resource type="Resource" id="Wave_2"]
+script = ExtResource("3_wave")
+wave_index = 2
+entries = Array[ExtResource("4_entry")]([SubResource("Wave2_Runners")])
+clear_ink_bonus = 5
+
+[resource]
+script = ExtResource("1_stage")
+id = &"tutorial_basics"
+stage_index = 0
+display_name = "Tutorial"
+scene_path = "res://scenes/levels/TutorialBasics.tscn"
+starting_ink = 60
+player_spawn_cell = Vector2i(-14, 0)
+petaks = Array[ExtResource("2_petak")]([SubResource("Petak_Striker"), SubResource("Petak_Guardian"), SubResource("Petak_Medic")])
+waves = Array[ExtResource("3_wave")]([SubResource("Wave_1"), SubResource("Wave_2")])
+is_tutorial = true
+guarantee_pattern_buff_offer = true

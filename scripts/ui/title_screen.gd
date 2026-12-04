@@ -6,6 +6,9 @@ extends Control
 @export_file("*.tscn") var first_tutorial_scene: String = "res://scenes/levels/Tutorial1.tscn"
 @export_file("*.tscn") var second_tutorial_scene: String = "res://scenes/levels/Tutorial2.tscn"
 @export_file("*.tscn") var third_tutorial_scene: String = "res://scenes/levels/Tutorial3.tscn"
+## L-08: the Tutorial button opens this single step-by-step tutorial. The old
+## Tutorial 1-3 list stays in the scene, hidden, until it is removed.
+@export_file("*.tscn") var basics_tutorial_scene: String = "res://scenes/levels/TutorialBasics.tscn"
 
 @onready var backdrop_canvas: Control = get_node_or_null("BackdropCanvas") as Control
 @onready var emblem_slot: Control = get_node_or_null("CenterBox/Panel/VBox/EmblemSlot") as Control
@@ -36,7 +39,7 @@ func _ready() -> void:
 	if play_button != null:
 		play_button.pressed.connect(_on_play_pressed)
 	if tutorial_button != null:
-		tutorial_button.pressed.connect(_open_tutorial_list)
+		tutorial_button.pressed.connect(_on_basics_tutorial_pressed)
 	if tutorial_stage_button != null:
 		tutorial_stage_button.pressed.connect(_on_tutorial_stage_pressed)
 	if tutorial_tactics_button != null:
@@ -47,9 +50,8 @@ func _ready() -> void:
 		tutorial_back_button.pressed.connect(_close_tutorial_list)
 	if tutorial_panel != null:
 		tutorial_panel.visible = false
-	if RunState != null and RunState.open_tutorial_list_on_title:
+	if RunState != null:
 		RunState.open_tutorial_list_on_title = false
-		_open_tutorial_list()
 	if quit_button != null:
 		quit_button.pressed.connect(_on_quit_pressed)
 		if OS.has_feature("web"):
@@ -104,6 +106,13 @@ func _on_play_pressed() -> void:
 			return
 	if not first_stage_scene.is_empty():
 		get_tree().change_scene_to_file(first_stage_scene)
+
+
+func _on_basics_tutorial_pressed() -> void:
+	if RunState != null:
+		RunState.reset_run()
+	if not basics_tutorial_scene.is_empty():
+		get_tree().change_scene_to_file(basics_tutorial_scene)
 
 
 func _open_tutorial_list() -> void:
