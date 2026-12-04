@@ -67,6 +67,7 @@ var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
 var _mode_before_spell_zone: Mode = Mode.WALK
 var _mouse_rune_painting: int = -1
+var _mouse_rune_last_cell: Vector2i = Vector2i.ZERO
 var mirror_draw_enabled: bool = false
 var _tutorial_step: int = -1
 var _tutorial_stage_id: StringName = &""
@@ -341,15 +342,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			var m_cell := draw_layer.local_to_map(draw_layer.to_local(get_global_mouse_position()))
 			if spell_zone.contains_cell(m_cell):
 				_mouse_rune_painting = Mode.ERASE if is_drawn_tile(m_cell) else Mode.DRAW
+				_mouse_rune_last_cell = m_cell
 				_apply_mode_to_cell(m_cell, _mouse_rune_painting)
 				get_viewport().set_input_as_handled()
 		else:
 			_mouse_rune_painting = -1
 		return
-	if event is InputEventMouseMotion and _mouse_rune_painting != -1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and controls_free and spell_zone != null and spell_zone.is_active:
+	var mm := event as InputEventMouseMotion
+	if mm != null and _mouse_rune_painting != -1 and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and controls_free and spell_zone != null and spell_zone.is_active:
 		var drag_cell := draw_layer.local_to_map(draw_layer.to_local(get_global_mouse_position()))
-		if spell_zone.contains_cell(drag_cell):
-			_apply_mode_to_cell(drag_cell, _mouse_rune_painting)
+		if drag_cell != _mouse_rune_last_cell:
+			# Motion events arrive sparsely (esp. on web); paint every cell the cursor
+			# crossed since the last event, not just the one it landed on.
+			for c: Vector2i in ShapeUtils.line_cells(_mouse_rune_last_cell, drag_cell):
+				if c != _mouse_rune_last_cell and spell_zone.contains_cell(c):
+					_apply_mode_to_cell(c, _mouse_rune_painting)
+			_mouse_rune_last_cell = drag_cell
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("deploy") and controls_free:
