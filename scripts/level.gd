@@ -139,6 +139,7 @@ func _ready() -> void:
 	if battle_manager != null:
 		battle_manager.phase_changed.connect(_on_battle_phase_changed)
 		battle_manager.wave_updated.connect(_on_battle_wave_updated)
+		battle_manager.out_of_ink.connect(_on_out_of_ink)
 		battle_manager.setup(active_stage, solid_layer, ink_manager, player, edge_telegraph, self, buff_manager)
 
 	if spell_caster != null:
@@ -868,6 +869,21 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 	var refund := army_manager.recycle_army(army, ink_manager)
 	FloatingText.spawn(self, pos + Vector2(0.0, -24.0), "+%d Ink (Recycled)" % refund, Color(0.08, 0.35, 0.14, 1.0))
 	_refresh_stat_preview()
+
+
+## B-18: freeze the game with a message instead of failing silently.
+func _on_out_of_ink(stuck: bool) -> void:
+	if hud == null:
+		if stuck:
+			battle_manager.trigger_defeat("Out of ink and armies!")
+		return
+	if stuck:
+		hud.show_dialogue("Out of Ink",
+			"You have no ink, no army and no pixels left to deploy, so this stage is lost.",
+			func() -> void: battle_manager.trigger_defeat("Out of ink and armies!"))
+	else:
+		hud.show_dialogue("Out of Ink",
+			"You ran out of ink, so the game is paused. You can't draw until you get more. Your armies keep fighting when you close this. Defeat enemies and grab ink drops to refill. Between waves you can recycle an army (E) for ink.")
 
 
 func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
