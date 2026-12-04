@@ -5,7 +5,7 @@
 Q-04 lulus kalau minimal 3 tester eksternal menamatkan sesi dan kita bisa menjawab tiga pertanyaan ini dari catatan mereka:
 
 1. **Penemuan pola tanpa spoiler (E-14):** apakah tester menemukan sendiri bentuk pola (2x2, garis 3, bentuk T) dan rune spell, tanpa diberi tahu bentuknya?
-2. **Kejelasan tutorial:** apakah Tutorial 1–3 cukup untuk mulai bermain tanpa bantuan fasilitator?
+2. **Kejelasan tutorial:** apakah Tutorial (satu tutorial bertahap dari tombol Tutorial di Title Screen) cukup untuk mulai bermain tanpa bantuan fasilitator?
 3. **Balance ink (Q-03):** apakah ink terasa sebagai batasan sampai Stage 5, tidak kebanyakan dan tidak macet?
 
 Uji build terbaru dari `main` (setelah Q-03 di-merge) atau preview PR yang sedang diuji.
@@ -37,7 +37,7 @@ Momen tester pertama kali membentuk pola atau rune, setiap kali bingung atau ber
 
 > Bagian ini boleh dibagikan ke tester. Bagian lain jangan, karena menyebut bentuk pola.
 
-Mainkan dari Title Screen: Tutorial 1–3, lalu Stage 1 sampai sejauh yang kamu bisa. Tidak ada jawaban benar atau salah; kami menguji game-nya, bukan kamu.
+Mainkan dari Title Screen: tekan Tutorial dan ikuti langkahnya sampai selesai, lalu kembali ke Title Screen dan tekan Play untuk Stage 1 sampai sejauh yang kamu bisa. Tidak ada jawaban benar atau salah; kami menguji game-nya, bukan kamu.
 
 **Link build:** https://verdant-rolypoly-a63b2b.netlify.app (atau link preview PR dari fasilitator). Pakai browser desktop, mouse, dan keyboard.
 
@@ -69,9 +69,9 @@ Tester: ____ · Pengalaman game strategi (rendah / sedang / tinggi): ____
 
 | Menit | Stage / tutorial | Apa yang terjadi | Bantuan? (ya/tidak) |
 | --- | --- | --- | --- |
-|  | Tutorial 1 |  |  |
-|  | Tutorial 2 |  |  |
-|  | Tutorial 3 |  |  |
+|  | Tutorial (gerak, gambar, deploy) |  |  |
+|  | Tutorial (lasso, Guardian, Medic, tether) |  |  |
+|  | Tutorial (wave, rune, shop) |  |  |
 |  | Stage 1 |  |  |
 |  |  |  |  |
 
@@ -118,7 +118,7 @@ Isi satu baris per tester setelah sesi. Q-04 dianggap lulus kalau ada 3 tester a
 
 **Kriteria lulus**
 
-- [ ] Minimal 2 dari 3 tester menyelesaikan Tutorial 1–3 tanpa bantuan.
+- [ ] Minimal 2 dari 3 tester menyelesaikan Tutorial tanpa bantuan.
 - [ ] Minimal 2 dari 3 tester menemukan sendiri setidaknya satu pola buff dan satu rune.
 - [ ] Tidak ada tester yang menilai ink "berlebih" di Stage 3 ke atas, dan tidak ada yang macet karena kehabisan ink.
 
