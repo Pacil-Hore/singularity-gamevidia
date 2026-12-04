@@ -6,6 +6,8 @@
 script = ExtResource("1_script")
 id = &"bolt_speed"
 display_name = "Bolt Haste"
+short_name = "Haste"
+bar_order = 1
 pattern_id = &"spell_bolt"
 effect_type = 1
 cost_ink = 3

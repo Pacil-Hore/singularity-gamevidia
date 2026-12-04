@@ -134,10 +134,7 @@ func _ready() -> void:
 
 	if spell_caster != null:
 		spell_caster.setup(rune_pattern_detector, ink_manager, draw_layer, player, self, _consume_terrain_cells)
-		spell_caster.cooldowns_updated.connect(func(cds: Dictionary) -> void:
-			var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
-			hud.set_battle_spells_visible(is_battle, cds)
-		)
+		spell_caster.cooldowns_updated.connect(func(_cds: Dictionary) -> void: _sync_rune_bar())
 
 	if buff_manager != null:
 		buff_manager.buffs_changed.connect(_on_buffs_changed)
@@ -751,8 +748,7 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 	_sync_wave_hud()
 	_sync_battle_slowdown()
-	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
-	hud.set_battle_spells_visible(new_phase == BattleManager.Phase.BATTLE, cds)
+	_sync_rune_bar()
 	if new_phase != BattleManager.Phase.BATTLE:
 		_cancel_spell_zone(false)
 		if spell_caster != null:
@@ -1069,12 +1065,30 @@ func _cancel_spell_zone(show_msg: bool = false) -> void:
 		spell_zone.deactivate()
 		current_mode = _mode_before_spell_zone
 		_sync_battle_slowdown()
+		_sync_rune_bar()
 		if show_msg and player != null:
 			var msg := "Cancelled (+%d Ink)" % refunded if refunded > 0 else "Spell Zone Closed"
 			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), msg, Color(0.2, 0.32, 0.62, 1.0))
 
 
+## Refreshes the battle rune bar: visibility, cooldowns, and which rune the zone currently matches.
+func _sync_rune_bar() -> void:
+	if hud == null:
+		return
+	var is_battle := battle_manager == null or battle_manager.current_phase == BattleManager.Phase.BATTLE
+	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
+	var rec_id := &""
+	if spell_zone != null and spell_zone.is_active and spell_zone.recognized_spell != null:
+		rec_id = spell_zone.recognized_spell.id
+	hud.set_battle_spells_visible(is_battle, cds, rec_id)
+
+
 func _scan_spell_zone() -> void:
+	_update_spell_zone_feedback()
+	_sync_rune_bar()
+
+
+func _update_spell_zone_feedback() -> void:
 	if spell_zone == null or not spell_zone.is_active:
 		return
 	if rune_pattern_detector == null or _terrain_cells.is_empty():
@@ -1132,6 +1146,7 @@ func _try_cast_from_spell_zone() -> void:
 		spell_zone.deactivate()
 		current_mode = _mode_before_spell_zone
 		_sync_battle_slowdown()
+		_sync_rune_bar()
 
 
 func _consume_terrain_cells(cells: Array[Vector2i]) -> void:

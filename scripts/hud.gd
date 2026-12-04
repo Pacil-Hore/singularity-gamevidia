@@ -55,8 +55,7 @@ var is_spell_zone_active: Callable
 @onready var end_retry_button: Button = $EndScreenPanel/VBox/RetryButton
 @onready var end_tutorial_stages_button: Button = $EndScreenPanel/VBox/TutorialStagesButton
 
-@onready var spell_bar_panel: PanelContainer = $SpellBarPanel
-@onready var spell_bar_label: Label = $SpellBarPanel/SpellBarLabel
+@onready var spell_bar_panel: RuneBarPanel = $SpellBarPanel
 @onready var pause_panel: PanelContainer = $PausePanel
 @onready var pause_resume_button: Button = $PausePanel/VBox/ResumeButton
 @onready var pause_restart_button: Button = $PausePanel/VBox/RestartButton
@@ -228,17 +227,8 @@ func set_active_buffs_summary(summary: String) -> void:
 		active_buffs_badge.visible = true
 
 
-func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}) -> void:
-	spell_bar_panel.visible = is_battle
-	if not is_battle:
-		return
-	var plus_cd := float(cooldowns.get(&"plus_heal", 0.0))
-	var bolt_cd := float(cooldowns.get(&"bolt_speed", 0.0))
-	var box_cd := float(cooldowns.get(&"box_barricade", 0.0))
-	var s_plus := "+ Heal" if plus_cd <= 0.0 else "+ Heal(%.0fs)" % ceilf(plus_cd)
-	var s_bolt := "Z Haste" if bolt_cd <= 0.0 else "Z Haste(%.0fs)" % ceilf(bolt_cd)
-	var s_box := "[] Box" if box_cd <= 0.0 else "[] Box(%.0fs)" % ceilf(box_cd)
-	spell_bar_label.text = "[P] Spell Zone: %s | %s | %s" % [s_plus, s_bolt, s_box]
+func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_id: StringName = &"") -> void:
+	spell_bar_panel.update_state(is_battle, cooldowns, recognized_spell_id)
 
 
 func show_end_screen(victory: bool, summary: String, has_next_stage: bool = false, is_tutorial: bool = false) -> void:

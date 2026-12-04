@@ -128,6 +128,25 @@ func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:
 				wall.setup(spell.magnitude, spell.duration_sec, Vector2(48.0, 48.0))
 				FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -28.0), "Barricade!", Color(0.1, 0.1, 0.12, 1.0))
 
+		SpellDef.EffectType.SHOCKWAVE_BLAST:
+			var blast_col := Color(0.84, 0.16, 0.16, 1.0)
+			SpellPulseVFX.spawn(_spawn_parent, world_pos, spell.radius_px, blast_col)
+			for node in get_tree().get_nodes_in_group("enemies"):
+				if not (node is EnemyEntity):
+					continue
+				var enemy := node as EnemyEntity
+				if not is_instance_valid(enemy) or enemy.current_hp <= 0.0:
+					continue
+				if enemy.global_position.distance_to(world_pos) > spell.radius_px:
+					continue
+				var push_dir := (enemy.global_position - world_pos).normalized()
+				if push_dir == Vector2.ZERO:
+					push_dir = Vector2.RIGHT
+				enemy.apply_knockback(push_dir * spell.knockback_speed)
+				enemy.apply_stun(spell.duration_sec)
+				enemy.take_damage(spell.magnitude)
+			FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -24.0), "BLAST! -%d" % roundi(spell.magnitude), blast_col)
+
 
 func _compute_world_center(cells: Array[Vector2i]) -> Vector2:
 	if cells.is_empty() or _draw_layer == null:

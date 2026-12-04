@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/ui/buff_shop_panel.gd" id="3_buff_shop"]
 [ext_resource type="Script" path="res://scripts/ui/pattern_sprite_slot.gd" id="4_pattern_slot"]
 [ext_resource type="Script" path="res://scripts/ui/wave_intel_panel.gd" id="5_wave_intel"]
+[ext_resource type="Script" uid="uid://dgs5jds6afh53" path="res://scripts/ui/rune_bar_panel.gd" id="rune_bar_script"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper_panel"]
 content_margin_left = 7.0
@@ -619,6 +620,23 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "Tutorial Stages"
 
+[node name="SpellBarPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -132.0
+offset_top = -46.0
+offset_right = 132.0
+offset_bottom = -6.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+script = ExtResource("rune_bar_script")
+
 [node name="DialoguePanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 7
@@ -655,25 +673,6 @@ theme_override_colors/font_color = Color(0.42, 0.42, 0.46, 1)
 theme_override_font_sizes/font_size = 10
 text = "[Space / Click]"
 horizontal_alignment = 2
-
-[node name="SpellBarPanel" type="PanelContainer" parent="."]
-visible = false
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 8.0
-offset_top = -32.0
-offset_right = 276.0
-offset_bottom = -6.0
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
-
-[node name="SpellBarLabel" type="Label" parent="SpellBarPanel"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
-theme_override_font_sizes/font_size = 11
-text = "Spells (Draw [2] outside plots): + Heal(4)  Z Haste(3)  Box(4)"
 
 [node name="PausePanel" type="PanelContainer" parent="."]
 process_mode = 3

@@ -6,6 +6,8 @@
 script = ExtResource("1_script")
 id = &"plus_heal"
 display_name = "Plus Heal"
+short_name = "Heal"
+bar_order = 0
 pattern_id = &"spell_plus"
 effect_type = 0
 cost_ink = 4

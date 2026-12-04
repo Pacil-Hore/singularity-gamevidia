@@ -6,6 +6,8 @@
 script = ExtResource("1_script")
 id = &"box_barricade"
 display_name = "Box Barricade"
+short_name = "Wall"
+bar_order = 2
 pattern_id = &"spell_box"
 effect_type = 2
 cost_ink = 4

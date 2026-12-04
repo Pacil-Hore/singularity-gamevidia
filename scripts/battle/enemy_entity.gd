@@ -25,6 +25,9 @@ var max_hp: float = 20.0
 var current_hp: float = 20.0
 var time_scale_multiplier: float = 1.0
 var slow_ratio: float = 0.0
+var stun_timer: float = 0.0
+
+var _knockback_vel: Vector2 = Vector2.ZERO
 
 var _attack_timer: float = 0.0
 var _alive_time: float = 0.0
@@ -61,8 +64,22 @@ func _physics_process(delta: float) -> void:
 		if _hit_flash_timer <= 0.0 and visual != null:
 			visual.modulate = _get_base_modulate()
 
-	if is_gold:
+	if is_gold or stun_timer > 0.0:
 		queue_redraw()
+
+	# Knockback slides through move_and_collide so walls still stop the enemy.
+	if _knockback_vel.length_squared() > 4.0:
+		move_and_collide(_knockback_vel * sim_dt)
+		_knockback_vel *= exp(-12.0 * sim_dt)
+	else:
+		_knockback_vel = Vector2.ZERO
+
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - sim_dt)
+		velocity = Vector2.ZERO
+		if stun_timer <= 0.0:
+			queue_redraw()
+		return
 
 	var target := _find_best_target()
 	if target == null:
@@ -85,6 +102,15 @@ func _physics_process(delta: float) -> void:
 		if _attack_timer <= 0.0:
 			_attack_timer = enemy_def.attack_interval
 			_perform_attack(target)
+
+
+func apply_knockback(impulse: Vector2) -> void:
+	_knockback_vel = impulse
+
+
+func apply_stun(duration: float) -> void:
+	if duration > 0.0:
+		stun_timer = maxf(stun_timer, duration)
 
 
 func take_damage(amount: float) -> void:
@@ -201,7 +227,16 @@ func _get_base_modulate() -> Color:
 
 
 func _draw() -> void:
-	if not is_gold or enemy_def == null:
+	if enemy_def == null:
+		return
+	if stun_timer > 0.0:
+		# Three orbiting stars above the head while stunned.
+		var half_h := (_bounds_px.y * target_scale) * 0.5
+		for i in range(3):
+			var ang := _alive_time * 6.5 + float(i) * (TAU / 3.0)
+			var star := Vector2(cos(ang) * 10.0, -half_h - 14.0 + sin(ang) * 3.5)
+			draw_circle(star, 2.2, Color(0.96, 0.80, 0.14, 0.95))
+	if not is_gold:
 		return
 	var cells: Array[Vector2i] = enemy_def.pixel_mask
 	if cells.is_empty():
