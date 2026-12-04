@@ -206,6 +206,15 @@ func get_scar_local_cells() -> Array[Vector2i]:
 	return out
 
 
+func get_mirror_world_cell(world_cell: Vector2i) -> Vector2i:
+	var bounds := ShapeUtils.get_bounds(_allowed_local)
+	if bounds.size == Vector2i.ZERO:
+		return world_cell
+	var local := world_cell - origin_cell
+	var mirrored_x := bounds.position.x + bounds.end.x - 1 - local.x
+	return origin_cell + Vector2i(mirrored_x, local.y)
+
+
 func compute_redeploy_hp(new_pixel_count: int, new_max_hp: float, effective_hp_per_px: float) -> float:
 	if recalled_current_hp < 0.0 or recalled_pixel_count <= 0:
 		return new_max_hp

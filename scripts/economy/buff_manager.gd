@@ -140,6 +140,7 @@ func get_modifiers_for_army(role_id: StringName, found_patterns: Array[StringNam
 		"atk_mult": 0.0,
 		"speed_mult": 0.0,
 		"damage_reduction": 0.0,
+		"hitbox_shrink": 0.0,
 		"active_subpixel_buffs": active_subpixel_buffs,
 		"active_labels": PackedStringArray(),
 	}
@@ -169,6 +170,20 @@ func get_modifiers_for_army(role_id: StringName, found_patterns: Array[StringNam
 	return mods
 
 
+func get_active_global_hud_summary() -> String:
+	if global_buffs.is_empty():
+		return ""
+	var parts: PackedStringArray = []
+	for entry: Dictionary in global_buffs:
+		var gb := entry.get("buff") as BuffDef
+		if gb == null:
+			continue
+		var rem: int = int(entry.get("remaining_waves", 0))
+		var wave_tag := " (%dw)" % rem if rem > 0 else ""
+		parts.append("%s%s" % [gb.get_short_effect_text(gb.target_role_id), wave_tag])
+	return "Buffs: " + ", ".join(parts) if not parts.is_empty() else ""
+
+
 func _accumulate_effect(mods: Dictionary, stat_target: int, val: float, hard_cap: float) -> void:
 	match stat_target:
 		BuffDef.StatTarget.HP_PER_PIXEL:
@@ -182,6 +197,9 @@ func _accumulate_effect(mods: Dictionary, stat_target: int, val: float, hard_cap
 		BuffDef.StatTarget.DAMAGE_REDUCTION:
 			var cap := hard_cap if hard_cap > 0.0 else (DataRegistry.balance.max_damage_reduction_ratio if DataRegistry != null and DataRegistry.balance != null else 0.50)
 			mods["damage_reduction"] = minf(cap, float(mods["damage_reduction"]) + val)
+		BuffDef.StatTarget.HITBOX_SHRINK:
+			var h_cap := hard_cap if hard_cap > 0.0 else 0.30
+			mods["hitbox_shrink"] = minf(h_cap, float(mods["hitbox_shrink"]) + val)
 
 
 func get_enemy_slow_ratio() -> float:

@@ -27,6 +27,7 @@ var _hit_stop_id: int = 0
 var _target_slowmo: float = 0.0
 var _current_slowmo: float = 0.0
 var _flash_amount: float = 0.0
+var _invert_tween: Tween
 
 
 func _ready() -> void:
@@ -64,6 +65,17 @@ func hit_stop(duration: float = 0.04, slow: float = 0.08) -> void:
 	await get_tree().create_timer(duration, true, false, true).timeout
 	if is_inside_tree() and my_id == _hit_stop_id:
 		Engine.time_scale = 1.0
+
+
+func play_palette_inversion(duration: float = 0.85) -> void:
+	if _haze_rect == null or not (_haze_rect.material is ShaderMaterial):
+		return
+	var mat := _haze_rect.material as ShaderMaterial
+	mat.set_shader_parameter("invert_amount", 1.0)
+	if _invert_tween != null and _invert_tween.is_valid():
+		_invert_tween.kill()
+	_invert_tween = create_tween()
+	_invert_tween.tween_property(mat, "shader_parameter/invert_amount", 0.0, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func setup(

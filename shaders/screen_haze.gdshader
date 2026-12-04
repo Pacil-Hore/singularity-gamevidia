@@ -8,6 +8,7 @@ uniform float grain : hint_range(0.0, 1.0, 0.01) = 0.08;
 uniform float vignette_strength : hint_range(0.0, 1.0, 0.01) = 0.18;
 uniform float slowmo_mix : hint_range(0.0, 1.0, 0.01) = 0.0;
 uniform float flash_amount : hint_range(0.0, 1.0, 0.01) = 0.0;
+uniform float invert_amount : hint_range(0.0, 1.0, 0.01) = 0.0;
 uniform vec2 world_view_size = vec2(800.0, 450.0);
 uniform vec2 camera_pos = vec2(16.0, 16.0);
 
@@ -45,27 +46,13 @@ void fragment() {
 
 	vec4 col = textureLod(screen_texture, distorted_uv, 0.0);
 	float g = smooth_noise(world_coord * 0.35 + vec2(t * 0.35, t * 0.6)) - 0.5;
-	col.rgb = clamp(col.rgb + vec3(g * grain * 0.055), vec3(0.0), vec3(1.0));
-
-	// Warm architectural ink vignette around screen edges, deepening during bullet-time.
-	vec2 centered = SCREEN_UV - vec2(0.5);
-	float dist_edge = length(centered * vec2(1.15, 1.0));
-	float vig = smoothstep(0.38, 0.88, dist_edge) * (vignette_strength + slowmo_mix * 0.18);
-	vec3 vig_tint = mix(vec3(0.10, 0.09, 0.07), vec3(0.08, 0.18, 0.38), slowmo_mix);
-	col.rgb = mix(col.rgb, vig_tint, clamp(vig, 0.0, 0.45));
-
-	// Blueprint indigo tint & fine horizontal scanlines during draw bullet-time.
-	if (slowmo_mix > 0.005) {
-		float scan = 0.5 + 0.5 * sin(SCREEN_UV.y * 270.0 * 3.14159);
-		vec3 blueprint_tint = vec3(0.84, 0.90, 0.99);
-		col.rgb = mix(col.rgb, col.rgb * blueprint_tint, slowmo_mix * 0.42);
-		col.rgb -= vec3(0.025 * scan * slowmo_mix);
-	}
-
 	// Brief bright paper flash for heavy kills or spell casts.
 	if (flash_amount > 0.005) {
 		col.rgb = mix(col.rgb, vec3(0.99, 0.98, 0.94), clamp(flash_amount * 0.55, 0.0, 0.65));
 	}
 
+	if (invert_amount > 0.001) {
+		col.rgb = mix(col.rgb, vec3(1.0) - col.rgb, invert_amount);
+	}
 	COLOR = col;
 }

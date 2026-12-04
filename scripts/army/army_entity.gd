@@ -53,6 +53,7 @@ var current_hp: float = 10.0
 var atk: float = 1.0
 var move_speed: float = 40.0
 var damage_reduction: float = 0.0
+var hitbox_scale: float = 1.0
 
 var is_popping: bool = false
 var is_deployed: bool = false
@@ -263,6 +264,7 @@ func setup(
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 
 	if is_node_ready():
 		_apply_visuals_and_hitbox()
@@ -500,6 +502,7 @@ func erode_one_pixel() -> void:
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 	_apply_visuals_and_hitbox()
 	if visual != null:
 		visual.scale = Vector2.ONE * target_scale
@@ -555,6 +558,8 @@ func reapply_modifiers(modifiers: Dictionary) -> void:
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
+	_sync_collision_shape()
 	_update_hp_bar()
 
 
@@ -697,6 +702,17 @@ func _bake_shape_texture() -> Texture2D:
 			best_anchor_dist = d
 			_face_anchor_local = (Vector2(rel) + Vector2(0.5, 0.5)) * float(ts) - Vector2(float(tex_w), float(tex_h)) * 0.5
 
+	var scar_col := Color(0.85, 0.16, 0.16, 0.85)
+	for sc: Vector2i in scar_cells:
+		if not bounds.has_point(sc) or local_cells.has(sc):
+			continue
+		var s_rel := sc - bounds.position
+		var s_pos := s_rel * ts
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + 2, ts - 4, 2), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + ts - 4, ts - 4, 2), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + 2, 2, ts - 4), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + ts - 4, s_pos.y + 2, 2, ts - 4), scar_col)
+
 	return ImageTexture.create_from_image(img)
 
 
@@ -727,7 +743,7 @@ func _sync_collision_shape() -> void:
 	if collision_shape == null:
 		return
 	var rect := RectangleShape2D.new()
-	rect.size = (_bounds_px * target_scale).max(Vector2(12.0, 12.0))
+	rect.size = (_bounds_px * target_scale * hitbox_scale).max(Vector2(10.0, 10.0))
 	collision_shape.shape = rect
 
 

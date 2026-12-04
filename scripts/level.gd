@@ -67,6 +67,7 @@ var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
 var _mode_before_spell_zone: Mode = Mode.WALK
 var _mouse_rune_painting: int = -1
+var mirror_draw_enabled: bool = false
 var _tutorial_step: int = -1
 var _tutorial_stage_id: StringName = &""
 var _tutorial_pattern_id: StringName = &""
@@ -153,6 +154,10 @@ func _ready() -> void:
 	_set_mode(starting_mode)
 	_update_active_petak(player.grid_cell)
 	_refresh_stat_preview()
+	if RunState != null and RunState.pending_big_bang_inversion:
+		RunState.pending_big_bang_inversion = false
+		if arena_effects != null:
+			arena_effects.play_palette_inversion(0.85)
 	if active_stage != null and active_stage.is_tutorial:
 		_tutorial_stage_id = active_stage.id
 		if EventBus != null and _tutorial_stage_id == &"tutorial_01":
@@ -163,6 +168,8 @@ func _ready() -> void:
 		if _tutorial_stage_id == &"tutorial_03" and EventBus != null:
 			EventBus.armies_tethered.connect(_on_tutorial_armies_tethered)
 		_start_simple_tutorial()
+	elif active_stage != null:
+		call_deferred("_maybe_show_advisor_prompt", active_stage)
 
 	_interact_prompt = get_node_or_null("InteractPrompt") as Node2D
 	if _interact_prompt == null:
@@ -375,6 +382,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sync_battle_slowdown()
 	elif event.is_action_pressed("toggle_grid"):
 		show_grid_dots = not show_grid_dots
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M and controls_free:
+		mirror_draw_enabled = not mirror_draw_enabled
+		var m_msg := "Mirror Draw: ON" if mirror_draw_enabled else "Mirror Draw: OFF"
+		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), m_msg, Color(0.18, 0.35, 0.65, 1.0))
+		_refresh_stat_preview()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("zoom_in") and arena_effects != null:
 		arena_effects.zoom_in()
 	elif event.is_action_pressed("zoom_out") and arena_effects != null:
@@ -454,6 +467,7 @@ func _connect_hud() -> void:
 	hud.tutorial_stages_pressed.connect(_on_tutorial_stages_pressed)
 	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
 	hud.buff_shop_closed.connect(_refresh_stat_preview)
+	hud.repair_scars_requested.connect(_on_repair_scars_requested)
 	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
 	hud.cancel_spell_zone_requested.connect(func() -> void: _cancel_spell_zone(true))
 
@@ -473,8 +487,18 @@ func _on_player_action_requested(cell: Vector2i) -> void:
 
 
 func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> void:
-	var changed := false
 	var petak := find_petak_at_cell(cell)
+	var changed := _apply_single_cell_mode(cell, mode_override, petak)
+	if mirror_draw_enabled and petak != null and (mode_override == Mode.DRAW or mode_override == Mode.ERASE):
+		var mirror_cell := petak.get_mirror_world_cell(cell)
+		if mirror_cell != cell and petak.contains_world_cell(mirror_cell):
+			if _apply_single_cell_mode(mirror_cell, mode_override, petak):
+				changed = true
+	if changed:
+		_refresh_stat_preview()
+
+
+func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPlot) -> bool:
 	match mode_override:
 		Mode.DRAW:
 			if can_draw(cell):
@@ -482,7 +506,7 @@ func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> 
 					var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
 					if ink_manager != null and not ink_manager.spend(pixel_cost):
 						FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
-						return
+						return false
 					draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
 					petak.set_world_cell_drawn(cell, true)
 				else:
@@ -493,7 +517,7 @@ func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> 
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
 				_spawn_splotch(cell)
-				changed = true
+				return true
 		Mode.ERASE:
 			if can_erase(cell):
 				var was_recalled := petak != null and petak.is_recalled_world_cell(cell)
@@ -508,9 +532,8 @@ func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> 
 					_scan_spell_zone()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
-				changed = true
-	if changed:
-		_refresh_stat_preview()
+				return true
+	return false
 
 
 func _spawn_splotch(cell: Vector2i) -> void:
@@ -621,6 +644,7 @@ func _update_active_petak(cell: Vector2i) -> void:
 func _refresh_stat_preview() -> void:
 	if hud == null:
 		return
+	hud.set_active_buffs_summary(buff_manager.get_active_global_hud_summary() if buff_manager != null else "")
 	if active_petak == null:
 		if _nearby_inspect_army != null and is_instance_valid(_nearby_inspect_army):
 			var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
@@ -632,6 +656,7 @@ func _refresh_stat_preview() -> void:
 				nearby_mods.get("active_subpixel_buffs", []),
 				nearby_mods.get("active_labels", PackedStringArray())
 			)
+			_refresh_near_miss_overlay()
 			return
 		hud.update_stat_preview(null, {})
 		_refresh_near_miss_overlay()
@@ -658,6 +683,12 @@ func _refresh_stat_preview() -> void:
 	var mods := buff_manager.get_modifiers_for_army(role_id, found) if buff_manager != null else {}
 	var stats := StatCalculator.compute_stats(cells, active_petak.role_def, null, mods)
 	var needs_host := active_petak.role_def != null and active_petak.role_def.requires_tethered_host and (army_manager == null or not army_manager.has_host_army_for_guardian())
+	var near_miss_defs: Array[PatternDef] = []
+	if pattern_detector != null and DataRegistry != null:
+		for pid: StringName in pattern_detector.get_near_misses(active_petak.petak_id).keys():
+			var pdef := DataRegistry.get_pattern(pid)
+			if pdef != null:
+				near_miss_defs.append(pdef)
 	hud.update_stat_preview(
 		active_petak,
 		stats,
@@ -665,7 +696,9 @@ func _refresh_stat_preview() -> void:
 		false,
 		active_petak.has_recalled_cells(),
 		needs_host,
-		mods.get("active_labels", PackedStringArray())
+		mods.get("active_labels", PackedStringArray()),
+		near_miss_defs,
+		mirror_draw_enabled
 	)
 	_refresh_near_miss_overlay()
 
@@ -766,24 +799,35 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		var is_tutorial := active_stage != null and active_stage.is_tutorial
 		if is_tutorial:
 			hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], false, true)
-		else:
-			var start_ink := active_stage.starting_ink if active_stage != null else 0
-			var integrity_star: bool = (
-				battle_manager.armies_lost == 0
-				and battle_manager.pixels_eroded == 0
-				and float(player.get("current_hp")) >= float(player.get("max_hp")) * 0.6
-			)
-			var ink_star: bool = remaining_ink >= start_ink or battle_manager.gold_kills > 0
-			var stars := 1 + int(integrity_star) + int(ink_star)
-			var star_bar := "*".repeat(stars) + "-".repeat(3 - stars)
-			var summary := "[%s] %d/3 Stars\n[%s] Stage Cleared\n[%s] Pixel Integrity\n[%s] Ink Mastery (Ink: %d)" % [
-				star_bar, stars,
-				"x",
-				"x" if integrity_star else " ",
-				"x" if ink_star else " ",
-				remaining_ink,
+			return
+		var start_ink := active_stage.starting_ink if active_stage != null else 0
+		var integrity_star: bool = (
+			battle_manager.armies_lost == 0
+			and battle_manager.pixels_eroded == 0
+			and float(player.get("current_hp")) >= float(player.get("max_hp")) * 0.6
+		)
+		var ink_star: bool = remaining_ink >= start_ink or battle_manager.gold_kills > 0
+		var stars := 1 + int(integrity_star) + int(ink_star)
+		var star_bar := "*".repeat(stars) + "-".repeat(3 - stars)
+		var summary := "[%s] %d/3 Stars\n[%s] Stage Cleared\n[%s] Pixel Integrity\n[%s] Ink Mastery (Ink: %d)" % [
+			star_bar, stars,
+			"x",
+			"x" if integrity_star else " ",
+			"x" if ink_star else " ",
+			remaining_ink,
+		]
+		var has_next := _has_next_stage()
+		if not has_next:
+			var outro_lines := [
+				{"speaker": "Being of Light", "text": "The clutter falls away... Only pure primitives remain."},
+				{"speaker": "Being of Light", "text": "You shaped a world from a single pixel, little one."},
+				{"speaker": "Being of Light", "text": "Well done. Until the next Singularity."},
 			]
-			hud.show_end_screen(true, summary, _has_next_stage(), false)
+			hud.show_dialogue_sequence(outro_lines, func() -> void:
+				hud.show_end_screen(true, summary, false, false)
+			)
+		else:
+			hud.show_end_screen(true, summary, true, false)
 	elif new_phase == BattleManager.Phase.DEFEAT:
 		hud.show_end_screen(false, battle_manager.defeat_reason, false)
 
@@ -899,6 +943,31 @@ func _on_army_pixel_eroded(army: ArmyEntity, _eroded_cell: Vector2i) -> void:
 	_refresh_stat_preview()
 
 
+func _on_repair_scars_requested() -> void:
+	if active_petak == null or not active_petak.has_scar_cells():
+		return
+	if army_manager != null and army_manager.has_deployed_army(active_petak.petak_id):
+		return
+	var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
+	var repaired := 0
+	for local_c: Vector2i in active_petak.get_scar_local_cells():
+		var wc := active_petak.origin_cell + local_c
+		if not can_draw(wc):
+			continue
+		if ink_manager != null and not ink_manager.spend(pixel_cost):
+			break
+		draw_layer.set_cell(wc, draw_source_id, draw_atlas_coords)
+		active_petak.set_world_cell_drawn(wc, true)
+		_spawn_splotch(wc)
+		repaired += 1
+	if repaired > 0:
+		player.refresh_tile_visual()
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Repaired %d px!" % repaired, Color(0.1, 0.45, 0.18, 1.0))
+	elif ink_manager != null and not ink_manager.can_afford(pixel_cost):
+		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
+	_refresh_stat_preview()
+
+
 func _refresh_near_miss_overlay() -> void:
 	if error_overlay == null or not error_overlay.has_method("set_near_miss_cells"):
 		return
@@ -913,6 +982,28 @@ func _refresh_near_miss_overlay() -> void:
 			if not world_cells.has(wc):
 				world_cells.append(wc)
 	error_overlay.set_near_miss_cells(world_cells, draw_layer)
+
+
+func _maybe_show_advisor_prompt(stage: StageDef) -> void:
+	if stage == null or hud == null or RunState == null:
+		return
+	if RunState.seen_advisors.has(stage.id):
+		return
+	var prompt: Dictionary = {}
+	match stage.stage_index:
+		1:
+			prompt = {"speaker": "Square", "text": "Your shape IS your stats: more edge pixels boost ATK, and narrow shapes move faster."}
+		2:
+			prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink!"}
+		3:
+			prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall!"}
+		4:
+			prompt = {"speaker": "Square", "text": "Watch out for red Erasers—they chip off pixels! Recall scarred units to repair them."}
+		5:
+			prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]!"}
+	if not prompt.is_empty():
+		RunState.seen_advisors[stage.id] = true
+		hud.show_dialogue(String(prompt["speaker"]), String(prompt["text"]))
 
 
 func _sync_tracked_subpixel_patterns(rescan_petaks: bool = true) -> void:

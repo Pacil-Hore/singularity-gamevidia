@@ -28,6 +28,7 @@ var _spawn_parent: Node2D
 
 var _pending_spawns: Array[Dictionary] = []
 var _wave_elapsed: float = 0.0
+var _pickup_spawn_timer: float = 6.0
 var _active_enemies: Array[EnemyEntity] = []
 var _arena_rect_world: Rect2 = Rect2(-576, -320, 1152, 640)
 
@@ -95,6 +96,7 @@ func start_next_wave() -> void:
 	var wave: WaveDef = stage_def.waves[current_wave_idx]
 	_build_spawn_queue(wave)
 	_wave_elapsed = 0.0
+	_pickup_spawn_timer = 5.0
 	if _telegraph != null:
 		_telegraph.clear_telegraphs()
 
@@ -114,6 +116,10 @@ func _process(delta: float) -> void:
 		return
 
 	_wave_elapsed += delta * sim_time_scale
+	_pickup_spawn_timer -= delta * sim_time_scale
+	if _pickup_spawn_timer <= 0.0:
+		_pickup_spawn_timer = 9.0
+		_try_spawn_zone_pickup()
 	while not _pending_spawns.is_empty() and float(_pending_spawns[0]["time"]) <= _wave_elapsed:
 		var item: Dictionary = _pending_spawns.pop_front()
 		_spawn_enemy(item["enemy_id"], item["pos"], item["gold"])
@@ -183,6 +189,7 @@ func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 
 
 func _on_wave_cleared() -> void:
+	_clear_zone_pickups()
 	_set_armies_battle_active(false)
 	var wave := stage_def.waves[current_wave_idx]
 	if _ink_manager != null and wave != null and wave.clear_ink_bonus > 0:
@@ -213,6 +220,7 @@ func trigger_defeat(reason: String) -> void:
 		return
 	defeat_reason = reason
 	_pending_spawns.clear()
+	_clear_zone_pickups()
 	_set_armies_battle_active(false)
 	_set_phase(Phase.DEFEAT)
 	if EventBus != null and stage_def != null:
@@ -319,3 +327,30 @@ func _set_phase(new_phase: Phase) -> void:
 	phase_changed.emit(current_phase)
 	if EventBus != null:
 		EventBus.battle_phase_changed.emit(StringName(Phase.keys()[current_phase]))
+
+
+func _try_spawn_zone_pickup() -> void:
+	var zones := get_tree().get_nodes_in_group("neutral_zones")
+	if zones.is_empty():
+		return
+	if get_tree().get_nodes_in_group("zone_pickups").size() >= 2:
+		return
+	var zone := zones[randi() % zones.size()] as NeutralZone
+	if zone == null or not is_instance_valid(zone):
+		return
+	var rect := zone.get_world_rect().grow(-20.0)
+	var pos := zone.global_position
+	if rect.size.x > 0.0 and rect.size.y > 0.0:
+		pos = Vector2(randf_range(rect.position.x, rect.end.x), randf_range(rect.position.y, rect.end.y))
+	var pickup := ZonePickup.new()
+	var parent_node := _spawn_parent if _spawn_parent != null else get_parent()
+	parent_node.add_child(pickup)
+	pickup.global_position = pos
+	var ptype := ZonePickup.PickupType.values()[randi() % 3] as ZonePickup.PickupType
+	pickup.setup(ptype, _player, _ink_manager)
+
+
+func _clear_zone_pickups() -> void:
+	for node in get_tree().get_nodes_in_group("zone_pickups"):
+		if is_instance_valid(node):
+			node.queue_free()

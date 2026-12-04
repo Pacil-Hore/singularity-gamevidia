@@ -17,6 +17,7 @@ signal army_recycle_confirmed(army: ArmyEntity)
 signal buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
 signal buff_shop_closed
 signal cancel_spell_zone_requested
+signal repair_scars_requested
 
 var is_spell_zone_active: Callable
 
@@ -33,6 +34,8 @@ var is_spell_zone_active: Callable
 @onready var stat_preview_panel: StatPreviewPanel = $StatPreviewPanel
 @onready var buff_shop_view: BuffShopView = $BuffShopPanel
 @onready var wave_intel_panel: WaveIntelPanel = get_node_or_null("WaveIntelPanel") as WaveIntelPanel
+@onready var active_buffs_badge: PanelContainer = get_node_or_null("ActiveBuffsBadge") as PanelContainer
+@onready var active_buffs_label: Label = get_node_or_null("ActiveBuffsBadge/ActiveBuffsLabel") as Label
 
 @onready var army_action_panel: PanelContainer = $ArmyActionPanel
 @onready var army_action_title: Label = $ArmyActionPanel/VBox/TitleLabel
@@ -63,6 +66,7 @@ var is_spell_zone_active: Callable
 @onready var _body_label: Label = $DialoguePanel/VBox/BodyLabel
 
 var _on_dialogue_closed: Callable
+var _dialogue_queue: Array = []
 var _selected_army: ArmyEntity
 var _pending_refund: int = 0
 var _tree_paused_before_dialogue: bool = false
@@ -80,6 +84,8 @@ func _ready() -> void:
 	pause_panel.visible = false
 
 	stat_preview_panel.deploy_pressed.connect(func() -> void: deploy_pressed.emit())
+	if stat_preview_panel.has_signal("repair_scars_pressed"):
+		stat_preview_panel.repair_scars_pressed.connect(func() -> void: repair_scars_requested.emit())
 	buff_shop_view.purchase_requested.connect(func(b: BuffDef, ok: bool) -> void: buff_purchase_requested.emit(b, ok))
 	buff_shop_view.shop_closed.connect(func() -> void:
 		_sync_wave_intel_modal_visibility()
@@ -111,11 +117,11 @@ func _ready() -> void:
 			set_ink(new_amount)
 			buff_shop_view.refresh_affordability(new_amount)
 		)
-	_sync_wave_intel_modal_visibility()
 	get_viewport().size_changed.connect(func() -> void:
 		if end_screen_panel.visible:
 			call_deferred("_fit_end_screen_to_content")
 	)
+	_sync_wave_intel_modal_visibility()
 
 
 func _input(event: InputEvent) -> void:
@@ -214,6 +220,16 @@ func _sync_wave_intel_modal_visibility() -> void:
 		rune_bar_panel.visible = _is_battle_spells_active and not blocked
 
 
+func set_active_buffs_summary(summary: String) -> void:
+	if active_buffs_badge == null or active_buffs_label == null:
+		return
+	if summary.is_empty():
+		active_buffs_badge.visible = false
+	else:
+		active_buffs_label.text = summary
+		active_buffs_badge.visible = true
+
+
 func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_id: StringName = &"") -> void:
 	_is_battle_spells_active = is_battle
 	if rune_bar_panel != null:
@@ -272,11 +288,14 @@ func update_stat_preview(
 	already_deployed: bool = false,
 	has_recalled_cells: bool = false,
 	missing_host_warning: bool = false,
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	near_miss_patterns: Array[PatternDef] = [],
+	mirror_draw_on: bool = false
 ) -> void:
 	stat_preview_panel.show_petak(
 		petak, stats, active_subpixel_buffs,
-		already_deployed, has_recalled_cells, missing_host_warning, active_buff_labels
+		already_deployed, has_recalled_cells, missing_host_warning, active_buff_labels,
+		near_miss_patterns, mirror_draw_on
 	)
 
 
@@ -318,6 +337,22 @@ func close_army_modals() -> void:
 
 
 func show_dialogue(speaker: String, text: String, on_closed: Callable = Callable()) -> void:
+	_dialogue_queue.clear()
+	_display_dialogue_line(speaker, text, on_closed)
+
+
+## Displays multi-line scripted dialogue sequentially before resuming gameplay (N-03).
+func show_dialogue_sequence(lines: Array, on_finished: Callable = Callable()) -> void:
+	if lines.is_empty():
+		if on_finished.is_valid():
+			on_finished.call()
+		return
+	_dialogue_queue = lines.duplicate()
+	var first: Dictionary = _dialogue_queue.pop_front()
+	_display_dialogue_line(String(first.get("speaker", "")), String(first.get("text", "")), on_finished)
+
+
+func _display_dialogue_line(speaker: String, text: String, on_closed: Callable) -> void:
 	if not _dialogue_panel.visible:
 		_tree_paused_before_dialogue = get_tree().paused
 		get_tree().paused = true
@@ -358,6 +393,11 @@ func _on_recycle_confirmed_pressed() -> void:
 
 func _close_dialogue() -> void:
 	if not _dialogue_panel.visible:
+		return
+	if not _dialogue_queue.is_empty():
+		var next_line: Dictionary = _dialogue_queue.pop_front()
+		_speaker_label.text = String(next_line.get("speaker", ""))
+		_body_label.text = String(next_line.get("text", ""))
 		return
 	_dialogue_panel.visible = false
 	get_tree().paused = _tree_paused_before_dialogue
