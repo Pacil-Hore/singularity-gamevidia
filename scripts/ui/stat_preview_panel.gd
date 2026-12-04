@@ -81,7 +81,7 @@ func show_petak(
 
 	var scar_count := petak.get_scar_local_cells().size() if petak.has_method("get_scar_local_cells") else 0
 	if missing_host_warning:
-		recalled_warning_label.text = "Deploy a host army first!"
+		recalled_warning_label.text = "Needs an untethered host army!"
 		recalled_warning_label.visible = true
 	elif scar_count > 0:
 		recalled_warning_label.text = "Scarred (%d px): draw red tiles to repair" % scar_count
