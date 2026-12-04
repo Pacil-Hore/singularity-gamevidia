@@ -7,6 +7,9 @@ enum Phase { PREP, BATTLE, INTER_WAVE, VICTORY, DEFEAT }
 
 signal phase_changed(new_phase: Phase)
 signal wave_updated(current_wave: int, total_waves: int)
+## B-18: ink ran out. stuck = no ink, no army and no drawn pixels left, so the
+## stage is lost once the player has read why; otherwise the game only pauses.
+signal out_of_ink(stuck: bool)
 
 @export var enemy_scene: PackedScene = preload("res://scenes/entities/EnemyEntity.tscn")
 @export var stage_def: StageDef = preload("res://data/stages/stage_01.tres")
@@ -31,6 +34,8 @@ var _wave_elapsed: float = 0.0
 var _pickup_spawn_timer: float = 6.0
 var _active_enemies: Array[EnemyEntity] = []
 var _arena_rect_world: Rect2 = Rect2(-576, -320, 1152, 640)
+var _ink_warned_this_wave: bool = false
+var _awaiting_stuck_defeat: bool = false
 
 
 func setup(
@@ -97,6 +102,7 @@ func start_next_wave() -> void:
 	_build_spawn_queue(wave)
 	_wave_elapsed = 0.0
 	_pickup_spawn_timer = 5.0
+	_ink_warned_this_wave = false
 	if _telegraph != null:
 		_telegraph.clear_telegraphs()
 
@@ -109,7 +115,7 @@ func start_next_wave() -> void:
 
 func _process(delta: float) -> void:
 	if current_phase == Phase.PREP or current_phase == Phase.BATTLE or current_phase == Phase.INTER_WAVE:
-		if _check_out_of_resources_defeat():
+		if _check_out_of_ink():
 			return
 
 	if current_phase != Phase.BATTLE:
@@ -169,7 +175,9 @@ func _spawn_enemy(enemy_id: StringName, world_pos: Vector2, is_gold: bool) -> vo
 	enemy.time_scale_multiplier = sim_time_scale
 	if _buff_manager != null:
 		enemy.slow_ratio = _buff_manager.get_enemy_slow_ratio()
-	enemy.setup(edef, is_gold)
+	var hp_mult := stage_def.enemy_hp_mult if stage_def != null else 1.0
+	var atk_mult := stage_def.enemy_atk_mult if stage_def != null else 1.0
+	enemy.setup(edef, is_gold, hp_mult, atk_mult)
 	enemy.died.connect(_on_enemy_died)
 	_active_enemies.append(enemy)
 
@@ -228,12 +236,28 @@ func trigger_defeat(reason: String) -> void:
 		EventBus.stage_failed.emit(stage_def.id)
 
 
-func _check_out_of_resources_defeat() -> bool:
-	if _ink_manager == null:
+## B-18: instead of losing on the spot, tell the player (the HUD pauses the
+## game). Running dry mid-wave pauses once per wave; being fully stuck pauses,
+## then the level calls trigger_defeat after the message is read.
+func _check_out_of_ink() -> bool:
+	if _ink_manager == null or _awaiting_stuck_defeat:
 		return false
 	if _ink_manager.can_afford(_ink_manager.get_pixel_cost()):
 		return false
+	if _has_no_forces_left():
+		_awaiting_stuck_defeat = true
+		if out_of_ink.get_connections().is_empty():
+			trigger_defeat("Out of ink and armies!")
+		else:
+			out_of_ink.emit(true)
+		return true
+	if current_phase == Phase.BATTLE and not _ink_warned_this_wave:
+		_ink_warned_this_wave = true
+		out_of_ink.emit(false)
+	return false
 
+
+func _has_no_forces_left() -> bool:
 	for node in get_tree().get_nodes_in_group("armies"):
 		if node is ArmyEntity:
 			var army := node as ArmyEntity
@@ -245,8 +269,6 @@ func _check_out_of_resources_defeat() -> bool:
 			var petak := node as PetakPlot
 			if is_instance_valid(petak) and not petak.get_drawn_local_cells().is_empty():
 				return false
-
-	trigger_defeat("Out of ink and armies!")
 	return true
 
 
@@ -325,9 +347,24 @@ func _get_inward_dir(edge: WaveSpawnEntry.Edge) -> Vector2:
 
 func _set_phase(new_phase: Phase) -> void:
 	current_phase = new_phase
+	if new_phase == Phase.VICTORY or new_phase == Phase.DEFEAT:
+		_freeze_battlefield()
 	phase_changed.emit(current_phase)
 	if EventBus != null:
 		EventBus.battle_phase_changed.emit(StringName(Phase.keys()[current_phase]))
+
+
+## B-18: once the stage is won or lost, nothing on the field acts any more.
+## Before this, enemies kept chasing and hitting the player behind the end
+## screen (e.g. after losing to "Out of ink and armies!").
+func _freeze_battlefield() -> void:
+	_pending_spawns.clear()
+	for group: StringName in [&"enemies", &"armies", &"barricades", &"zone_pickups"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if is_instance_valid(node):
+				node.process_mode = Node.PROCESS_MODE_DISABLED
+	if _player != null and is_instance_valid(_player):
+		_player.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _try_spawn_zone_pickup() -> void:

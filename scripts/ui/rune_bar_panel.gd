@@ -20,6 +20,8 @@ const SHORT_NAMES: Dictionary = {
 var _cards: Dictionary = {} # StringName (spell_id) -> Dictionary
 var _hint_label: Label
 var _built: bool = false
+## B-20: returns whether a rune is bought (or granted by the stage). Unset = all open.
+var unlocked_check: Callable
 
 
 func _ready() -> void:
@@ -127,9 +129,14 @@ func update_state(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_
 		var rem := float(cooldowns.get(spell_id, 0.0))
 		var is_matched := recognized_spell_id == spell_id
 		var on_cd := rem > 0.0
+		var locked := unlocked_check.is_valid() and not bool(unlocked_check.call(spell_id))
 
-		card.add_theme_stylebox_override("panel", _make_card_style(is_matched, on_cd))
-		if on_cd:
+		card.add_theme_stylebox_override("panel", _make_card_style(is_matched, on_cd or locked))
+		if locked:
+			cd_lbl.text = "Shop"
+			cd_lbl.add_theme_color_override("font_color", Color(0.38, 0.38, 0.42, 1.0))
+			name_lbl.add_theme_color_override("font_color", Color(0.38, 0.38, 0.42, 1.0))
+		elif on_cd:
 			cd_lbl.text = "%.0fs" % ceilf(rem)
 			cd_lbl.add_theme_color_override("font_color", Color(0.55, 0.28, 0.22, 1.0))
 			name_lbl.add_theme_color_override("font_color", Color(0.38, 0.38, 0.42, 1.0))

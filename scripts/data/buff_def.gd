@@ -2,7 +2,8 @@ class_name BuffDef
 extends Resource
 ## Data definition for wave shop, permanent, multi-wave, petak, and subpixel buffs (E-11).
 
-enum Category { SUBPIXEL_PATTERN, PERMANENT, MULTI_WAVE, PETAK_EXPANSION }
+## RUNE_UNLOCK (B-20) opens a rune spell for the rest of the run.
+enum Category { SUBPIXEL_PATTERN, PERMANENT, MULTI_WAVE, PETAK_EXPANSION, RUNE_UNLOCK }
 enum StatTarget {
 	ATK_FLAT,
 	ATK_MULT,
@@ -24,6 +25,8 @@ enum StatTarget {
 @export var target_role_id: StringName = &""
 ## Pattern required to activate this buff when category == SUBPIXEL_PATTERN.
 @export var pattern_id: StringName = &""
+## Spell opened when category == RUNE_UNLOCK (B-20).
+@export var spell_id: StringName = &""
 ## Per-role effects assigned to this pattern (one unified pattern buff, different effects per role).
 @export var role_effects: Array[RoleBuffEffect] = []
 @export var stat_target: StatTarget = StatTarget.ATK_FLAT

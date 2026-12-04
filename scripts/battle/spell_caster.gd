@@ -15,6 +15,8 @@ var _spawn_parent: Node2D
 var _consume_cells_cb: Callable
 
 var _cooldowns: Dictionary = {} # StringName (spell.id) -> float remaining
+## B-20: runes this stage gives for free (StageDef.granted_runes).
+var granted_runes: Array[StringName] = []
 
 
 func setup(
@@ -58,11 +60,18 @@ func clear_barricades() -> void:
 			node.queue_free()
 
 
+## B-20: runes are bought in the Buff Shop; a locked rune's shape is not recognized.
+func is_rune_unlocked(spell_id: StringName) -> bool:
+	if granted_runes.has(spell_id):
+		return true
+	return RunState != null and RunState.unlocked_runes.has(spell_id)
+
+
 func find_spell_for_pattern(pattern_id: StringName) -> SpellDef:
 	if DataRegistry == null:
 		return null
 	for s: SpellDef in DataRegistry.spells.values():
-		if s != null and s.pattern_id == pattern_id:
+		if s != null and s.pattern_id == pattern_id and is_rune_unlocked(s.id):
 			return s
 	return null
 

@@ -22,6 +22,9 @@ signal damaged(enemy: EnemyEntity, amount: float)
 var enemy_def: EnemyDef
 var is_gold: bool = false
 var max_hp: float = 20.0
+## P-02: stage multipliers on the EnemyDef stats.
+var hp_mult: float = 1.0
+var atk_mult: float = 1.0
 var current_hp: float = 20.0
 var time_scale_multiplier: float = 1.0
 var slow_ratio: float = 0.0
@@ -51,8 +54,10 @@ func _ready() -> void:
 		_apply_def()
 
 
-func setup(p_def: EnemyDef, p_gold: bool = false) -> void:
+func setup(p_def: EnemyDef, p_gold: bool = false, p_hp_mult: float = 1.0, p_atk_mult: float = 1.0) -> void:
 	enemy_def = p_def
+	hp_mult = p_hp_mult
+	atk_mult = p_atk_mult
 	is_gold = p_gold and (p_def == null or p_def.is_gold_variant_allowed)
 	if is_node_ready():
 		_apply_def()
@@ -177,14 +182,14 @@ func get_ink_reward(gold_bonus: bool) -> int:
 func _perform_attack(target: Node2D) -> void:
 	if target is ArmyEntity:
 		var army := target as ArmyEntity
-		army.take_damage(enemy_def.attack_damage)
+		army.take_damage(get_attack_damage())
 		if enemy_def.destroys_pixels and is_instance_valid(army) and army.current_hp > 0.0:
 			# Medics slow pixel loss during battle (Issue #5).
 			var medic_protected := ArmyEntity.has_medic_in_range(get_tree(), army.global_position)
 			if not medic_protected or randf() >= 0.5:
 				army.erode_one_pixel(global_position)
 	elif target.has_method("take_damage"):
-		target.take_damage(enemy_def.attack_damage)
+		target.take_damage(get_attack_damage())
 
 
 func _find_best_target() -> Node2D:
@@ -230,8 +235,12 @@ func _find_best_target() -> Node2D:
 	return best
 
 
+func get_attack_damage() -> float:
+	return enemy_def.attack_damage * atk_mult if enemy_def != null else 0.0
+
+
 func _apply_def() -> void:
-	max_hp = enemy_def.max_hp
+	max_hp = enemy_def.max_hp * hp_mult
 	current_hp = max_hp
 	var tex := _bake_enemy_texture()
 	if visual != null:

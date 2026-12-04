@@ -30,6 +30,9 @@ func apply_buff(buff: BuffDef) -> void:
 		return
 	if buff.category == BuffDef.Category.SUBPIXEL_PATTERN:
 		subpixel_buffs[buff.pattern_id] = buff
+	elif buff.category == BuffDef.Category.RUNE_UNLOCK:
+		if RunState != null and buff.spell_id != &"" and not RunState.unlocked_runes.has(buff.spell_id):
+			RunState.unlocked_runes.append(buff.spell_id)
 	elif buff.category == BuffDef.Category.PETAK_EXPANSION:
 		_petak_expansions_bought += 1
 		var cols := maxi(0, roundi(buff.value)) if buff.stat_target == BuffDef.StatTarget.PETAK_COL else 0
@@ -124,11 +127,26 @@ func _is_buff_compatible(buff: BuffDef, petaks: Array[PetakPlot]) -> bool:
 		return false
 	if buff.category == BuffDef.Category.PETAK_EXPANSION:
 		return _petak_expansions_bought < 2 and not petaks.is_empty()
+	if buff.category == BuffDef.Category.RUNE_UNLOCK:
+		return _is_rune_for_sale(buff.spell_id)
 	if buff.stat_target == BuffDef.StatTarget.ENEMY_SLOW:
 		var max_slow := DataRegistry.balance.max_enemy_slow_ratio if DataRegistry != null and DataRegistry.balance != null else 0.30
 		if get_enemy_slow_ratio() >= max_slow:
 			return false
 	return true
+
+
+## B-20: a rune is offered only while the player can't use it yet.
+## Granted runes come from the active stage (set by Level).
+var granted_runes: Array[StringName] = []
+
+
+func _is_rune_for_sale(spell_id: StringName) -> bool:
+	if spell_id == &"" or DataRegistry == null or DataRegistry.get_spell(spell_id) == null:
+		return false
+	if granted_runes.has(spell_id):
+		return false
+	return RunState == null or not RunState.unlocked_runes.has(spell_id)
 
 
 func _pick_weighted_index(pool: Array[BuffDef]) -> int:

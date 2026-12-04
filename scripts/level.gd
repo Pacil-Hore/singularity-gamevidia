@@ -74,6 +74,7 @@ var _tutorial_stage_id: StringName = &""
 var _tutorial_pattern_id: StringName = &""
 var _tutorial_medic_last_hp: float = -1.0
 var _basics_tutorial: BasicsTutorial
+var _shop_refreshes: int = 0
 
 
 func _ready() -> void:
@@ -135,14 +136,22 @@ func _ready() -> void:
 	if player.has_signal("hp_changed"):
 		player.hp_changed.connect(func(cur: float, mx: float) -> void: hud.set_player_hp(cur, mx))
 		hud.set_player_hp(player.current_hp, player.max_hp)
+	_init_run_lives(active_stage)
 
 	if battle_manager != null:
 		battle_manager.phase_changed.connect(_on_battle_phase_changed)
 		battle_manager.wave_updated.connect(_on_battle_wave_updated)
+		battle_manager.out_of_ink.connect(_on_out_of_ink)
 		battle_manager.setup(active_stage, solid_layer, ink_manager, player, edge_telegraph, self, buff_manager)
 
 	if spell_caster != null:
 		spell_caster.setup(rune_pattern_detector, ink_manager, draw_layer, player, self, _consume_terrain_cells)
+		if active_stage != null:
+			spell_caster.granted_runes = active_stage.granted_runes.duplicate()
+			if buff_manager != null:
+				buff_manager.granted_runes = active_stage.granted_runes.duplicate()
+		if hud != null and hud.rune_bar_panel != null:
+			hud.rune_bar_panel.unlocked_check = spell_caster.is_rune_unlocked
 		spell_caster.cooldowns_updated.connect(func(cds: Dictionary) -> void:
 			var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
 			var rec_id := spell_zone.recognized_spell.id if (spell_zone != null and spell_zone.is_active and spell_zone.recognized_spell != null) else &""
@@ -549,9 +558,11 @@ func _connect_hud() -> void:
 	hud.tutorial_stages_pressed.connect(_on_tutorial_stages_pressed)
 	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
 	hud.buff_shop_closed.connect(_refresh_stat_preview)
+	hud.buff_shop_refresh_requested.connect(_on_buff_shop_refresh_requested)
 	hud.repair_scars_requested.connect(_on_repair_scars_requested)
 	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
 	hud.cancel_spell_zone_requested.connect(func() -> void: _cancel_spell_zone(true))
+	hud.buff_shop_view.visibility_changed.connect(_on_buff_shop_visibility_changed)
 
 
 func _on_player_stepped_onto(cell: Vector2i) -> void:
@@ -870,6 +881,21 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 	_refresh_stat_preview()
 
 
+## B-18: freeze the game with a message instead of failing silently.
+func _on_out_of_ink(stuck: bool) -> void:
+	if hud == null:
+		if stuck:
+			battle_manager.trigger_defeat("Out of ink and armies!")
+		return
+	if stuck:
+		hud.show_dialogue("Out of Ink",
+			"You have no ink, no army and no pixels left to deploy, so this stage is lost.",
+			func() -> void: battle_manager.trigger_defeat("Out of ink and armies!"))
+	else:
+		hud.show_dialogue("Out of Ink",
+			"You ran out of ink, so the game is paused. You can't draw until you get more. Your armies keep fighting when you close this. Defeat enemies and grab ink drops to refill. Between waves you can recycle an army (E) for ink.")
+
+
 func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 	_inspected_army = null
 	_refresh_stat_preview()
@@ -883,13 +909,14 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 			spell_caster.clear_barricades()
 	if manipulation_controller != null and (new_phase == BattleManager.Phase.VICTORY or new_phase == BattleManager.Phase.DEFEAT):
 		manipulation_controller.release_on_phase_change()
+		if manipulation_controller.lassoed_army != null and is_instance_valid(manipulation_controller.lassoed_army):
+			manipulation_controller.lassoed_army.is_lassoed = false
+		manipulation_controller.lassoed_army = null
+		manipulation_controller.process_mode = Node.PROCESS_MODE_DISABLED
 
 	if new_phase == BattleManager.Phase.INTER_WAVE and buff_manager != null:
-		var stage_for_offers := _resolve_active_stage()
-		var require_pattern := stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
-		var offers := buff_manager.roll_offers(_petaks, 3, require_pattern)
-		if not offers.is_empty():
-			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
+		_shop_refreshes = 0
+		_open_buff_shop()
 	elif new_phase == BattleManager.Phase.VICTORY:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
 		var active_stage := _resolve_active_stage()
@@ -927,7 +954,42 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		else:
 			hud.show_end_screen(true, summary, true, false)
 	elif new_phase == BattleManager.Phase.DEFEAT:
-		hud.show_end_screen(false, battle_manager.defeat_reason, false)
+		var lost_stage := _resolve_active_stage()
+		if RunState == null or (lost_stage != null and lost_stage.is_tutorial):
+			hud.show_end_screen(false, battle_manager.defeat_reason, false)
+		else:
+			RunState.run_lives = maxi(0, RunState.run_lives - 1)
+			hud.show_defeat_screen(battle_manager.defeat_reason, RunState.run_lives, _get_max_lives(), _has_next_stage(), _get_defeat_carry_ink())
+
+
+func _open_buff_shop() -> void:
+	var stage_for_offers := _resolve_active_stage()
+	var require_pattern := stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
+	var offers := buff_manager.roll_offers(_petaks, 3, require_pattern)
+	if offers.is_empty():
+		return
+	var ink := ink_manager.ink if ink_manager != null else 0
+	hud.show_buff_shop(offers, ink)
+	hud.set_buff_shop_refresh_cost(_get_shop_refresh_cost(), ink)
+
+
+## B-19: the price grows with each refresh in the same break between waves.
+func _get_shop_refresh_cost() -> int:
+	var bal := DataRegistry.balance if DataRegistry != null else null
+	if bal == null:
+		return 2 + _shop_refreshes
+	return bal.shop_refresh_cost + bal.shop_refresh_cost_step * _shop_refreshes
+
+
+func _on_buff_shop_refresh_requested() -> void:
+	if buff_manager == null or ink_manager == null or battle_manager == null:
+		return
+	if battle_manager.current_phase != BattleManager.Phase.INTER_WAVE:
+		return
+	if not ink_manager.spend(_get_shop_refresh_cost()):
+		return
+	_shop_refreshes += 1
+	_open_buff_shop()
 
 
 func _on_battle_wave_updated(_cur: int, _total: int) -> void:
@@ -953,9 +1015,33 @@ func _sync_wave_hud() -> void:
 	hud.update_wave_intel(battle_manager.get_current_wave_def(), wave_num, battle_manager.get_total_waves(), can_start)
 
 
+func _init_run_lives(stage: StageDef) -> void:
+	if RunState == null or hud == null:
+		return
+	if stage != null and stage.is_tutorial:
+		hud.set_run_lives(0, 0)
+		return
+	if RunState.run_lives < 0:
+		RunState.run_lives = _get_max_lives()
+	hud.set_run_lives(RunState.run_lives, _get_max_lives())
+
+
+func _get_max_lives() -> int:
+	return DataRegistry.balance.run_max_lives if DataRegistry != null and DataRegistry.balance != null else 3
+
+
+## P-01: after a loss only part of the remaining ink carries over.
+func _get_defeat_carry_ink() -> int:
+	var ink := ink_manager.ink if ink_manager != null else 0
+	var ratio := DataRegistry.balance.defeat_ink_ratio if DataRegistry != null and DataRegistry.balance != null else 0.5
+	return floori(float(ink) * ratio)
+
+
 func _on_next_stage_pressed() -> void:
 	if RunState != null:
-		if ink_manager != null:
+		if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.DEFEAT:
+			RunState.run_ink = _get_defeat_carry_ink()
+		elif ink_manager != null:
 			RunState.run_ink = ink_manager.ink
 		RunState.current_stage_index += 1
 		if DataRegistry != null:
@@ -1295,3 +1381,16 @@ func _clear_all_terrain_cells() -> void:
 		draw_layer.erase_cell(c)
 	_terrain_cells.clear()
 	player.refresh_tile_visual()
+
+
+## L-09: the first time the Buff Shop opens in a run (outside tutorials, which
+## teach it themselves), explain how buffs work.
+func _on_buff_shop_visibility_changed() -> void:
+	if hud == null or not hud.buff_shop_view.visible or RunState == null or RunState.buff_shop_intro_seen:
+		return
+	var stage := _resolve_active_stage()
+	if stage != null and stage.is_tutorial:
+		return
+	RunState.buff_shop_intro_seen = true
+	hud.show_dialogue("Buff Shop",
+		"Between waves you can spend ink on one buff. A pattern buff works for any army whose drawing contains the shape on its card, so draw that shape inside a plot before you deploy. Other buffs work right away. Skip if you'd rather save ink.")
