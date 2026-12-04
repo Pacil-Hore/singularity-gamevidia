@@ -47,6 +47,8 @@ var local_cells: Array[Vector2i] = []
 var scar_cells: Array[Vector2i] = []
 var active_patterns: Array[StringName] = []
 var stats: Dictionary = {}
+## Last buff modifiers applied (from BuffManager), reused when the shape changes (erosion).
+var modifiers: Dictionary = {}
 
 var max_hp: float = 10.0
 var current_hp: float = 10.0
@@ -164,8 +166,7 @@ func _physics_process(delta: float) -> void:
 		var prev_pos := global_position
 		global_position += glide_velocity * delta
 		_resolve_arena_bounds(prev_pos)
-		if glide_velocity.length() > 130.0:
-			_check_lasso_slam()
+		_check_lasso_slam()
 		glide_velocity *= exp(-glide_friction * delta)
 		if glide_velocity.length_squared() <= 4.0:
 			glide_velocity = Vector2.ZERO
@@ -249,9 +250,11 @@ func setup(
 	p_patterns: Array[StringName],
 	p_stats: Dictionary,
 	p_initial_hp: float = -1.0,
-	p_scar_cells: Array[Vector2i] = []
+	p_scar_cells: Array[Vector2i] = [],
+	p_modifiers: Dictionary = {}
 ) -> void:
 	army_id = p_army_id
+	modifiers = p_modifiers.duplicate()
 	source_petak_id = p_army_id
 	role_def = p_role
 	local_cells = p_local_cells.duplicate()
@@ -496,7 +499,9 @@ func erode_one_pixel() -> void:
 	var lost_cell: Vector2i = local_cells.pop_back()
 	if not scar_cells.has(lost_cell):
 		scar_cells.append(lost_cell)
-	stats = StatCalculator.compute_stats(local_cells, role_def)
+	# Keep current buffs: recomputing without them would clamp HP to the unbuffed max,
+	# and the follow-up reapply_modifiers() would then add the difference back as free HP.
+	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
 	current_hp = minf(current_hp, max_hp)
 	atk = maxf(1.0, float(stats.get("atk", 1)))
@@ -521,9 +526,13 @@ func _play_attack_lunge(dir: Vector2) -> void:
 		visual.scale = Vector2(1.16, 0.86) * target_scale
 
 
+## Lasso slam (M-01): a fast-gliding army hits each enemy it passes once. Tuning lives in GameBalance.
 func _check_lasso_slam() -> void:
+	var bal: GameBalance = DataRegistry.balance if DataRegistry != null else null
+	if bal == null or glide_velocity.length() <= bal.lasso_slam_min_speed:
+		return
 	var slam_dir := glide_velocity.normalized()
-	var slam_dmg := maxf(2.0, atk * 0.75)
+	var slam_dmg := maxf(bal.lasso_slam_min_damage, atk * bal.lasso_slam_atk_ratio)
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if not (node is EnemyEntity):
 			continue
@@ -533,10 +542,10 @@ func _check_lasso_slam() -> void:
 		var iid := enemy.get_instance_id()
 		if _slam_hit_ids.has(iid):
 			continue
-		if global_position.distance_to(enemy.global_position) <= 34.0:
+		if global_position.distance_to(enemy.global_position) <= bal.lasso_slam_radius_px:
 			_slam_hit_ids[iid] = true
 			if enemy.has_method("apply_knockback"):
-				enemy.apply_knockback(slam_dir * 220.0)
+				enemy.apply_knockback(slam_dir * bal.lasso_slam_knockback_speed)
 			else:
 				enemy.global_position += slam_dir * 18.0
 			enemy.take_damage(slam_dmg)
@@ -549,8 +558,9 @@ func _check_lasso_slam() -> void:
 
 
 ## Updates stats on a live deployed army when buffs change between waves.
-func reapply_modifiers(modifiers: Dictionary) -> void:
+func reapply_modifiers(p_modifiers: Dictionary) -> void:
 	var prev_max := maxf(1.0, max_hp)
+	modifiers = p_modifiers.duplicate()
 	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
 	var gained := maxf(0.0, max_hp - prev_max)

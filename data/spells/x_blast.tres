@@ -8,7 +8,6 @@ id = &"x_blast"
 display_name = "Ink Blast"
 pattern_id = &"spell_blast"
 effect_type = 3
-cost_ink = 0
 cooldown_sec = 5.0
 magnitude = 15.0
 duration_sec = 1.3

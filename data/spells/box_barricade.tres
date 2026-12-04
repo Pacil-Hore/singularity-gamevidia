@@ -8,7 +8,6 @@ id = &"box_barricade"
 display_name = "Box Barricade"
 pattern_id = &"spell_box"
 effect_type = 2
-cost_ink = 0
 cooldown_sec = 5.5
 magnitude = 75.0
 duration_sec = 10.0

@@ -20,6 +20,15 @@ extends Resource
 ## Diagonal adjacency counts as connected for shape helpers (C-09 / D6).
 @export var diagonal_counts_connected: bool = true
 
+@export_group("Lasso Slam")
+## A gliding (released) army slams enemies it passes while faster than this (px/s) (M-01).
+@export var lasso_slam_min_speed: float = 130.0
+@export var lasso_slam_radius_px: float = 34.0
+## Slam damage = max(lasso_slam_min_damage, army ATK * lasso_slam_atk_ratio); each enemy is hit once per glide.
+@export_range(0.0, 3.0, 0.05) var lasso_slam_atk_ratio: float = 0.75
+@export var lasso_slam_min_damage: float = 2.0
+@export var lasso_slam_knockback_speed: float = 220.0
+
 @export_group("Player & Battle")
 @export var player_max_hp: int = 100
 @export_range(0.1, 1.0, 0.05) var battle_draw_time_scale: float = 0.70

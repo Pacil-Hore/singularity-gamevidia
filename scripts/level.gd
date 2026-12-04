@@ -502,16 +502,17 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 	match mode_override:
 		Mode.DRAW:
 			if can_draw(cell):
+				# Every drawn pixel costs ink, battle runes included (design: "spells cost ink").
+				var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
+				if ink_manager != null and not ink_manager.spend(pixel_cost):
+					FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
+					return false
+				draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
 				if petak != null:
-					var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
-					if ink_manager != null and not ink_manager.spend(pixel_cost):
-						FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
-						return false
-					draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
 					petak.set_world_cell_drawn(cell, true)
 				else:
-					# Battle Rune drawing is free & cooldown-gated.
-					draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
+					# Rune pixel: ink is held until cast (spent) or cancel/erase (refunded).
+					_spell_ink_spent += pixel_cost
 					_terrain_cells[cell] = true
 					_scan_spell_zone()
 				player.trigger_draw_kick()
@@ -529,6 +530,10 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 						ink_manager.add(pixel_cost)
 				elif _terrain_cells.has(cell):
 					_terrain_cells.erase(cell)
+					if ink_manager != null and _spell_ink_spent > 0:
+						var refund := mini(_spell_ink_spent, pixel_cost)
+						_spell_ink_spent -= refund
+						ink_manager.add(refund)
 					_scan_spell_zone()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
@@ -713,7 +718,7 @@ func _try_deploy_active_petak() -> void:
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Draw >= 1 pixel first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 	if active_petak.role_def != null and active_petak.role_def.requires_tethered_host and not army_manager.has_host_army_for_guardian():
-		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Deploy a host army first!", Color(0.75, 0.15, 0.15, 1.0))
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Needs an untethered host army!", Color(0.75, 0.15, 0.15, 1.0))
 		return
 
 	var found_patterns := pattern_detector.get_found_patterns(active_petak.petak_id) if pattern_detector != null else ([] as Array[StringName])
@@ -1094,14 +1099,18 @@ func _activate_spell_zone() -> void:
 func _cancel_spell_zone(show_msg: bool = false) -> void:
 	_mouse_rune_painting = -1
 	_clear_all_terrain_cells()
+	var refunded := _spell_ink_spent
 	_spell_ink_spent = 0
+	if refunded > 0 and ink_manager != null:
+		ink_manager.add(refunded)
 	if spell_zone != null and spell_zone.is_active:
 		spell_zone.deactivate()
 		current_mode = _mode_before_spell_zone
 		_sync_battle_slowdown()
 		_sync_rune_bar_highlight()
 		if show_msg and player != null:
-			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Rune Grid Closed", Color(0.2, 0.32, 0.62, 1.0))
+			var msg := "Rune Grid Closed (+%d Ink)" % refunded if refunded > 0 else "Rune Grid Closed"
+			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), msg, Color(0.2, 0.32, 0.62, 1.0))
 
 
 func _scan_spell_zone() -> void:
