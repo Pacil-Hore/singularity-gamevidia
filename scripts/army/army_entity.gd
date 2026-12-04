@@ -210,7 +210,7 @@ func _physics_process(delta: float) -> void:
 		if _heal_pulse_timer >= 1.0:
 			_heal_pulse_timer -= 1.0
 			_perform_medic_heal_pulse()
-		velocity = Vector2.ZERO
+		_move_medic_toward_ally()
 		return
 
 	# Only offensive units (Striker / default) chase & strike enemies automatically.
@@ -383,6 +383,58 @@ func _perform_medic_heal_pulse() -> void:
 
 	if healed_any:
 		_heal_flash_timer = 0.25
+
+
+## R-07: a Medic keeps its heal aura on someone. It follows its tether partner;
+## untethered, the most hurt army (the nearest one if none is hurt); with no
+## other army, the player.
+func _move_medic_toward_ally() -> void:
+	var target := _find_medic_follow_target()
+	if target == null:
+		velocity = Vector2.ZERO
+		return
+	var follow_dist := 36.0
+	if DataRegistry != null and DataRegistry.balance != null:
+		follow_dist = DataRegistry.balance.medic_follow_distance_px
+	var to_target := target.global_position - global_position
+	var dist := to_target.length()
+	if dist <= follow_dist:
+		velocity = Vector2.ZERO
+		return
+	_look_dir = to_target / dist
+	var prev_pos := global_position
+	velocity = _look_dir * move_speed * _speed_boost_mult * time_scale_multiplier
+	move_and_slide()
+	_resolve_arena_bounds(prev_pos)
+
+
+func _find_medic_follow_target() -> Node2D:
+	if tethered_partner != null and is_instance_valid(tethered_partner) and tethered_partner.current_hp > 0.0:
+		return tethered_partner
+	var hurt: ArmyEntity = null
+	var hurt_ratio := 1.0
+	var nearest: ArmyEntity = null
+	var nearest_dist := INF
+	for node in get_tree().get_nodes_in_group("armies"):
+		var ally := node as ArmyEntity
+		if ally == null or ally == self or not is_instance_valid(ally) or not ally.is_deployed or ally.current_hp <= 0.0 or ally.is_medic_role():
+			continue
+		var ratio := ally.current_hp / maxf(1.0, ally.max_hp)
+		if ratio < hurt_ratio:
+			hurt_ratio = ratio
+			hurt = ally
+		var d := global_position.distance_to(ally.global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = ally
+	if hurt != null:
+		return hurt
+	if nearest != null:
+		return nearest
+	for node in get_tree().get_nodes_in_group("player"):
+		if node is Node2D:
+			return node as Node2D
+	return null
 
 
 static func has_medic_in_range(tree: SceneTree, world_pos: Vector2) -> bool:
