@@ -909,6 +909,10 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 			spell_caster.clear_barricades()
 	if manipulation_controller != null and (new_phase == BattleManager.Phase.VICTORY or new_phase == BattleManager.Phase.DEFEAT):
 		manipulation_controller.release_on_phase_change()
+		if manipulation_controller.lassoed_army != null and is_instance_valid(manipulation_controller.lassoed_army):
+			manipulation_controller.lassoed_army.is_lassoed = false
+		manipulation_controller.lassoed_army = null
+		manipulation_controller.process_mode = Node.PROCESS_MODE_DISABLED
 
 	if new_phase == BattleManager.Phase.INTER_WAVE and buff_manager != null:
 		_shop_refreshes = 0

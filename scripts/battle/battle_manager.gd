@@ -347,9 +347,24 @@ func _get_inward_dir(edge: WaveSpawnEntry.Edge) -> Vector2:
 
 func _set_phase(new_phase: Phase) -> void:
 	current_phase = new_phase
+	if new_phase == Phase.VICTORY or new_phase == Phase.DEFEAT:
+		_freeze_battlefield()
 	phase_changed.emit(current_phase)
 	if EventBus != null:
 		EventBus.battle_phase_changed.emit(StringName(Phase.keys()[current_phase]))
+
+
+## B-18: once the stage is won or lost, nothing on the field acts any more.
+## Before this, enemies kept chasing and hitting the player behind the end
+## screen (e.g. after losing to "Out of ink and armies!").
+func _freeze_battlefield() -> void:
+	_pending_spawns.clear()
+	for group: StringName in [&"enemies", &"armies", &"barricades", &"zone_pickups"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if is_instance_valid(node):
+				node.process_mode = Node.PROCESS_MODE_DISABLED
+	if _player != null and is_instance_valid(_player):
+		_player.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 func _try_spawn_zone_pickup() -> void:
