@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="StageDef" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_def.gd" id="1_stage"]
+[ext_resource type="Script" path="res://scripts/data/petak_placement.gd" id="2_petak"]
+[ext_resource type="Script" path="res://scripts/data/wave_def.gd" id="3_wave"]
+[ext_resource type="Script" path="res://scripts/data/wave_spawn_entry.gd" id="4_entry"]
+
+[sub_resource type="Resource" id="Petak_Striker"]
+script = ExtResource("2_petak")
+petak_id = &"army_1"
+role_id = &"striker"
+grid_origin = Vector2i(-12, -3)
+
+[sub_resource type="Resource" id="Petak_Medic"]
+script = ExtResource("2_petak")
+petak_id = &"army_3"
+role_id = &"medic"
+grid_origin = Vector2i(-17, -2)
+
+[sub_resource type="Resource" id="WaveSpawn_Runner"]
+script = ExtResource("4_entry")
+enemy_id = &"line_runner"
+count = 1
+interval_sec = 1.0
+
+[sub_resource type="Resource" id="Wave_Medic"]
+script = ExtResource("3_wave")
+wave_index = 1
+entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawn_Runner")])
+clear_ink_bonus = 5
+
+[resource]
+script = ExtResource("1_stage")
+id = &"tutorial_03"
+stage_index = 0
+display_name = "Tutorial 3: Medic & Tether"
+scene_path = "res://scenes/levels/Tutorial3.tscn"
+starting_ink = 45
+player_spawn_cell = Vector2i(-14, 0)
+petaks = Array[ExtResource("2_petak")]([SubResource("Petak_Striker"), SubResource("Petak_Medic")])
+waves = Array[ExtResource("3_wave")]([SubResource("Wave_Medic")])
+is_tutorial = true
