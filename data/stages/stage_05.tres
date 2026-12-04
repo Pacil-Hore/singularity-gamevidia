@@ -51,7 +51,7 @@ force_gold = false
 script = ExtResource("3_wave")
 wave_index = 1
 entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_w1_1"), SubResource("WaveSpawnEntry_w1_2")])
-clear_ink_bonus = 8
+clear_ink_bonus = 6
 
 [sub_resource type="Resource" id="WaveSpawnEntry_w2_1"]
 script = ExtResource("4_entry")
@@ -75,7 +75,7 @@ force_gold = true
 script = ExtResource("3_wave")
 wave_index = 2
 entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_w2_1"), SubResource("WaveSpawnEntry_w2_2")])
-clear_ink_bonus = 10
+clear_ink_bonus = 8
 
 [sub_resource type="Resource" id="WaveSpawnEntry_w3_1"]
 script = ExtResource("4_entry")
@@ -108,7 +108,7 @@ force_gold = false
 script = ExtResource("3_wave")
 wave_index = 3
 entries = Array[ExtResource("4_entry")]([SubResource("WaveSpawnEntry_w3_1"), SubResource("WaveSpawnEntry_w3_2"), SubResource("WaveSpawnEntry_w3_3")])
-clear_ink_bonus = 20
+clear_ink_bonus = 12
 
 [resource]
 script = ExtResource("1_stage")
