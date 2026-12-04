@@ -39,6 +39,11 @@ extends Resource
 @export_range(0.0, 1.0, 0.05) var max_enemy_slow_ratio: float = 0.30
 @export_range(0.0, 1.0, 0.05) var max_damage_reduction_ratio: float = 0.50
 
+@export_group("Zone Pickups")
+## B-13 neutral-zone pickup payouts.
+@export var pickup_ink_amount: int = 3
+@export var pickup_heal_amount: float = 18.0
+
 @export_group("Audio")
 ## S-01 mixer levels and the code-synthesized draw/erase ticks.
 @export_range(-60.0, 6.0, 0.5) var sfx_bus_volume_db: float = -6.0
