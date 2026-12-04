@@ -185,6 +185,36 @@ func _process(_delta: float) -> void:
 	_update_interact_prompt()
 	_update_nearby_army_inspect()
 	_update_simple_tutorial()
+	_update_objectives()
+
+
+## L-07: rebuilds the HUD checklist from game state, so it stays right whatever
+## order the player does things in. The HUD only redraws when it changes.
+func _update_objectives() -> void:
+	if hud == null:
+		return
+	var phase := battle_manager.current_phase if battle_manager != null else BattleManager.Phase.PREP
+	var items: Array = []
+	match phase:
+		BattleManager.Phase.PREP:
+			var has_army := army_manager != null and not army_manager.get_all_deployed_armies().is_empty()
+			var has_drawn := has_army
+			for petak: PetakPlot in _petaks:
+				if is_instance_valid(petak) and not petak.get_drawn_local_cells().is_empty():
+					has_drawn = true
+					break
+			items.append({"text": "Draw an army in a plot", "done": has_drawn})
+			items.append({"text": "Deploy it: Enter in the plot", "done": has_army})
+			if battle_manager != null:
+				items.append({"text": "Press Start Wave", "done": false})
+		BattleManager.Phase.BATTLE:
+			var left := battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
+			items.append({"text": "Defeat the wave (%d left)" % left, "done": false})
+			items.append({"text": "L lasso, T tether, P rune grid", "note": true})
+		BattleManager.Phase.INTER_WAVE:
+			items.append({"text": "Fix or redeploy your armies", "note": true})
+			items.append({"text": "Press Start Wave (%d/%d)" % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
+	hud.set_objectives(items)
 
 
 func _start_simple_tutorial() -> void:

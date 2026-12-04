@@ -72,6 +72,7 @@ var _selected_army: ArmyEntity
 var _pending_refund: int = 0
 var _tree_paused_before_dialogue: bool = false
 var _is_battle_spells_active: bool = false
+var objective_list: ObjectiveList
 
 
 func _ready() -> void:
@@ -95,6 +96,7 @@ func _ready() -> void:
 	)
 
 	start_wave_button.pressed.connect(func() -> void: start_wave_pressed.emit())
+	_build_objective_list()
 	if hp_heart_icon != null:
 		hp_heart_icon.texture = _build_heart_texture()
 	if hp_badge != null:
@@ -191,6 +193,22 @@ func set_paused(paused: bool) -> void:
 func set_mode(mode_index: int, is_slowed: bool = false) -> void:
 	if mode_switcher != null:
 		mode_switcher.set_mode(mode_index, is_slowed)
+
+
+## L-07: checklist under the ink badge, same badge style.
+func _build_objective_list() -> void:
+	var ink_badge := get_node_or_null("TopLeftBar/InkBadge") as Control
+	if ink_badge == null:
+		return
+	objective_list = ObjectiveList.new()
+	objective_list.add_theme_stylebox_override("panel", ink_badge.get_theme_stylebox("panel"))
+	ink_badge.get_parent().add_child(objective_list)
+	ink_badge.get_parent().move_child(objective_list, ink_badge.get_index() + 1)
+
+
+func set_objectives(items: Array) -> void:
+	if objective_list != null:
+		objective_list.set_items(items)
 
 
 func set_ink(amount: int) -> void:
