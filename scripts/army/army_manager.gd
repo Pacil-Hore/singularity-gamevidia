@@ -167,11 +167,11 @@ func recycle_army(army: ArmyEntity, ink_manager: InkManager) -> int:
 	return refund
 
 
-func find_nearest_army(world_pos: Vector2, max_dist: float = INF) -> ArmyEntity:
+func find_nearest_army(world_pos: Vector2, max_dist: float = INF, exclude: ArmyEntity = null) -> ArmyEntity:
 	var best: ArmyEntity = null
 	var best_dist := max_dist
 	for army: ArmyEntity in get_all_deployed_armies():
-		if army.is_popping:
+		if army.is_popping or army == exclude:
 			continue
 		var d := army.get_interact_distance_to(world_pos)
 		if d <= best_dist:
