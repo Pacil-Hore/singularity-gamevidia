@@ -23,7 +23,7 @@
 
 ## 4. Adding a Role (`data/roles/`) or Spell (`data/spells/`)
 * **Role:** Create a `RoleDef` in `data/roles/<id>.tres` configuring `hp_per_pixel`, `default_petak_size` (or `custom_petak_cells`), `aura_radius_px`, `special_ability_id`, and `requires_tethered_host`.
-* **Spell:** Create a `SpellDef` in `data/spells/<id>.tres` referencing a `&"rune"` `pattern_id`, `effect_type`, `cost_ink`, `cooldown_sec`, `magnitude`, `duration_sec`, and `radius_px`.
+* **Spell:** Create a `SpellDef` in `data/spells/<id>.tres` referencing a `&"rune"` `pattern_id`, `effect_type`, `cooldown_sec`, `magnitude`, `duration_sec`, `radius_px` (plus `short_name` / `bar_order` for the rune bar, and `knockback_speed` for blasts). There is no ink cost field: a rune costs 1 Ink per pixel drawn, so its price is the size of its pattern.
 
 ## 5. Adding a Stage (`data/stages/` + `scenes/levels/`)
 1. Create a `StageDef` in `data/stages/stage_XX.tres` with `stage_index`, `starting_ink`, `petaks` (`PetakPlacement` array supporting custom `override_cells` / `protected_cells`), and `waves` (`WaveDef` / `WaveSpawnEntry`).

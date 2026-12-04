@@ -10,7 +10,6 @@ short_name = "Blast"
 bar_order = 3
 pattern_id = &"spell_blast"
 effect_type = 3
-cost_ink = 5
 cooldown_sec = 5.0
 magnitude = 15.0
 duration_sec = 1.3

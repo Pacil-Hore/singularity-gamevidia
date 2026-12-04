@@ -10,7 +10,6 @@ short_name = "Heal"
 bar_order = 0
 pattern_id = &"spell_plus"
 effect_type = 0
-cost_ink = 4
 cooldown_sec = 4.0
 magnitude = 20.0
 duration_sec = 0.0

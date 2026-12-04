@@ -48,7 +48,7 @@
 * **Manipulation (`ManipulationController`):**
   * **Lasso (`L`):** Grabs nearest army with physical rope lag; releasing imparts air-hockey velocity & friction. Held armies cannot attack (Guardians keep absorbing).
   * **Tether (`T`):** Links two armies (or untethers on repeat); tethered partners follow lassoed armies with spring physics.
-* **Battle Spell Stencils:** Draw `Plus` (Heal), `Bolt` (Speed), or `Box` (Barricade) in world Draw space (`SpellCaster`) during battle at ink cost.
+* **Battle Spell Stencils:** Draw `Plus` (Heal), `Bolt` (Speed), or `Box` (Barricade) in world Draw space (`SpellCaster`) during battle at ink cost: 1 Ink per pixel drawn in the 5x5 spell zone, refunded on cancel, spent on cast (no per-spell cost field).
 * **Gold Enemies & Neutral Zones:**
   * **Gold Enemy:** Glowing animated white-to-gold wave outline; killing within `15s` awards `2x` ink.
   * **Neutral Zones:** `NeutralZone.tscn` reduces incoming damage (`0.65x`) for all entities inside (allies, player, and enemies), placed on `Stage2`–`Stage5`.

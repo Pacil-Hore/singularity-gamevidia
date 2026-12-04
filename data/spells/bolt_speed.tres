@@ -10,7 +10,6 @@ short_name = "Haste"
 bar_order = 1
 pattern_id = &"spell_bolt"
 effect_type = 1
-cost_ink = 3
 cooldown_sec = 5.0
 magnitude = 0.35
 duration_sec = 4.0
