@@ -5,6 +5,8 @@ extends PanelContainer
 
 signal deploy_pressed
 signal repair_scars_pressed
+signal edit_army_pressed(army: ArmyEntity)
+signal recycle_army_pressed(army: ArmyEntity)
 
 @onready var vbox: VBoxContainer = $VBox
 @onready var role_label: Label = $VBox/RoleLabel
@@ -20,6 +22,10 @@ var _pattern_pop_tween: Tween
 var _near_miss_row: HBoxContainer
 var _repair_button: Button
 var _mirror_badge_label: Label
+var _army_actions_box: VBoxContainer
+var _edit_army_button: Button
+var _recycle_army_button: Button
+var _inspected_army: ArmyEntity
 
 
 func _ready() -> void:
@@ -56,6 +62,31 @@ func _ready() -> void:
 		vbox.add_child(_repair_button)
 		vbox.move_child(_repair_button, deploy_button.get_index())
 
+		_army_actions_box = VBoxContainer.new()
+		_army_actions_box.visible = false
+		_army_actions_box.add_theme_constant_override("separation", 3)
+		vbox.add_child(_army_actions_box)
+
+		_edit_army_button = Button.new()
+		_edit_army_button.focus_mode = Control.FOCUS_NONE
+		_edit_army_button.text = "Edit in Petak"
+		_edit_army_button.add_theme_font_size_override("font_size", 11)
+		_edit_army_button.pressed.connect(func() -> void:
+			if is_instance_valid(_inspected_army):
+				edit_army_pressed.emit(_inspected_army)
+		)
+		_army_actions_box.add_child(_edit_army_button)
+
+		_recycle_army_button = Button.new()
+		_recycle_army_button.focus_mode = Control.FOCUS_NONE
+		_recycle_army_button.text = "Recycle (+0 Ink)"
+		_recycle_army_button.add_theme_font_size_override("font_size", 11)
+		_recycle_army_button.pressed.connect(func() -> void:
+			if is_instance_valid(_inspected_army):
+				recycle_army_pressed.emit(_inspected_army)
+		)
+		_army_actions_box.add_child(_recycle_army_button)
+
 
 func show_petak(
 	petak: PetakPlot,
@@ -68,6 +99,9 @@ func show_petak(
 	near_miss_patterns: Array[PatternDef] = [],
 	mirror_draw_on: bool = false
 ) -> void:
+	_inspected_army = null
+	if _army_actions_box != null:
+		_army_actions_box.visible = false
 	if petak == null:
 		visible = false
 		return
@@ -138,12 +172,17 @@ func show_deployed_army(
 	army: ArmyEntity,
 	can_edit: bool,
 	active_subpixel_buffs: Array = [],
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	recycle_refund: int = 0
 ) -> void:
 	if army == null or not is_instance_valid(army):
+		_inspected_army = null
+		if _army_actions_box != null:
+			_army_actions_box.visible = false
 		visible = false
 		return
 
+	_inspected_army = army
 	visible = true
 	var title := army.role_def.display_name if army.role_def != null else String(army.army_id)
 	role_label.text = "%s (Deployed)" % title
@@ -175,8 +214,12 @@ func show_deployed_army(
 		_mirror_badge_label.visible = false
 	_apply_buff_labels(active_buff_labels)
 	deploy_hint_label.visible = true
-	deploy_hint_label.text = "[L] Lasso  [T] Tether\n[E] Edit / Recycle" if can_edit else "[L] Lasso  [T] Tether\nFighting in wave..."
+	deploy_hint_label.text = "[L] Lasso  [T] Tether" if can_edit else "[L] Lasso  [T] Tether\nFighting in wave..."
 	deploy_button.visible = false
+	if _army_actions_box != null:
+		_army_actions_box.visible = can_edit
+	if _recycle_army_button != null:
+		_recycle_army_button.text = "Recycle (+%d Ink)" % recycle_refund
 
 
 func pop_pattern_label() -> void:

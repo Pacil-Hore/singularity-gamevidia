@@ -38,12 +38,6 @@ var is_spell_zone_active: Callable
 @onready var active_buffs_badge: PanelContainer = get_node_or_null("TopLeftBar/ActiveBuffsBadge") as PanelContainer
 @onready var active_buffs_label: Label = get_node_or_null("TopLeftBar/ActiveBuffsBadge/ActiveBuffsLabel") as Label
 
-@onready var army_action_panel: PanelContainer = $ArmyActionPanel
-@onready var army_action_title: Label = $ArmyActionPanel/VBox/TitleLabel
-@onready var army_edit_button: Button = $ArmyActionPanel/VBox/EditButton
-@onready var army_recycle_button: Button = $ArmyActionPanel/VBox/RecycleButton
-@onready var army_cancel_button: Button = $ArmyActionPanel/VBox/CancelButton
-
 @onready var recycle_confirm_panel: PanelContainer = $RecycleConfirmPanel
 @onready var recycle_message_label: Label = $RecycleConfirmPanel/VBox/MessageLabel
 @onready var recycle_confirm_button: Button = $RecycleConfirmPanel/VBox/Buttons/ConfirmButton
@@ -70,6 +64,7 @@ var _on_dialogue_closed: Callable
 var _dialogue_queue: Array = []
 var _selected_army: ArmyEntity
 var _pending_refund: int = 0
+var _inspected_refund: int = 0
 var _tree_paused_before_dialogue: bool = false
 var _is_battle_spells_active: bool = false
 
@@ -77,7 +72,6 @@ var _is_battle_spells_active: bool = false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_dialogue_panel.visible = false
-	army_action_panel.visible = false
 	recycle_confirm_panel.visible = false
 	end_screen_panel.visible = false
 	if rune_bar_panel != null:
@@ -87,6 +81,13 @@ func _ready() -> void:
 	stat_preview_panel.deploy_pressed.connect(func() -> void: deploy_pressed.emit())
 	if stat_preview_panel.has_signal("repair_scars_pressed"):
 		stat_preview_panel.repair_scars_pressed.connect(func() -> void: repair_scars_requested.emit())
+	stat_preview_panel.edit_army_pressed.connect(func(army: ArmyEntity) -> void:
+		if army != null and is_instance_valid(army):
+			army_recall_requested.emit(army)
+	)
+	stat_preview_panel.recycle_army_pressed.connect(func(army: ArmyEntity) -> void:
+		show_recycle_confirm(army, _inspected_refund)
+	)
 	buff_shop_view.purchase_requested.connect(func(b: BuffDef, ok: bool) -> void: buff_purchase_requested.emit(b, ok))
 	buff_shop_view.shop_closed.connect(func() -> void:
 		_sync_wave_intel_modal_visibility()
@@ -114,9 +115,6 @@ func _ready() -> void:
 		set_paused(false)
 		title_screen_pressed.emit()
 	)
-	army_edit_button.pressed.connect(_on_edit_pressed)
-	army_recycle_button.pressed.connect(_on_recycle_pressed)
-	army_cancel_button.pressed.connect(close_army_modals)
 	recycle_confirm_button.pressed.connect(_on_recycle_confirmed_pressed)
 	recycle_cancel_button.pressed.connect(close_army_modals)
 
@@ -156,7 +154,6 @@ func _input(event: InputEvent) -> void:
 		and not pause_panel.visible
 		and not buff_shop_view.visible
 		and not end_screen_panel.visible
-		and not army_action_panel.visible
 		and not recycle_confirm_panel.visible
 	):
 		wave_intel_panel.toggle_collapsed()
@@ -166,7 +163,7 @@ func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
-	if army_action_panel.visible or recycle_confirm_panel.visible:
+	if recycle_confirm_panel.visible:
 		close_army_modals()
 	elif buff_shop_view.is_overwrite_open():
 		buff_shop_view.cancel_overwrite()
@@ -244,7 +241,6 @@ func _sync_wave_intel_modal_visibility() -> void:
 		or buff_shop_view.visible
 		or end_screen_panel.visible
 		or pause_panel.visible
-		or army_action_panel.visible
 		or recycle_confirm_panel.visible
 	)
 	if wave_intel_panel != null:
@@ -336,32 +332,34 @@ func show_deployed_army_preview(
 	army: ArmyEntity,
 	can_edit: bool,
 	active_subpixel_buffs: Array = [],
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	recycle_refund: int = 0
 ) -> void:
-	stat_preview_panel.show_deployed_army(army, can_edit, active_subpixel_buffs, active_buff_labels)
+	_inspected_refund = recycle_refund
+	stat_preview_panel.show_deployed_army(army, can_edit, active_subpixel_buffs, active_buff_labels, recycle_refund)
 
 
 func pop_pattern_label() -> void:
 	stat_preview_panel.pop_pattern_label()
 
 
-func show_army_actions(army: ArmyEntity, recycle_refund: int) -> void:
+func show_recycle_confirm(army: ArmyEntity, recycle_refund: int) -> void:
 	if army == null or not is_instance_valid(army):
 		return
 	_selected_army = army
 	_pending_refund = recycle_refund
 	var role_name := army.role_def.display_name if army.role_def != null else String(army.army_id)
-	army_action_title.text = "%s (%d px)" % [role_name, army.get_pixel_count()]
-	army_recycle_button.text = "Recycle (+%d Ink)" % recycle_refund
-	recycle_confirm_panel.visible = false
-	army_action_panel.visible = true
+	var msg := "Recycle %s (%d px) for +%d Ink?" % [role_name, army.get_pixel_count(), _pending_refund]
+	if army.tethered_partner != null and is_instance_valid(army.tethered_partner) and army.tethered_partner.is_guardian_role():
+		msg += "\nWarning: Will orphan your Guardian!"
+	recycle_message_label.text = msg
+	recycle_confirm_panel.visible = true
 	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
 
 
 func close_army_modals() -> void:
-	var was_open := army_action_panel.visible or recycle_confirm_panel.visible
-	army_action_panel.visible = false
+	var was_open := recycle_confirm_panel.visible
 	recycle_confirm_panel.visible = false
 	_selected_army = null
 	_sync_wave_intel_modal_visibility()
@@ -395,26 +393,6 @@ func _display_dialogue_line(speaker: String, text: String, on_closed: Callable) 
 	_dialogue_panel.visible = true
 	_sync_wave_intel_modal_visibility()
 	dialogue_opened.emit()
-
-
-func _on_edit_pressed() -> void:
-	var army := _selected_army
-	close_army_modals()
-	if army != null and is_instance_valid(army):
-		army_recall_requested.emit(army)
-
-
-func _on_recycle_pressed() -> void:
-	if _selected_army == null or not is_instance_valid(_selected_army):
-		close_army_modals()
-		return
-	var role_name := _selected_army.role_def.display_name if _selected_army.role_def != null else String(_selected_army.army_id)
-	var msg := "Recycle %s (%d px) for +%d Ink?" % [role_name, _selected_army.get_pixel_count(), _pending_refund]
-	if _selected_army.tethered_partner != null and is_instance_valid(_selected_army.tethered_partner) and _selected_army.tethered_partner.is_guardian_role():
-		msg += "\nWarning: Will orphan your Guardian!"
-	recycle_message_label.text = msg
-	army_action_panel.visible = false
-	recycle_confirm_panel.visible = true
 
 
 func _on_recycle_confirmed_pressed() -> void:

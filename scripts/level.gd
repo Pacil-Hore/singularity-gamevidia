@@ -60,7 +60,7 @@ var _arena_bounds: Rect2 = Rect2()
 var _interact_prompt: Node2D
 var _current_interact_target: Node2D
 var _petaks: Array[PetakPlot] = []
-var _nearby_inspect_army: ArmyEntity = null
+var _inspected_army: ArmyEntity = null
 var _known_patterns_by_petak: Dictionary = {}
 var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
@@ -183,7 +183,7 @@ func _process(_delta: float) -> void:
 	if _get_effective_mode() != _last_effective_mode:
 		_sync_battle_slowdown()
 	_update_interact_prompt()
-	_update_nearby_army_inspect()
+	_update_army_inspect()
 	_update_simple_tutorial()
 
 
@@ -377,10 +377,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			manipulation_controller.toggle_tether()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("interact") and controls_free:
-		if _current_interact_target is ArmyEntity:
-			var army := _current_interact_target as ArmyEntity
-			var refund := ink_manager.get_recycle_refund(army.get_pixel_count()) if ink_manager != null else 0
-			hud.show_army_actions(army, refund)
+		if _inspected_army != null and (_current_interact_target == null or _inspected_army == _current_interact_target):
+			_inspected_army = null
+			_refresh_stat_preview()
+			get_viewport().set_input_as_handled()
+		elif _current_interact_target is ArmyEntity:
+			_inspected_army = _current_interact_target as ArmyEntity
+			_refresh_stat_preview()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("mode_walk") and controls_free:
 		_set_mode(Mode.WALK)
@@ -699,37 +702,30 @@ func _refresh_stat_preview() -> void:
 	if hud == null:
 		return
 	hud.set_active_buffs_summary(buff_manager.get_active_global_hud_summary() if buff_manager != null else "")
+	if _inspected_army != null and is_instance_valid(_inspected_army):
+		var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
+		var rid := _inspected_army.role_def.id if _inspected_army.role_def != null else &""
+		var inspect_mods := buff_manager.get_modifiers_for_army(rid, _inspected_army.active_patterns) if buff_manager != null else {}
+		var refund := ink_manager.get_recycle_refund(_inspected_army.get_pixel_count()) if ink_manager != null else 0
+		hud.show_deployed_army_preview(
+			_inspected_army,
+			can_edit,
+			inspect_mods.get("active_subpixel_buffs", []),
+			inspect_mods.get("active_labels", PackedStringArray()),
+			refund
+		)
+		_refresh_near_miss_overlay()
+		return
+
 	if active_petak == null:
-		if _nearby_inspect_army != null and is_instance_valid(_nearby_inspect_army):
-			var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
-			var rid := _nearby_inspect_army.role_def.id if _nearby_inspect_army.role_def != null else &""
-			var nearby_mods := buff_manager.get_modifiers_for_army(rid, _nearby_inspect_army.active_patterns) if buff_manager != null else {}
-			hud.show_deployed_army_preview(
-				_nearby_inspect_army,
-				can_edit,
-				nearby_mods.get("active_subpixel_buffs", []),
-				nearby_mods.get("active_labels", PackedStringArray())
-			)
-			_refresh_near_miss_overlay()
-			return
 		hud.update_stat_preview(null, {})
 		_refresh_near_miss_overlay()
 		return
 
 	if army_manager != null and army_manager.has_deployed_army(active_petak.petak_id):
-		var deployed_army := army_manager.get_deployed_army(active_petak.petak_id)
-		if deployed_army != null:
-			var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
-			var rid := deployed_army.role_def.id if deployed_army.role_def != null else &""
-			var deployed_mods := buff_manager.get_modifiers_for_army(rid, deployed_army.active_patterns) if buff_manager != null else {}
-			hud.show_deployed_army_preview(
-				deployed_army,
-				can_edit,
-				deployed_mods.get("active_subpixel_buffs", []),
-				deployed_mods.get("active_labels", PackedStringArray())
-			)
-			_refresh_near_miss_overlay()
-			return
+		hud.update_stat_preview(null, {})
+		_refresh_near_miss_overlay()
+		return
 
 	var cells := active_petak.get_drawn_local_cells()
 	var found := pattern_detector.get_found_patterns(active_petak.petak_id) if pattern_detector != null else ([] as Array[StringName])
@@ -806,6 +802,8 @@ func _on_army_recall_requested(army: ArmyEntity) -> void:
 	var petak := find_petak_by_id(army.source_petak_id)
 	if petak == null:
 		return
+	if _inspected_army == army:
+		_inspected_army = null
 	_suppress_pop_for_petak[petak.petak_id] = true
 	if army_manager.recall_army_to_petak(army, petak, draw_layer, draw_source_id, draw_atlas_coords):
 		player.refresh_tile_visual()
@@ -815,6 +813,8 @@ func _on_army_recall_requested(army: ArmyEntity) -> void:
 func _on_lasso_recall_requested(army: ArmyEntity, petak: PetakPlot) -> void:
 	if army_manager == null or army == null or not is_instance_valid(army) or petak == null:
 		return
+	if _inspected_army == army:
+		_inspected_army = null
 	_suppress_pop_for_petak[petak.petak_id] = true
 	if army_manager.recall_army_to_petak(army, petak, draw_layer, draw_source_id, draw_atlas_coords):
 		player.refresh_tile_visual()
@@ -824,6 +824,8 @@ func _on_lasso_recall_requested(army: ArmyEntity, petak: PetakPlot) -> void:
 func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 	if army_manager == null or army == null or not is_instance_valid(army):
 		return
+	if _inspected_army == army:
+		_inspected_army = null
 	var pos := army.global_position
 	var refund := army_manager.recycle_army(army, ink_manager)
 	FloatingText.spawn(self, pos + Vector2(0.0, -24.0), "+%d Ink (Recycled)" % refund, Color(0.08, 0.35, 0.14, 1.0))
@@ -831,6 +833,8 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 
 
 func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
+	_inspected_army = null
+	_refresh_stat_preview()
 	_sync_wave_hud()
 	_sync_battle_slowdown()
 	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
@@ -1107,8 +1111,6 @@ func _update_interact_prompt() -> void:
 func _find_best_interact_target() -> Node2D:
 	if player == null or bool(player.get("controls_locked")):
 		return null
-	if battle_manager != null and not battle_manager.is_prep_or_inter_wave():
-		return null
 	var best_target: Node2D = null
 	var best_dist: float = INF
 	for node in get_tree().get_nodes_in_group("armies"):
@@ -1124,16 +1126,19 @@ func _find_best_interact_target() -> Node2D:
 	return best_target
 
 
-func _update_nearby_army_inspect() -> void:
-	if active_petak != null or player == null or army_manager == null:
-		_nearby_inspect_army = null
+func _update_army_inspect() -> void:
+	if _inspected_army == null:
 		return
-	var nearest := army_manager.find_nearest_army(player.global_position, 48.0)
-	if nearest != _nearby_inspect_army:
-		_nearby_inspect_army = nearest
+	if (
+		not is_instance_valid(_inspected_army)
+		or not _inspected_army.can_interact()
+		or player == null
+		or _inspected_army.get_interact_distance_to(player.global_position) > _inspected_army.interact_range
+	):
+		_inspected_army = null
 		_refresh_stat_preview()
-	elif _nearby_inspect_army != null and is_instance_valid(_nearby_inspect_army):
-		_refresh_stat_preview()
+		return
+	_refresh_stat_preview()
 
 
 func _activate_spell_zone() -> void:
