@@ -30,6 +30,7 @@ var is_spell_zone_active: Callable
 @onready var hp_heart_icon: TextureRect = $TopLeftBar/TopRow/HPBadge/HBox/HeartIcon
 @onready var hp_label: Label = $TopLeftBar/TopRow/HPBadge/HBox/HPLabel
 @onready var wave_label: Label = $TopCenterBar/WaveBadge/WaveLabel
+@onready var world_label: Label = $TopCenterBar/WorldLabel
 @onready var start_wave_button: Button = $TopCenterBar/StartWaveButton
 
 @onready var stat_preview_panel: StatPreviewPanel = $StatPreviewPanel
@@ -45,6 +46,7 @@ var is_spell_zone_active: Callable
 
 @onready var end_screen_panel: PanelContainer = $EndScreenPanel
 @onready var end_title_label: Label = $EndScreenPanel/VBox/TitleLabel
+@onready var end_subtitle_label: Label = $EndScreenPanel/VBox/SubtitleLabel
 @onready var end_summary_label: Label = $EndScreenPanel/VBox/SummaryLabel
 @onready var end_next_button: Button = $EndScreenPanel/VBox/NextStageButton
 @onready var end_retry_button: Button = $EndScreenPanel/VBox/RetryButton
@@ -277,7 +279,7 @@ func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visib
 func _sync_wave_intel_modal_visibility() -> void:
 	var blocked: bool = (
 		_dialogue_panel.visible
-		or buff_shop_view.visible
+		or buff_shop_view.is_any_open()
 		or end_screen_panel.visible
 		or pause_panel.visible
 		or recycle_confirm_panel.visible
@@ -305,17 +307,36 @@ func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}, reco
 	_sync_wave_intel_modal_visibility()
 
 
-func show_end_screen(victory: bool, summary: String, has_next_stage: bool = false, is_tutorial: bool = false) -> void:
+func set_world_header(world_index: int) -> void:
+	if world_label != null:
+		world_label.text = "World %d" % world_index
+
+
+func show_end_screen(
+	victory: bool,
+	summary: String,
+	has_next_stage: bool = false,
+	is_tutorial: bool = false,
+	true_victory: bool = false
+) -> void:
 	close_buff_shop()
-	end_title_label.text = "Victory!" if victory else "Defeat"
+	end_title_label.text = "TRUE VICTORY!" if true_victory else ("Victory!" if victory else "Defeat")
+	end_subtitle_label.visible = false
 	end_summary_label.text = summary
-	end_next_button.visible = victory and has_next_stage
+	end_next_button.visible = victory and (has_next_stage or true_victory)
 	end_tutorial_stages_button.visible = victory and is_tutorial
 	end_tutorial_stages_button.text = "Back to Title"
+	if RunState != null and victory and not is_tutorial:
+		if RunState.current_stage_index >= 3 and RunState.current_world_index < 3:
+			end_next_button.text = "Return to Menu (Win +1)"
+			end_subtitle_label.text = "World %d Cleared!" % RunState.current_world_index
+			end_subtitle_label.visible = true
+		elif true_victory:
+			end_next_button.text = "Return to Title"
 	if is_tutorial:
 		end_retry_button.text = "Retry Tutorial"
 	else:
-		end_retry_button.text = "Play Again (Stage 1)" if (victory and not has_next_stage) else "Retry Stage"
+		end_retry_button.text = "Retry Stage"
 	end_screen_panel.visible = true
 	_sync_wave_intel_modal_visibility()
 	call_deferred("_fit_end_screen_to_content")

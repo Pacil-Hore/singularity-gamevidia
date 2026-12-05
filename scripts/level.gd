@@ -8,6 +8,7 @@ enum Mode { WALK, DRAW, ERASE }
 
 const InteractPromptScript := preload("res://scripts/interact_prompt.gd")
 const PetakPlotScene := preload("res://scenes/world/PetakPlot.tscn")
+const STAGES_PER_WORLD := 3
 
 @export_group("Stage")
 @export var stage_def_override: StageDef
@@ -128,9 +129,13 @@ func _ready() -> void:
 
 	if ink_manager != null:
 		if active_stage != null:
-			var carry := RunState.run_ink if (RunState != null and RunState.run_ink >= 0) else 0
+			var carry := RunState.run_ink if RunState != null else 0
+			if RunState != null:
+				RunState.stage_start_ink_snapshot = carry
 			ink_manager.reset(carry + active_stage.starting_ink)
 		hud.set_ink(ink_manager.ink)
+	if hud != null and RunState != null:
+		hud.set_world_header(RunState.current_world_index)
 
 	if player.has_signal("hp_changed"):
 		player.hp_changed.connect(func(cur: float, mx: float) -> void: hud.set_player_hp(cur, mx))
@@ -372,6 +377,16 @@ func _on_tutorial_stages_pressed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	var key_event := event as InputEventKey
+	if key_event != null and key_event.pressed and not key_event.echo and key_event.keycode == KEY_F9:
+		if RunState != null:
+			RunState.current_world_index = (RunState.current_world_index % 3) + 1
+			if hud != null:
+				hud.set_world_header(RunState.current_world_index)
+			print("Active world: %d" % RunState.current_world_index)
+		get_viewport().set_input_as_handled()
+		return
+
 	var controls_free: bool = not bool(player.get("controls_locked"))
 	var mb := event as InputEventMouseButton
 	var toggle_zone := event.is_action_pressed("spell_zone") or (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT)
@@ -690,12 +705,11 @@ func _resolve_active_stage() -> StageDef:
 
 
 func _has_next_stage() -> bool:
-	if DataRegistry == null or RunState == null:
+	if RunState == null:
 		return false
-	for s: StageDef in DataRegistry.get_ordered_stages():
-		if not s.is_tutorial and s.stage_index > RunState.current_stage_index:
-			return true
-	return false
+	if RunState.current_stage_index < STAGES_PER_WORLD:
+		return true
+	return RunState.current_stage_index >= STAGES_PER_WORLD and RunState.current_world_index < 3
 
 
 func _init_petaks(stage: StageDef = null) -> void:
@@ -898,6 +912,8 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		if is_tutorial:
 			hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], false, true)
 			return
+		if RunState != null and RunState.current_stage_index >= STAGES_PER_WORLD:
+			RunState.win_count += 1
 		var start_ink := active_stage.starting_ink if active_stage != null else 0
 		var integrity_star: bool = (
 			battle_manager.armies_lost == 0
@@ -915,6 +931,11 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 			remaining_ink,
 		]
 		var has_next := _has_next_stage()
+		var true_victory := (
+			RunState != null
+			and RunState.current_stage_index >= STAGES_PER_WORLD
+			and RunState.current_world_index >= 3
+		)
 		if not has_next:
 			var outro_lines := [
 				{"speaker": "Being of Light", "text": "The clutter falls away... Only pure primitives remain."},
@@ -922,7 +943,7 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 				{"speaker": "Being of Light", "text": "Well done. Until the next Singularity."},
 			]
 			hud.show_dialogue_sequence(outro_lines, func() -> void:
-				hud.show_end_screen(true, summary, false, false)
+				hud.show_end_screen(true, summary, false, false, true_victory)
 			)
 		else:
 			hud.show_end_screen(true, summary, true, false)
@@ -955,6 +976,16 @@ func _sync_wave_hud() -> void:
 
 func _on_next_stage_pressed() -> void:
 	if RunState != null:
+		if RunState.current_stage_index >= STAGES_PER_WORLD:
+			if RunState.current_world_index < 3:
+				RunState.current_world_index += 1
+				RunState.current_stage_index = 1
+				RunState.run_ink = 0
+			else:
+				RunState.reset_full_cycle()
+			await SceneTransition.change_scene_to_file(title_screen_scene)
+			return
+
 		if ink_manager != null:
 			RunState.run_ink = ink_manager.ink
 		RunState.current_stage_index += 1
@@ -967,22 +998,20 @@ func _on_next_stage_pressed() -> void:
 
 
 func _on_retry_pressed() -> void:
-	if RunState != null and battle_manager != null and battle_manager.current_phase == BattleManager.Phase.VICTORY:
+	if RunState != null:
 		if stage_def_override != null and stage_def_override.is_tutorial:
 			await SceneTransition.reload_current_scene()
 			return
-		RunState.reset_run()
-		if DataRegistry != null:
-			var first := DataRegistry.get_stage(&"stage_01")
-			if first != null and not first.scene_path.is_empty():
-				await SceneTransition.change_scene_to_file(first.scene_path)
-				return
+		RunState.run_ink = RunState.stage_start_ink_snapshot
 	await SceneTransition.reload_current_scene()
 
 
 func _on_title_screen_pressed() -> void:
 	if RunState != null:
-		RunState.reset_run()
+		if RunState.current_world_index >= 3 and RunState.current_stage_index >= STAGES_PER_WORLD:
+			RunState.reset_full_cycle()
+		else:
+			RunState.reset_run()
 	if not title_screen_scene.is_empty():
 		await SceneTransition.change_scene_to_file(title_screen_scene)
 
