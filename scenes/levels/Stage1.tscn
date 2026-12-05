@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://scenes/world/PetakPlot.tscn" id="9_petak_plot"]
 [ext_resource type="Resource" path="res://data/roles/striker.tres" id="10_striker_role"]
 [ext_resource type="Resource" path="res://data/roles/guardian.tres" id="11_guardian_role"]
+[ext_resource type="PackedScene" path="res://scenes/world/NeutralZone.tscn" id="21_neutral_zone"]
 
 [node name="Stage1" instance=ExtResource("1_base")]
 stage_def_override = ExtResource("2_stage_def")
@@ -18,6 +19,22 @@ role_def = ExtResource("10_striker_role")
 position = Vector2(-384, 96)
 petak_id = &"army_2"
 role_def = ExtResource("11_guardian_role")
+
+[node name="NeutralZoneTopLeft" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(-448, -192)
+zone_size_tiles = Vector2i(3, 2)
+
+[node name="NeutralZoneTopRight" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(448, -192)
+zone_size_tiles = Vector2i(3, 2)
+
+[node name="NeutralZoneBottomLeft" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(-448, 192)
+zone_size_tiles = Vector2i(3, 2)
+
+[node name="NeutralZoneBottomRight" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(448, 192)
+zone_size_tiles = Vector2i(3, 2)
 
 [node name="BattleManager" parent="." index="12"]
 stage_def = ExtResource("2_stage_def")
