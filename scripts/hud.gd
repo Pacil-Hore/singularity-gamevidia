@@ -58,11 +58,23 @@ signal buff_shop_closed
 @onready var _dialogue_panel: PanelContainer = $DialoguePanel
 @onready var _speaker_label: Label = $DialoguePanel/VBox/SpeakerLabel
 @onready var _body_label: Label = $DialoguePanel/VBox/BodyLabel
+@onready var _dialogue_hint_label: Label = $DialoguePanel/VBox/HintLabel
 
 var _on_dialogue_closed: Callable
+<<<<<<< Updated upstream
 var _selected_army: ArmyEntity
 var _pending_refund: int = 0
 var _tree_paused_before_dialogue: bool = false
+=======
+var _dialogue_queue: Array = []
+@export_range(10.0, 120.0, 1.0) var dialogue_chars_per_second: float = 42.0
+var _dialogue_char_accumulator: float = 0.0
+var _selected_army: ArmyEntity
+var _pending_refund: int = 0
+var _inspected_refund: int = 0
+var _is_battle_spells_active: bool = false
+var objective_list: ObjectiveList
+>>>>>>> Stashed changes
 
 
 func _ready() -> void:
@@ -111,6 +123,22 @@ func _ready() -> void:
 	)
 
 
+func _process(delta: float) -> void:
+	if not _dialogue_panel.visible or not _dialogue_is_typing():
+		return
+	_dialogue_char_accumulator += delta * dialogue_chars_per_second
+	var chars_to_reveal := int(_dialogue_char_accumulator)
+	if chars_to_reveal <= 0:
+		return
+	_dialogue_char_accumulator -= float(chars_to_reveal)
+	_body_label.visible_characters = mini(
+		_body_label.visible_characters + chars_to_reveal,
+		_body_label.get_total_character_count()
+	)
+	if not _dialogue_is_typing():
+		_dialogue_hint_label.text = "[Space / Click]"
+
+
 func _input(event: InputEvent) -> void:
 	if _dialogue_panel.visible:
 		var mb := event as InputEventMouseButton
@@ -121,6 +149,9 @@ func _input(event: InputEvent) -> void:
 		)
 		if dismiss:
 			get_viewport().set_input_as_handled()
+			if _dialogue_is_typing():
+				_reveal_dialogue_line()
+				return
 			_close_dialogue()
 		return
 
@@ -270,14 +301,43 @@ func close_army_modals() -> void:
 
 
 func show_dialogue(speaker: String, text: String, on_closed: Callable = Callable()) -> void:
+<<<<<<< Updated upstream
 	if not _dialogue_panel.visible:
 		_tree_paused_before_dialogue = get_tree().paused
 		get_tree().paused = true
+=======
+	_dialogue_queue.clear()
+	_display_dialogue_line(speaker, text, on_closed)
+
+
+## Displays multi-line scripted dialogue sequentially before resuming gameplay (N-03).
+func show_dialogue_sequence(lines: Array, on_finished: Callable = Callable()) -> void:
+	if lines.is_empty():
+		if on_finished.is_valid():
+			on_finished.call()
+		return
+	_dialogue_queue = lines.duplicate()
+	var first: Dictionary = _dialogue_queue.pop_front()
+	_display_dialogue_line(String(first.get("speaker", "")), String(first.get("text", "")), on_finished)
+
+
+func _display_dialogue_line(speaker: String, text: String, on_closed: Callable) -> void:
+	var was_visible := _dialogue_panel.visible
+>>>>>>> Stashed changes
 	_on_dialogue_closed = on_closed
 	_speaker_label.text = speaker
 	_body_label.text = text
+	_body_label.visible_characters = 0
+	_dialogue_char_accumulator = 0.0
+	_dialogue_hint_label.text = "[Space / Click] Skip"
 	_dialogue_panel.visible = true
+<<<<<<< Updated upstream
 	dialogue_opened.emit()
+=======
+	_sync_wave_intel_modal_visibility()
+	if not was_visible:
+		dialogue_opened.emit()
+>>>>>>> Stashed changes
 
 
 func _on_edit_pressed() -> void:
@@ -310,10 +370,37 @@ func _on_recycle_confirmed_pressed() -> void:
 func _close_dialogue() -> void:
 	if not _dialogue_panel.visible:
 		return
+<<<<<<< Updated upstream
 	_dialogue_panel.visible = false
 	get_tree().paused = _tree_paused_before_dialogue
+=======
+	if not _dialogue_queue.is_empty():
+		var next_line: Dictionary = _dialogue_queue.pop_front()
+		_speaker_label.text = String(next_line.get("speaker", ""))
+		_set_dialogue_line_text(String(next_line.get("text", "")))
+		return
+	_dialogue_panel.visible = false
+	_sync_wave_intel_modal_visibility()
+>>>>>>> Stashed changes
 	var cb := _on_dialogue_closed
 	_on_dialogue_closed = Callable()
 	dialogue_closed.emit()
 	if cb.is_valid():
 		cb.call()
+
+
+func _dialogue_is_typing() -> bool:
+	return _body_label.visible_characters < _body_label.get_total_character_count()
+
+
+func _reveal_dialogue_line() -> void:
+	_body_label.visible_characters = _body_label.get_total_character_count()
+	_dialogue_char_accumulator = 0.0
+	_dialogue_hint_label.text = "[Space / Click]"
+
+
+func _set_dialogue_line_text(text: String) -> void:
+	_body_label.text = text
+	_body_label.visible_characters = 0
+	_dialogue_char_accumulator = 0.0
+	_dialogue_hint_label.text = "[Space / Click] Skip"
