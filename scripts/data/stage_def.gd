@@ -13,3 +13,6 @@ extends Resource
 ## World-space or tile-space neutral zones (interpreted in grid tile coordinates).
 @export var neutral_zone_rects: Array[Rect2i] = []
 @export var is_tutorial: bool = false
+## When true, every between-wave shop roll includes at least one compatible pattern buff
+## (a buff with a pattern_id), e.g. for a tutorial lesson that asks the player to buy one.
+@export var guarantee_pattern_buff_offer: bool = false

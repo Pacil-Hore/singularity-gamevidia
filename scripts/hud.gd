@@ -16,25 +16,27 @@ signal army_recall_requested(army: ArmyEntity)
 signal army_recycle_confirmed(army: ArmyEntity)
 signal buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool)
 signal buff_shop_closed
+signal cancel_spell_zone_requested
+signal repair_scars_requested
+signal mode_selected(mode_index: int)
 
-@export var label_prefix: String = "Mode: "
-@export var mode_names: PackedStringArray = ["Walk", "Draw", "Erase"]
+var is_spell_zone_active: Callable
+
 @export var ink_prefix: String = "Ink: "
 
-@onready var mode_label: Label = $TopLeftBar/ModeBadge/ModeLabel
+@onready var mode_switcher: ModeSwitcher = $TopLeftBar/TopRow/ModeSwitcher
 @onready var ink_label: Label = $TopLeftBar/InkBadge/InkLabel
-@onready var hp_label: Label = $TopLeftBar/HPBadge/HPLabel
+@onready var hp_badge: PanelContainer = $TopLeftBar/TopRow/HPBadge
+@onready var hp_heart_icon: TextureRect = $TopLeftBar/TopRow/HPBadge/HBox/HeartIcon
+@onready var hp_label: Label = $TopLeftBar/TopRow/HPBadge/HBox/HPLabel
 @onready var wave_label: Label = $TopCenterBar/WaveBadge/WaveLabel
 @onready var start_wave_button: Button = $TopCenterBar/StartWaveButton
 
 @onready var stat_preview_panel: StatPreviewPanel = $StatPreviewPanel
 @onready var buff_shop_view: BuffShopView = $BuffShopPanel
-
-@onready var army_action_panel: PanelContainer = $ArmyActionPanel
-@onready var army_action_title: Label = $ArmyActionPanel/VBox/TitleLabel
-@onready var army_edit_button: Button = $ArmyActionPanel/VBox/EditButton
-@onready var army_recycle_button: Button = $ArmyActionPanel/VBox/RecycleButton
-@onready var army_cancel_button: Button = $ArmyActionPanel/VBox/CancelButton
+@onready var wave_intel_panel: WaveIntelPanel = get_node_or_null("WaveIntelPanel") as WaveIntelPanel
+@onready var active_buffs_badge: PanelContainer = get_node_or_null("TopLeftBar/ActiveBuffsBadge") as PanelContainer
+@onready var active_buffs_label: Label = get_node_or_null("TopLeftBar/ActiveBuffsBadge/ActiveBuffsLabel") as Label
 
 @onready var recycle_confirm_panel: PanelContainer = $RecycleConfirmPanel
 @onready var recycle_message_label: Label = $RecycleConfirmPanel/VBox/MessageLabel
@@ -48,8 +50,7 @@ signal buff_shop_closed
 @onready var end_retry_button: Button = $EndScreenPanel/VBox/RetryButton
 @onready var end_tutorial_stages_button: Button = $EndScreenPanel/VBox/TutorialStagesButton
 
-@onready var spell_bar_panel: PanelContainer = $SpellBarPanel
-@onready var spell_bar_label: Label = $SpellBarPanel/SpellBarLabel
+@onready var rune_bar_panel: RuneBarPanel = get_node_or_null("SpellBarPanel") as RuneBarPanel
 @onready var pause_panel: PanelContainer = $PausePanel
 @onready var pause_resume_button: Button = $PausePanel/VBox/ResumeButton
 @onready var pause_restart_button: Button = $PausePanel/VBox/RestartButton
@@ -61,11 +62,6 @@ signal buff_shop_closed
 @onready var _dialogue_hint_label: Label = $DialoguePanel/VBox/HintLabel
 
 var _on_dialogue_closed: Callable
-<<<<<<< Updated upstream
-var _selected_army: ArmyEntity
-var _pending_refund: int = 0
-var _tree_paused_before_dialogue: bool = false
-=======
 var _dialogue_queue: Array = []
 @export_range(10.0, 120.0, 1.0) var dialogue_chars_per_second: float = 42.0
 var _dialogue_char_accumulator: float = 0.0
@@ -74,26 +70,43 @@ var _pending_refund: int = 0
 var _inspected_refund: int = 0
 var _is_battle_spells_active: bool = false
 var objective_list: ObjectiveList
->>>>>>> Stashed changes
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_dialogue_panel.visible = false
-	army_action_panel.visible = false
 	recycle_confirm_panel.visible = false
 	end_screen_panel.visible = false
-	spell_bar_panel.visible = false
+	if rune_bar_panel != null:
+		rune_bar_panel.visible = false
 	pause_panel.visible = false
 
 	stat_preview_panel.deploy_pressed.connect(func() -> void: deploy_pressed.emit())
+	if stat_preview_panel.has_signal("repair_scars_pressed"):
+		stat_preview_panel.repair_scars_pressed.connect(func() -> void: repair_scars_requested.emit())
+	stat_preview_panel.edit_army_pressed.connect(func(army: ArmyEntity) -> void:
+		if army != null and is_instance_valid(army):
+			army_recall_requested.emit(army)
+	)
+	stat_preview_panel.recycle_army_pressed.connect(func(army: ArmyEntity) -> void:
+		show_recycle_confirm(army, _inspected_refund)
+	)
 	buff_shop_view.purchase_requested.connect(func(b: BuffDef, ok: bool) -> void: buff_purchase_requested.emit(b, ok))
 	buff_shop_view.shop_closed.connect(func() -> void:
+		_sync_wave_intel_modal_visibility()
 		modal_closed.emit()
 		buff_shop_closed.emit()
 	)
 
 	start_wave_button.pressed.connect(func() -> void: start_wave_pressed.emit())
+	_build_objective_list()
+	if hp_heart_icon != null:
+		hp_heart_icon.texture = _build_heart_texture()
+	if hp_badge != null:
+		hp_badge.resized.connect(_sync_toggle_height)
+		call_deferred("_sync_toggle_height")
+	if mode_switcher != null:
+		mode_switcher.mode_selected.connect(func(mode_index: int) -> void: mode_selected.emit(mode_index))
 	end_next_button.pressed.connect(func() -> void: next_stage_pressed.emit())
 	end_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
 	end_tutorial_stages_button.pressed.connect(func() -> void: tutorial_stages_pressed.emit())
@@ -106,9 +119,6 @@ func _ready() -> void:
 		set_paused(false)
 		title_screen_pressed.emit()
 	)
-	army_edit_button.pressed.connect(_on_edit_pressed)
-	army_recycle_button.pressed.connect(_on_recycle_pressed)
-	army_cancel_button.pressed.connect(close_army_modals)
 	recycle_confirm_button.pressed.connect(_on_recycle_confirmed_pressed)
 	recycle_cancel_button.pressed.connect(close_army_modals)
 
@@ -121,6 +131,7 @@ func _ready() -> void:
 		if end_screen_panel.visible:
 			call_deferred("_fit_end_screen_to_content")
 	)
+	_sync_wave_intel_modal_visibility()
 
 
 func _process(delta: float) -> void:
@@ -155,15 +166,34 @@ func _input(event: InputEvent) -> void:
 			_close_dialogue()
 		return
 
+	var key_event := event as InputEventKey
+	if (
+		key_event != null
+		and key_event.pressed
+		and not key_event.echo
+		and key_event.physical_keycode == KEY_I
+		and wave_intel_panel != null
+		and wave_intel_panel.visible
+		and not pause_panel.visible
+		and not buff_shop_view.visible
+		and not end_screen_panel.visible
+		and not recycle_confirm_panel.visible
+	):
+		wave_intel_panel.toggle_collapsed()
+		get_viewport().set_input_as_handled()
+		return
+
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
-	if army_action_panel.visible or recycle_confirm_panel.visible:
+	if recycle_confirm_panel.visible:
 		close_army_modals()
 	elif buff_shop_view.is_overwrite_open():
 		buff_shop_view.cancel_overwrite()
 	elif buff_shop_view.visible:
 		close_buff_shop()
+	elif is_spell_zone_active.is_valid() and is_spell_zone_active.call():
+		cancel_spell_zone_requested.emit()
 	elif not end_screen_panel.visible:
 		toggle_pause()
 
@@ -175,11 +205,28 @@ func toggle_pause() -> void:
 func set_paused(paused: bool) -> void:
 	pause_panel.visible = paused
 	get_tree().paused = paused
+	_sync_wave_intel_modal_visibility()
 
 
 func set_mode(mode_index: int, is_slowed: bool = false) -> void:
-	if mode_index >= 0 and mode_index < mode_names.size():
-		mode_label.text = label_prefix + mode_names[mode_index] + (" (Slow)" if is_slowed else "")
+	if mode_switcher != null:
+		mode_switcher.set_mode(mode_index, is_slowed)
+
+
+## L-07: checklist under the ink badge, same badge style.
+func _build_objective_list() -> void:
+	var ink_badge := get_node_or_null("TopLeftBar/InkBadge") as Control
+	if ink_badge == null:
+		return
+	objective_list = ObjectiveList.new()
+	objective_list.add_theme_stylebox_override("panel", ink_badge.get_theme_stylebox("panel"))
+	ink_badge.get_parent().add_child(objective_list)
+	ink_badge.get_parent().move_child(objective_list, ink_badge.get_index() + 1)
+
+
+func set_objectives(items: Array) -> void:
+	if objective_list != null:
+		objective_list.set_items(items)
 
 
 func set_ink(amount: int) -> void:
@@ -187,7 +234,32 @@ func set_ink(amount: int) -> void:
 
 
 func set_player_hp(current_hp: float, max_hp: float) -> void:
-	hp_label.text = "HP: %d/%d" % [ceili(current_hp), roundi(max_hp)]
+	hp_label.text = "%d/%d" % [ceili(current_hp), roundi(max_hp)]
+
+
+func _sync_toggle_height() -> void:
+	if mode_switcher != null and hp_badge != null and hp_badge.size.y > 0.0:
+		mode_switcher.set_slider_min_height(hp_badge.size.y)
+
+
+func _build_heart_texture() -> ImageTexture:
+	const HEART_ROWS: PackedStringArray = [
+		".XX.XX.",
+		"XXXXXXX",
+		"XXXXXXX",
+		".XXXXX.",
+		"..XXX..",
+		"...X...",
+	]
+	var w := HEART_ROWS[0].length()
+	var h := HEART_ROWS.size()
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var col := Color(0.65, 0.12, 0.12, 1.0)
+	for y in range(h):
+		for x in range(w):
+			if HEART_ROWS[y][x] == "X":
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 func set_wave_ui(phase_name: String, current_wave: int, total_waves: int, can_start: bool) -> void:
@@ -196,17 +268,41 @@ func set_wave_ui(phase_name: String, current_wave: int, total_waves: int, can_st
 	start_wave_button.text = "Start Wave %d" % current_wave
 
 
-func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}) -> void:
-	spell_bar_panel.visible = is_battle
-	if not is_battle:
+func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
+	if wave_intel_panel != null:
+		wave_intel_panel.update_wave(wave_def, wave_num, total_waves, visible_now)
+	_sync_wave_intel_modal_visibility()
+
+
+func _sync_wave_intel_modal_visibility() -> void:
+	var blocked: bool = (
+		_dialogue_panel.visible
+		or buff_shop_view.visible
+		or end_screen_panel.visible
+		or pause_panel.visible
+		or recycle_confirm_panel.visible
+	)
+	if wave_intel_panel != null:
+		wave_intel_panel.set_suppressed(blocked)
+	if rune_bar_panel != null:
+		rune_bar_panel.visible = _is_battle_spells_active and not blocked
+
+
+func set_active_buffs_summary(summary: String) -> void:
+	if active_buffs_badge == null or active_buffs_label == null:
 		return
-	var plus_cd := float(cooldowns.get(&"plus_heal", 0.0))
-	var bolt_cd := float(cooldowns.get(&"bolt_speed", 0.0))
-	var box_cd := float(cooldowns.get(&"box_barricade", 0.0))
-	var s_plus := "+ Heal" if plus_cd <= 0.0 else "+ Heal(%.0fs)" % ceilf(plus_cd)
-	var s_bolt := "Z Haste" if bolt_cd <= 0.0 else "Z Haste(%.0fs)" % ceilf(bolt_cd)
-	var s_box := "[] Box" if box_cd <= 0.0 else "[] Box(%.0fs)" % ceilf(box_cd)
-	spell_bar_label.text = "[P] Spell Zone: %s | %s | %s" % [s_plus, s_bolt, s_box]
+	if summary.is_empty():
+		active_buffs_badge.visible = false
+	else:
+		active_buffs_label.text = summary
+		active_buffs_badge.visible = true
+
+
+func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_id: StringName = &"") -> void:
+	_is_battle_spells_active = is_battle
+	if rune_bar_panel != null:
+		rune_bar_panel.update_state(is_battle, cooldowns, recognized_spell_id)
+	_sync_wave_intel_modal_visibility()
 
 
 func show_end_screen(victory: bool, summary: String, has_next_stage: bool = false, is_tutorial: bool = false) -> void:
@@ -215,11 +311,13 @@ func show_end_screen(victory: bool, summary: String, has_next_stage: bool = fals
 	end_summary_label.text = summary
 	end_next_button.visible = victory and has_next_stage
 	end_tutorial_stages_button.visible = victory and is_tutorial
+	end_tutorial_stages_button.text = "Back to Title"
 	if is_tutorial:
 		end_retry_button.text = "Retry Tutorial"
 	else:
 		end_retry_button.text = "Play Again (Stage 1)" if (victory and not has_next_stage) else "Retry Stage"
 	end_screen_panel.visible = true
+	_sync_wave_intel_modal_visibility()
 	call_deferred("_fit_end_screen_to_content")
 	modal_opened.emit()
 
@@ -239,6 +337,7 @@ func _fit_end_screen_to_content() -> void:
 
 func show_buff_shop(offers: Array[BuffDef], current_ink: int) -> void:
 	buff_shop_view.open_offers(offers, current_ink)
+	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
 
 
@@ -248,6 +347,7 @@ func show_buff_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 
 func close_buff_shop() -> void:
 	buff_shop_view.close_shop()
+	_sync_wave_intel_modal_visibility()
 
 
 func update_stat_preview(
@@ -257,11 +357,14 @@ func update_stat_preview(
 	already_deployed: bool = false,
 	has_recalled_cells: bool = false,
 	missing_host_warning: bool = false,
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	near_miss_patterns: Array[PatternDef] = [],
+	mirror_draw_on: bool = false
 ) -> void:
 	stat_preview_panel.show_petak(
 		petak, stats, active_subpixel_buffs,
-		already_deployed, has_recalled_cells, missing_host_warning, active_buff_labels
+		already_deployed, has_recalled_cells, missing_host_warning, active_buff_labels,
+		near_miss_patterns, mirror_draw_on
 	)
 
 
@@ -269,48 +372,47 @@ func show_deployed_army_preview(
 	army: ArmyEntity,
 	can_edit: bool,
 	active_subpixel_buffs: Array = [],
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	recycle_refund: int = 0
 ) -> void:
-	stat_preview_panel.show_deployed_army(army, can_edit, active_subpixel_buffs, active_buff_labels)
+	_inspected_refund = recycle_refund
+	stat_preview_panel.show_deployed_army(army, can_edit, active_subpixel_buffs, active_buff_labels, recycle_refund)
 
 
 func pop_pattern_label() -> void:
 	stat_preview_panel.pop_pattern_label()
 
 
-func show_army_actions(army: ArmyEntity, recycle_refund: int) -> void:
+func show_recycle_confirm(army: ArmyEntity, recycle_refund: int) -> void:
 	if army == null or not is_instance_valid(army):
 		return
 	_selected_army = army
 	_pending_refund = recycle_refund
 	var role_name := army.role_def.display_name if army.role_def != null else String(army.army_id)
-	army_action_title.text = "%s (%d px)" % [role_name, army.get_pixel_count()]
-	army_recycle_button.text = "Recycle (+%d Ink)" % recycle_refund
-	recycle_confirm_panel.visible = false
-	army_action_panel.visible = true
+	var msg := "Recycle %s (%d px) for +%d Ink?" % [role_name, army.get_pixel_count(), _pending_refund]
+	if army.tethered_partner != null and is_instance_valid(army.tethered_partner) and army.tethered_partner.is_guardian_role():
+		msg += "\nWarning: Will orphan your Guardian!"
+	recycle_message_label.text = msg
+	recycle_confirm_panel.visible = true
+	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
 
 
 func close_army_modals() -> void:
-	var was_open := army_action_panel.visible or recycle_confirm_panel.visible
-	army_action_panel.visible = false
+	var was_open := recycle_confirm_panel.visible
 	recycle_confirm_panel.visible = false
 	_selected_army = null
+	_sync_wave_intel_modal_visibility()
 	if was_open:
 		modal_closed.emit()
 
 
 func show_dialogue(speaker: String, text: String, on_closed: Callable = Callable()) -> void:
-<<<<<<< Updated upstream
-	if not _dialogue_panel.visible:
-		_tree_paused_before_dialogue = get_tree().paused
-		get_tree().paused = true
-=======
 	_dialogue_queue.clear()
 	_display_dialogue_line(speaker, text, on_closed)
 
 
-## Displays multi-line scripted dialogue sequentially before resuming gameplay (N-03).
+## Displays multi-line scripted dialogue sequentially without pausing gameplay.
 func show_dialogue_sequence(lines: Array, on_finished: Callable = Callable()) -> void:
 	if lines.is_empty():
 		if on_finished.is_valid():
@@ -323,7 +425,6 @@ func show_dialogue_sequence(lines: Array, on_finished: Callable = Callable()) ->
 
 func _display_dialogue_line(speaker: String, text: String, on_closed: Callable) -> void:
 	var was_visible := _dialogue_panel.visible
->>>>>>> Stashed changes
 	_on_dialogue_closed = on_closed
 	_speaker_label.text = speaker
 	_body_label.text = text
@@ -331,33 +432,9 @@ func _display_dialogue_line(speaker: String, text: String, on_closed: Callable) 
 	_dialogue_char_accumulator = 0.0
 	_dialogue_hint_label.text = "[Space / Click] Skip"
 	_dialogue_panel.visible = true
-<<<<<<< Updated upstream
-	dialogue_opened.emit()
-=======
 	_sync_wave_intel_modal_visibility()
 	if not was_visible:
 		dialogue_opened.emit()
->>>>>>> Stashed changes
-
-
-func _on_edit_pressed() -> void:
-	var army := _selected_army
-	close_army_modals()
-	if army != null and is_instance_valid(army):
-		army_recall_requested.emit(army)
-
-
-func _on_recycle_pressed() -> void:
-	if _selected_army == null or not is_instance_valid(_selected_army):
-		close_army_modals()
-		return
-	var role_name := _selected_army.role_def.display_name if _selected_army.role_def != null else String(_selected_army.army_id)
-	var msg := "Recycle %s (%d px) for +%d Ink?" % [role_name, _selected_army.get_pixel_count(), _pending_refund]
-	if _selected_army.tethered_partner != null and is_instance_valid(_selected_army.tethered_partner) and _selected_army.tethered_partner.is_guardian_role():
-		msg += "\nWarning: Will orphan your Guardian!"
-	recycle_message_label.text = msg
-	army_action_panel.visible = false
-	recycle_confirm_panel.visible = true
 
 
 func _on_recycle_confirmed_pressed() -> void:
@@ -370,10 +447,6 @@ func _on_recycle_confirmed_pressed() -> void:
 func _close_dialogue() -> void:
 	if not _dialogue_panel.visible:
 		return
-<<<<<<< Updated upstream
-	_dialogue_panel.visible = false
-	get_tree().paused = _tree_paused_before_dialogue
-=======
 	if not _dialogue_queue.is_empty():
 		var next_line: Dictionary = _dialogue_queue.pop_front()
 		_speaker_label.text = String(next_line.get("speaker", ""))
@@ -381,7 +454,6 @@ func _close_dialogue() -> void:
 		return
 	_dialogue_panel.visible = false
 	_sync_wave_intel_modal_visibility()
->>>>>>> Stashed changes
 	var cb := _on_dialogue_closed
 	_on_dialogue_closed = Callable()
 	dialogue_closed.emit()

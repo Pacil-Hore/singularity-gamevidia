@@ -45,7 +45,7 @@ func activate(p_center_cell: Vector2i, p_reference_layer: TileMapLayer) -> void:
 	origin_cell = p_center_cell - Vector2i(2, 2)
 	is_active = true
 	visible = true
-	set_feedback(ZoneState.DRAWING, null, [])
+	set_feedback(ZoneState.DRAWING, null, ([] as Array[Vector2i]))
 
 
 func deactivate() -> void:
@@ -101,14 +101,14 @@ func _update_status_label() -> void:
 		return
 	match state:
 		ZoneState.VALID:
-			var sname := recognized_spell.display_name if recognized_spell != null else "Spell"
-			_status_label.text = "Spell: %s [Enter]" % sname
+			var sname := recognized_spell.display_name if recognized_spell != null else "Rune"
+			_status_label.text = "READY: %s [Enter] to Cast!" % sname
 			_status_label.add_theme_color_override("font_color", Color(0.08, 0.5, 0.18, 1.0))
 		ZoneState.OVERLAP:
 			_status_label.text = "Pattern Overlap"
 			_status_label.add_theme_color_override("font_color", Color(0.85, 0.14, 0.14, 1.0))
 		_:
-			_status_label.text = "Spell Zone [Enter] Cast | [P] Cancel"
+			_status_label.text = "Draw Rune (WASD / Click)  |  [Enter] Cast  |  [P / RMB] Close"
 			_status_label.add_theme_color_override("font_color", Color(0.16, 0.3, 0.65, 1.0))
 
 	_status_label.visible = true

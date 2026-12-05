@@ -77,7 +77,18 @@ func _draw() -> void:
 	var rect := Rect2(-half, sz)
 	draw_rect(rect, fill_color, true)
 
-	# Crisp dashed border + corner ticks
+	# 45-degree architectural hatching clipped cleanly to rect bounds.
+	var hatch_col := Color(border_color.r, border_color.g, border_color.b, 0.14)
+	var step := 14.0
+	var max_d := sz.x + sz.y
+	var d := step
+	while d < max_d:
+		var p1 := Vector2(-half.x + clampf(d - sz.y, 0.0, sz.x), -half.y + minf(d, sz.y))
+		var p2 := Vector2(-half.x + minf(d, sz.x), -half.y + clampf(d - sz.x, 0.0, sz.y))
+		draw_line(p1, p2, hatch_col, 1.0)
+		d += step
+
+	# Crisp dashed border + bold corner L-ticks
 	var tl := -half
 	var tr := Vector2(half.x, -half.y)
 	var bl := Vector2(-half.x, half.y)
@@ -86,3 +97,13 @@ func _draw() -> void:
 	draw_dashed_line(tr, br, border_color, 2.0, 6.0)
 	draw_dashed_line(br, bl, border_color, 2.0, 6.0)
 	draw_dashed_line(bl, tl, border_color, 2.0, 6.0)
+
+	var tick := 8.0
+	draw_line(tl, tl + Vector2(tick, 0.0), border_color, 2.5)
+	draw_line(tl, tl + Vector2(0.0, tick), border_color, 2.5)
+	draw_line(tr, tr + Vector2(-tick, 0.0), border_color, 2.5)
+	draw_line(tr, tr + Vector2(0.0, tick), border_color, 2.5)
+	draw_line(bl, bl + Vector2(tick, 0.0), border_color, 2.5)
+	draw_line(bl, bl + Vector2(0.0, -tick), border_color, 2.5)
+	draw_line(br, br + Vector2(-tick, 0.0), border_color, 2.5)
+	draw_line(br, br + Vector2(0.0, -tick), border_color, 2.5)

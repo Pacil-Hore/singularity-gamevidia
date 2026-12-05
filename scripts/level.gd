@@ -60,15 +60,20 @@ var _arena_bounds: Rect2 = Rect2()
 var _interact_prompt: Node2D
 var _current_interact_target: Node2D
 var _petaks: Array[PetakPlot] = []
-var _nearby_inspect_army: ArmyEntity = null
+var _inspected_army: ArmyEntity = null
 var _known_patterns_by_petak: Dictionary = {}
 var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
+var _last_effective_mode: Mode = Mode.WALK
+var _mouse_rune_painting: int = -1
+var _mouse_rune_last_cell: Vector2i = Vector2i.ZERO
+var mirror_draw_enabled: bool = false
 var _tutorial_step: int = -1
 var _tutorial_stage_id: StringName = &""
 var _tutorial_pattern_id: StringName = &""
 var _tutorial_medic_last_hp: float = -1.0
+var _basics_tutorial: BasicsTutorial
 
 
 func _ready() -> void:
@@ -94,6 +99,12 @@ func _ready() -> void:
 
 	if arena_effects != null:
 		arena_effects.setup(player, ambient_particles, splotch_particles, haze_rect, self)
+
+	if _arena_bounds.size != Vector2.ZERO:
+		var frame := ArenaFrame.new()
+		frame.name = "ArenaFrame"
+		add_child(frame)
+		frame.setup(_arena_bounds)
 
 	_connect_hud()
 	_init_petaks(active_stage)
@@ -134,15 +145,21 @@ func _ready() -> void:
 		spell_caster.setup(rune_pattern_detector, ink_manager, draw_layer, player, self, _consume_terrain_cells)
 		spell_caster.cooldowns_updated.connect(func(cds: Dictionary) -> void:
 			var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
-			hud.set_battle_spells_visible(is_battle, cds)
+			var rec_id := spell_zone.recognized_spell.id if (spell_zone != null and spell_zone.is_active and spell_zone.recognized_spell != null) else &""
+			hud.set_battle_spells_visible(is_battle, cds, rec_id)
 		)
 
 	if buff_manager != null:
 		buff_manager.buffs_changed.connect(_on_buffs_changed)
+		buff_manager.petak_expansion_applied.connect(_on_petak_expansion_applied)
 
 	_set_mode(starting_mode)
 	_update_active_petak(player.grid_cell)
 	_refresh_stat_preview()
+	if RunState != null and RunState.pending_big_bang_inversion:
+		RunState.pending_big_bang_inversion = false
+		if arena_effects != null:
+			arena_effects.play_palette_inversion(0.85)
 	if active_stage != null and active_stage.is_tutorial:
 		_tutorial_stage_id = active_stage.id
 		if EventBus != null and _tutorial_stage_id == &"tutorial_01":
@@ -152,7 +169,16 @@ func _ready() -> void:
 				spell_caster.spell_cast.connect(_on_tutorial_spell_cast)
 		if _tutorial_stage_id == &"tutorial_03" and EventBus != null:
 			EventBus.armies_tethered.connect(_on_tutorial_armies_tethered)
-		_start_simple_tutorial()
+		if _tutorial_stage_id == &"tutorial_basics":
+			# L-08: the step-by-step tutorial drives its own dialogue and checklist.
+			_basics_tutorial = BasicsTutorial.new()
+			_basics_tutorial.name = "BasicsTutorial"
+			add_child(_basics_tutorial)
+			_basics_tutorial.setup(self)
+		else:
+			_start_simple_tutorial()
+	elif active_stage != null:
+		call_deferred("_maybe_show_advisor_prompt", active_stage)
 
 	_interact_prompt = get_node_or_null("InteractPrompt") as Node2D
 	if _interact_prompt == null:
@@ -162,9 +188,48 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _get_effective_mode() != _last_effective_mode:
+		_sync_battle_slowdown()
 	_update_interact_prompt()
-	_update_nearby_army_inspect()
+	_update_army_inspect()
 	_update_simple_tutorial()
+	_update_objectives()
+
+
+## L-07: rebuilds the HUD checklist from game state, so it stays right whatever
+## order the player does things in. The HUD only redraws when it changes.
+func _update_objectives() -> void:
+	if hud == null:
+		return
+	var phase := battle_manager.current_phase if battle_manager != null else BattleManager.Phase.PREP
+	var items: Array = []
+	if _basics_tutorial != null:
+		items = _basics_tutorial.get_objective_items()
+		if phase == BattleManager.Phase.BATTLE:
+			var enemies_left := battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
+			items.append({"text": "Enemies left: %d" % enemies_left, "note": true})
+		hud.set_objectives(items if phase != BattleManager.Phase.VICTORY and phase != BattleManager.Phase.DEFEAT else [])
+		return
+	match phase:
+		BattleManager.Phase.PREP:
+			var has_army := army_manager != null and not army_manager.get_all_deployed_armies().is_empty()
+			var has_drawn := has_army
+			for petak: PetakPlot in _petaks:
+				if is_instance_valid(petak) and not petak.get_drawn_local_cells().is_empty():
+					has_drawn = true
+					break
+			items.append({"text": "Draw an army in a plot", "done": has_drawn})
+			items.append({"text": "Deploy it: Enter in the plot", "done": has_army})
+			if battle_manager != null:
+				items.append({"text": "Press Start Wave", "done": false})
+		BattleManager.Phase.BATTLE:
+			var left := battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
+			items.append({"text": "Defeat the wave (%d left)" % left, "done": false})
+			items.append({"text": "L lasso, T tether, P rune grid", "note": true})
+		BattleManager.Phase.INTER_WAVE:
+			items.append({"text": "Fix or redeploy your armies", "note": true})
+			items.append({"text": "Press Start Wave (%d/%d)" % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
+	hud.set_objectives(items)
 
 
 func _start_simple_tutorial() -> void:
@@ -243,6 +308,8 @@ func _on_tutorial_spell_cast(spell: SpellDef, _world_pos: Vector2) -> void:
 			effect_text = "Speed spells temporarily speed up you and allies inside the circle."
 		SpellDef.EffectType.BARRICADE:
 			effect_text = "This spell creates a temporary barricade that blocks enemies."
+		SpellDef.EffectType.SHOCKWAVE_BLAST:
+			effect_text = "Ink Blast deals AoE damage, knocks enemies back, and stuns them."
 	_show_tutorial_message("%s Finish the wave; the Buff Shop opens between waves." % effect_text)
 
 
@@ -306,15 +373,41 @@ func _on_tutorial_stages_pressed() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var controls_free: bool = not bool(player.get("controls_locked"))
-	if event.is_action_pressed("spell_zone") and controls_free:
+	var mb := event as InputEventMouseButton
+	var toggle_zone := event.is_action_pressed("spell_zone") or (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT)
+	if toggle_zone and controls_free:
 		if spell_zone != null and spell_zone.is_active:
 			_cancel_spell_zone(true)
 		elif battle_manager == null or battle_manager.current_phase == BattleManager.Phase.BATTLE:
 			_activate_spell_zone()
 		else:
-			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Spells only in Battle!", Color(0.55, 0.25, 0.1, 1.0))
+			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Runes only in Battle!", Color(0.55, 0.25, 0.1, 1.0))
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("deploy") and controls_free:
+		return
+	if mb != null and mb.button_index == MOUSE_BUTTON_LEFT and controls_free and spell_zone != null and spell_zone.is_active:
+		if mb.pressed:
+			var m_cell := draw_layer.local_to_map(draw_layer.to_local(get_global_mouse_position()))
+			if spell_zone.contains_cell(m_cell):
+				_mouse_rune_painting = Mode.ERASE if is_drawn_tile(m_cell) else Mode.DRAW
+				_mouse_rune_last_cell = m_cell
+				_apply_mode_to_cell(m_cell, _mouse_rune_painting)
+				get_viewport().set_input_as_handled()
+		else:
+			_mouse_rune_painting = -1
+		return
+	var mm := event as InputEventMouseMotion
+	if mm != null and _mouse_rune_painting != -1 and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0 and controls_free and spell_zone != null and spell_zone.is_active:
+		var drag_cell := draw_layer.local_to_map(draw_layer.to_local(get_global_mouse_position()))
+		if drag_cell != _mouse_rune_last_cell:
+			# Motion events arrive sparsely (esp. on web); paint every cell the cursor
+			# crossed since the last event, not just the one it landed on.
+			for c: Vector2i in ShapeUtils.line_cells(_mouse_rune_last_cell, drag_cell):
+				if c != _mouse_rune_last_cell and spell_zone.contains_cell(c):
+					_apply_mode_to_cell(c, _mouse_rune_painting)
+			_mouse_rune_last_cell = drag_cell
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("deploy") and controls_free:
 		if spell_zone != null and spell_zone.is_active:
 			_try_cast_from_spell_zone()
 		else:
@@ -329,21 +422,38 @@ func _unhandled_input(event: InputEvent) -> void:
 			manipulation_controller.toggle_tether()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("interact") and controls_free:
-		if _current_interact_target is ArmyEntity:
-			var army := _current_interact_target as ArmyEntity
-			var refund := ink_manager.get_recycle_refund(army.get_pixel_count()) if ink_manager != null else 0
-			hud.show_army_actions(army, refund)
+		if _inspected_army != null and (_current_interact_target == null or _inspected_army == _current_interact_target):
+			_inspected_army = null
+			_refresh_stat_preview()
 			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("mode_walk"):
+		elif _current_interact_target is ArmyEntity:
+			_inspected_army = _current_interact_target as ArmyEntity
+			_refresh_stat_preview()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("mode_walk") and controls_free:
 		_set_mode(Mode.WALK)
-	elif event.is_action_pressed("mode_draw"):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("mode_draw") and controls_free:
 		_set_mode(Mode.DRAW)
-	elif event.is_action_pressed("mode_erase"):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("mode_erase") and controls_free:
 		_set_mode(Mode.ERASE)
-	elif event.is_action_pressed("draw_action") or event.is_action_released("draw_action"):
+		get_viewport().set_input_as_handled()
+	elif (
+		event.is_action_pressed("draw_action")
+		or event.is_action_released("draw_action")
+		or event.is_action_pressed("erase_action")
+		or event.is_action_released("erase_action")
+	):
 		_sync_battle_slowdown()
 	elif event.is_action_pressed("toggle_grid"):
 		show_grid_dots = not show_grid_dots
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M and controls_free:
+		mirror_draw_enabled = not mirror_draw_enabled
+		var m_msg := "Mirror Draw: ON" if mirror_draw_enabled else "Mirror Draw: OFF"
+		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), m_msg, Color(0.18, 0.35, 0.65, 1.0))
+		_refresh_stat_preview()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("zoom_in") and arena_effects != null:
 		arena_effects.zoom_in()
 	elif event.is_action_pressed("zoom_out") and arena_effects != null:
@@ -406,10 +516,26 @@ func find_petak_by_id(petak_id: StringName) -> PetakPlot:
 func _connect_hud() -> void:
 	if hud == null:
 		return
-	hud.dialogue_opened.connect(func() -> void: player.controls_locked = true)
-	hud.dialogue_closed.connect(func() -> void: player.set_deferred("controls_locked", false))
-	hud.modal_opened.connect(func() -> void: player.controls_locked = true)
-	hud.modal_closed.connect(func() -> void: player.set_deferred("controls_locked", false))
+	hud.dialogue_opened.connect(func() -> void:
+		player.controls_locked = true
+		_sync_battle_slowdown()
+	)
+	hud.dialogue_closed.connect(func() -> void:
+		player.set_deferred("controls_locked", false)
+		call_deferred("_sync_battle_slowdown")
+	)
+	hud.modal_opened.connect(func() -> void:
+		player.controls_locked = true
+		_sync_battle_slowdown()
+	)
+	hud.modal_closed.connect(func() -> void:
+		player.set_deferred("controls_locked", false)
+		call_deferred("_sync_battle_slowdown")
+	)
+	hud.mode_selected.connect(func(mode_index: int) -> void:
+		if not bool(player.get("controls_locked")) and mode_index >= 0 and mode_index <= Mode.ERASE:
+			_set_mode(mode_index as Mode)
+	)
 	hud.deploy_pressed.connect(_try_deploy_active_petak)
 	hud.army_recall_requested.connect(_on_army_recall_requested)
 	hud.army_recycle_confirmed.connect(_on_army_recycle_confirmed)
@@ -423,6 +549,9 @@ func _connect_hud() -> void:
 	hud.tutorial_stages_pressed.connect(_on_tutorial_stages_pressed)
 	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
 	hud.buff_shop_closed.connect(_refresh_stat_preview)
+	hud.repair_scars_requested.connect(_on_repair_scars_requested)
+	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
+	hud.cancel_spell_zone_requested.connect(func() -> void: _cancel_spell_zone(true))
 
 
 func _on_player_stepped_onto(cell: Vector2i) -> void:
@@ -430,36 +559,47 @@ func _on_player_stepped_onto(cell: Vector2i) -> void:
 		_cancel_spell_zone(true)
 	_update_active_petak(cell)
 	if draw_on_move:
-		var effective_mode := Mode.DRAW if (current_mode == Mode.WALK and Input.is_action_pressed("draw_action")) else current_mode
-		_apply_mode_to_cell(cell, effective_mode)
+		_apply_mode_to_cell(cell, _get_effective_mode())
 
 
 func _on_player_action_requested(cell: Vector2i) -> void:
-	var effective_mode := Mode.DRAW if current_mode == Mode.WALK else current_mode
-	_apply_mode_to_cell(cell, effective_mode)
+	_apply_mode_to_cell(cell, _get_effective_mode())
 
 
 func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> void:
-	var changed := false
 	var petak := find_petak_at_cell(cell)
+	var changed := _apply_single_cell_mode(cell, mode_override, petak)
+	if mirror_draw_enabled and petak != null and (mode_override == Mode.DRAW or mode_override == Mode.ERASE):
+		var mirror_cell := petak.get_mirror_world_cell(cell)
+		if mirror_cell != cell and petak.contains_world_cell(mirror_cell):
+			if _apply_single_cell_mode(mirror_cell, mode_override, petak):
+				changed = true
+	if changed:
+		_refresh_stat_preview()
+
+
+func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPlot) -> bool:
 	match mode_override:
 		Mode.DRAW:
 			if can_draw(cell):
+				# Every drawn pixel costs ink, battle runes included (design: "spells cost ink").
 				var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
 				if ink_manager != null and not ink_manager.spend(pixel_cost):
 					FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
-					return
+					return false
 				draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
 				if petak != null:
 					petak.set_world_cell_drawn(cell, true)
 				else:
+					# Rune pixel: ink is held until cast (spent) or cancel/erase (refunded).
 					_spell_ink_spent += pixel_cost
 					_terrain_cells[cell] = true
 					_scan_spell_zone()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
 				_spawn_splotch(cell)
-				changed = true
+				EventBus.pixel_drawn.emit(cell)
+				return true
 		Mode.ERASE:
 			if can_erase(cell):
 				var was_recalled := petak != null and petak.is_recalled_world_cell(cell)
@@ -478,9 +618,9 @@ func _apply_mode_to_cell(cell: Vector2i, mode_override: Mode = current_mode) -> 
 					_scan_spell_zone()
 				player.trigger_draw_kick()
 				player.refresh_tile_visual()
-				changed = true
-	if changed:
-		_refresh_stat_preview()
+				EventBus.pixel_erased.emit(cell)
+				return true
+	return false
 
 
 func _spawn_splotch(cell: Vector2i) -> void:
@@ -507,16 +647,34 @@ func _set_mode(new_mode: Mode) -> void:
 		_apply_mode_to_cell(player.grid_cell)
 
 
-func _sync_battle_slowdown() -> void:
-	var is_battle: bool = battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+func _get_effective_mode() -> Mode:
 	var controls_free: bool = player != null and not bool(player.get("controls_locked"))
-	var holding_space_draw: bool = current_mode == Mode.WALK and Input.is_action_pressed("draw_action") and controls_free
-	var slowed: bool = is_battle and (current_mode == Mode.DRAW or holding_space_draw)
+	if not controls_free:
+		return current_mode
+	var holding_draw: bool = Input.is_action_pressed("draw_action")
+	var holding_erase: bool = Input.is_action_pressed("erase_action")
+	if holding_erase and not holding_draw:
+		return Mode.ERASE
+	if holding_draw and not holding_erase:
+		return Mode.DRAW
+	if holding_draw and holding_erase:
+		return Mode.ERASE if current_mode == Mode.DRAW else Mode.DRAW
+	return current_mode
+
+
+func _sync_battle_slowdown() -> void:
+	var effective_mode := _get_effective_mode()
+	_last_effective_mode = effective_mode
+	var is_battle: bool = battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+	var zone_open: bool = spell_zone != null and spell_zone.is_active
+	var slowed: bool = is_battle and (effective_mode == Mode.DRAW or zone_open)
 	if battle_manager != null:
 		var slow_scale := DataRegistry.balance.battle_draw_time_scale if (DataRegistry != null and DataRegistry.balance != null) else 0.7
 		battle_manager.set_battle_time_scale(slow_scale if slowed else 1.0)
+	if arena_effects != null:
+		arena_effects.set_slowmo_visual(slowed)
 	if hud != null:
-		hud.set_mode(Mode.DRAW if holding_space_draw else current_mode, slowed)
+		hud.set_mode(effective_mode, slowed)
 
 
 func _resolve_active_stage() -> StageDef:
@@ -588,34 +746,31 @@ func _update_active_petak(cell: Vector2i) -> void:
 func _refresh_stat_preview() -> void:
 	if hud == null:
 		return
+	hud.set_active_buffs_summary(buff_manager.get_active_global_hud_summary() if buff_manager != null else "")
+	if _inspected_army != null and is_instance_valid(_inspected_army):
+		var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
+		var rid := _inspected_army.role_def.id if _inspected_army.role_def != null else &""
+		var inspect_mods := buff_manager.get_modifiers_for_army(rid, _inspected_army.active_patterns) if buff_manager != null else {}
+		var refund := ink_manager.get_recycle_refund(_inspected_army.get_pixel_count()) if ink_manager != null else 0
+		hud.show_deployed_army_preview(
+			_inspected_army,
+			can_edit,
+			inspect_mods.get("active_subpixel_buffs", []),
+			inspect_mods.get("active_labels", PackedStringArray()),
+			refund
+		)
+		_refresh_near_miss_overlay()
+		return
+
 	if active_petak == null:
-		if _nearby_inspect_army != null and is_instance_valid(_nearby_inspect_army):
-			var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
-			var rid := _nearby_inspect_army.role_def.id if _nearby_inspect_army.role_def != null else &""
-			var nearby_mods := buff_manager.get_modifiers_for_army(rid, _nearby_inspect_army.active_patterns) if buff_manager != null else {}
-			hud.show_deployed_army_preview(
-				_nearby_inspect_army,
-				can_edit,
-				nearby_mods.get("active_subpixel_buffs", []),
-				nearby_mods.get("active_labels", PackedStringArray())
-			)
-			return
 		hud.update_stat_preview(null, {})
+		_refresh_near_miss_overlay()
 		return
 
 	if army_manager != null and army_manager.has_deployed_army(active_petak.petak_id):
-		var deployed_army := army_manager.get_deployed_army(active_petak.petak_id)
-		if deployed_army != null:
-			var can_edit := battle_manager == null or battle_manager.is_prep_or_inter_wave()
-			var rid := deployed_army.role_def.id if deployed_army.role_def != null else &""
-			var deployed_mods := buff_manager.get_modifiers_for_army(rid, deployed_army.active_patterns) if buff_manager != null else {}
-			hud.show_deployed_army_preview(
-				deployed_army,
-				can_edit,
-				deployed_mods.get("active_subpixel_buffs", []),
-				deployed_mods.get("active_labels", PackedStringArray())
-			)
-			return
+		hud.update_stat_preview(null, {})
+		_refresh_near_miss_overlay()
+		return
 
 	var cells := active_petak.get_drawn_local_cells()
 	var found := pattern_detector.get_found_patterns(active_petak.petak_id) if pattern_detector != null else ([] as Array[StringName])
@@ -623,6 +778,12 @@ func _refresh_stat_preview() -> void:
 	var mods := buff_manager.get_modifiers_for_army(role_id, found) if buff_manager != null else {}
 	var stats := StatCalculator.compute_stats(cells, active_petak.role_def, null, mods)
 	var needs_host := active_petak.role_def != null and active_petak.role_def.requires_tethered_host and (army_manager == null or not army_manager.has_host_army_for_guardian())
+	var near_miss_defs: Array[PatternDef] = []
+	if pattern_detector != null and DataRegistry != null:
+		for pid: StringName in pattern_detector.get_near_misses(active_petak.petak_id).keys():
+			var pdef := DataRegistry.get_pattern(pid)
+			if pdef != null:
+				near_miss_defs.append(pdef)
 	hud.update_stat_preview(
 		active_petak,
 		stats,
@@ -630,8 +791,11 @@ func _refresh_stat_preview() -> void:
 		false,
 		active_petak.has_recalled_cells(),
 		needs_host,
-		mods.get("active_labels", PackedStringArray())
+		mods.get("active_labels", PackedStringArray()),
+		near_miss_defs,
+		mirror_draw_enabled
 	)
+	_refresh_near_miss_overlay()
 
 
 func _try_deploy_active_petak() -> void:
@@ -644,7 +808,7 @@ func _try_deploy_active_petak() -> void:
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Draw >= 1 pixel first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 	if active_petak.role_def != null and active_petak.role_def.requires_tethered_host and not army_manager.has_host_army_for_guardian():
-		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Deploy a host army first!", Color(0.75, 0.15, 0.15, 1.0))
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Needs an untethered host army!", Color(0.75, 0.15, 0.15, 1.0))
 		return
 
 	var found_patterns := pattern_detector.get_found_patterns(active_petak.petak_id) if pattern_detector != null else ([] as Array[StringName])
@@ -656,15 +820,13 @@ func _try_deploy_active_petak() -> void:
 
 	deployed.battle_active = battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
 	deployed.time_scale_multiplier = battle_manager.sim_time_scale if battle_manager != null else 1.0
-	if deployed.role_def != null and deployed.role_def.requires_tethered_host:
-		var host := army_manager.find_untethered_host(deployed.global_position)
-		if host != null:
-			deployed.tethered_partner = host
-			host.tethered_partner = deployed
-			deployed.refresh_role_label()
-			host.refresh_role_label()
-			if EventBus != null:
-				EventBus.armies_tethered.emit(deployed.army_id, host.army_id)
+	deployed.pixel_eroded.connect(_on_army_pixel_eroded)
+	deployed.destroyed.connect(func(_a: ArmyEntity) -> void:
+		if battle_manager != null:
+			battle_manager.record_army_destroyed()
+	)
+	# A new Guardian links to a host; a new host picks up any Guardian left alone (M-05).
+	army_manager.retether_orphaned_guardians()
 	player.refresh_tile_visual()
 	if arena_effects != null:
 		arena_effects.spawn_splotch(deployed.global_position)
@@ -678,6 +840,8 @@ func _on_army_recall_requested(army: ArmyEntity) -> void:
 	var petak := find_petak_by_id(army.source_petak_id)
 	if petak == null:
 		return
+	if _inspected_army == army:
+		_inspected_army = null
 	_suppress_pop_for_petak[petak.petak_id] = true
 	if army_manager.recall_army_to_petak(army, petak, draw_layer, draw_source_id, draw_atlas_coords):
 		player.refresh_tile_visual()
@@ -687,6 +851,8 @@ func _on_army_recall_requested(army: ArmyEntity) -> void:
 func _on_lasso_recall_requested(army: ArmyEntity, petak: PetakPlot) -> void:
 	if army_manager == null or army == null or not is_instance_valid(army) or petak == null:
 		return
+	if _inspected_army == army:
+		_inspected_army = null
 	_suppress_pop_for_petak[petak.petak_id] = true
 	if army_manager.recall_army_to_petak(army, petak, draw_layer, draw_source_id, draw_atlas_coords):
 		player.refresh_tile_visual()
@@ -696,6 +862,8 @@ func _on_lasso_recall_requested(army: ArmyEntity, petak: PetakPlot) -> void:
 func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 	if army_manager == null or army == null or not is_instance_valid(army):
 		return
+	if _inspected_army == army:
+		_inspected_army = null
 	var pos := army.global_position
 	var refund := army_manager.recycle_army(army, ink_manager)
 	FloatingText.spawn(self, pos + Vector2(0.0, -24.0), "+%d Ink (Recycled)" % refund, Color(0.08, 0.35, 0.14, 1.0))
@@ -703,6 +871,8 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 
 
 func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
+	_inspected_army = null
+	_refresh_stat_preview()
 	_sync_wave_hud()
 	_sync_battle_slowdown()
 	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
@@ -715,14 +885,47 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		manipulation_controller.release_on_phase_change()
 
 	if new_phase == BattleManager.Phase.INTER_WAVE and buff_manager != null:
-		var offers := buff_manager.roll_offers(_petaks, 3)
+		var stage_for_offers := _resolve_active_stage()
+		var require_pattern := stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
+		var offers := buff_manager.roll_offers(_petaks, 3, require_pattern)
 		if not offers.is_empty():
 			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
 	elif new_phase == BattleManager.Phase.VICTORY:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
-		var stage_title := battle_manager.stage_def.display_name if (battle_manager != null and battle_manager.stage_def != null) else "Stage"
-		var is_tutorial := battle_manager.stage_def != null and battle_manager.stage_def.is_tutorial
-		hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], not is_tutorial and _has_next_stage(), is_tutorial)
+		var active_stage := _resolve_active_stage()
+		var stage_title := active_stage.display_name if active_stage != null else "Stage"
+		var is_tutorial := active_stage != null and active_stage.is_tutorial
+		if is_tutorial:
+			hud.show_end_screen(true, "%s cleared!\nRemaining Ink: %d" % [stage_title, remaining_ink], false, true)
+			return
+		var start_ink := active_stage.starting_ink if active_stage != null else 0
+		var integrity_star: bool = (
+			battle_manager.armies_lost == 0
+			and battle_manager.pixels_eroded == 0
+			and float(player.get("current_hp")) >= float(player.get("max_hp")) * 0.6
+		)
+		var ink_star: bool = remaining_ink >= start_ink or battle_manager.gold_kills > 0
+		var stars := 1 + int(integrity_star) + int(ink_star)
+		var star_bar := "*".repeat(stars) + "-".repeat(3 - stars)
+		var summary := "[%s] %d/3 Stars\n[%s] Stage Cleared\n[%s] Pixel Integrity\n[%s] Ink Mastery (Ink: %d)" % [
+			star_bar, stars,
+			"x",
+			"x" if integrity_star else " ",
+			"x" if ink_star else " ",
+			remaining_ink,
+		]
+		var has_next := _has_next_stage()
+		if not has_next:
+			var outro_lines := [
+				{"speaker": "Being of Light", "text": "The clutter falls away... Only pure primitives remain."},
+				{"speaker": "Being of Light", "text": "You shaped a world from a single pixel, little one."},
+				{"speaker": "Being of Light", "text": "Well done. Until the next Singularity."},
+			]
+			hud.show_dialogue_sequence(outro_lines, func() -> void:
+				hud.show_end_screen(true, summary, false, false)
+			)
+		else:
+			hud.show_end_screen(true, summary, true, false)
 	elif new_phase == BattleManager.Phase.DEFEAT:
 		hud.show_end_screen(false, battle_manager.defeat_reason, false)
 
@@ -745,7 +948,9 @@ func _sync_wave_hud() -> void:
 		BattleManager.Phase.DEFEAT:
 			phase_label = "Defeat"
 	var wave_num := mini(battle_manager.current_wave_idx + 1, maxi(1, battle_manager.get_total_waves()))
-	hud.set_wave_ui(phase_label, wave_num, battle_manager.get_total_waves(), battle_manager.is_prep_or_inter_wave())
+	var can_start := battle_manager.is_prep_or_inter_wave()
+	hud.set_wave_ui(phase_label, wave_num, battle_manager.get_total_waves(), can_start)
+	hud.update_wave_intel(battle_manager.get_current_wave_def(), wave_num, battle_manager.get_total_waves(), can_start)
 
 
 func _on_next_stage_pressed() -> void:
@@ -814,6 +1019,92 @@ func _on_buffs_changed() -> void:
 	_refresh_stat_preview()
 
 
+func _on_petak_expansion_applied(add_cols: int, add_rows: int) -> void:
+	for p: PetakPlot in _petaks:
+		if is_instance_valid(p):
+			p.expand_grid(add_cols, add_rows)
+	_refresh_stat_preview()
+
+
+func _on_army_pixel_eroded(army: ArmyEntity, _eroded_cell: Vector2i) -> void:
+	if battle_manager != null:
+		battle_manager.record_pixel_eroded()
+	if arena_effects != null:
+		arena_effects.add_trauma(0.28)
+	if army == null or not is_instance_valid(army):
+		return
+	if pattern_detector != null:
+		army.active_patterns = pattern_detector.scan_cells(army.army_id, army.local_cells)
+	if buff_manager != null:
+		var rid := army.role_def.id if army.role_def != null else &""
+		army.reapply_modifiers(buff_manager.get_modifiers_for_army(rid, army.active_patterns))
+	_refresh_stat_preview()
+
+
+func _on_repair_scars_requested() -> void:
+	if active_petak == null or not active_petak.has_scar_cells():
+		return
+	if army_manager != null and army_manager.has_deployed_army(active_petak.petak_id):
+		return
+	var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
+	var repaired := 0
+	for local_c: Vector2i in active_petak.get_scar_local_cells():
+		var wc := active_petak.origin_cell + local_c
+		if not can_draw(wc):
+			continue
+		if ink_manager != null and not ink_manager.spend(pixel_cost):
+			break
+		draw_layer.set_cell(wc, draw_source_id, draw_atlas_coords)
+		active_petak.set_world_cell_drawn(wc, true)
+		_spawn_splotch(wc)
+		EventBus.pixel_drawn.emit(wc)
+		repaired += 1
+	if repaired > 0:
+		player.refresh_tile_visual()
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Repaired %d px!" % repaired, Color(0.1, 0.45, 0.18, 1.0))
+	elif ink_manager != null and not ink_manager.can_afford(pixel_cost):
+		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
+	_refresh_stat_preview()
+
+
+func _refresh_near_miss_overlay() -> void:
+	if error_overlay == null or not error_overlay.has_method("set_near_miss_cells"):
+		return
+	if active_petak == null or pattern_detector == null or (army_manager != null and army_manager.has_deployed_army(active_petak.petak_id)):
+		error_overlay.set_near_miss_cells(([] as Array[Vector2i]), draw_layer)
+		return
+	var near_map := pattern_detector.get_near_misses(active_petak.petak_id)
+	var world_cells: Array[Vector2i] = []
+	for pid: StringName in near_map.keys():
+		for local_c: Vector2i in near_map[pid]:
+			var wc := active_petak.origin_cell + local_c
+			if not world_cells.has(wc):
+				world_cells.append(wc)
+	error_overlay.set_near_miss_cells(world_cells, draw_layer)
+
+
+func _maybe_show_advisor_prompt(stage: StageDef) -> void:
+	if stage == null or hud == null or RunState == null:
+		return
+	if RunState.seen_advisors.has(stage.id):
+		return
+	var prompt: Dictionary = {}
+	match stage.stage_index:
+		1:
+			prompt = {"speaker": "Square", "text": "Your shape IS your stats: more edge pixels boost ATK, and narrow shapes move faster."}
+		2:
+			prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink!"}
+		3:
+			prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall!"}
+		4:
+			prompt = {"speaker": "Square", "text": "Watch out for red Erasers—they chip off pixels! Recall scarred units to repair them."}
+		5:
+			prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]!"}
+	if not prompt.is_empty():
+		RunState.seen_advisors[stage.id] = true
+		hud.show_dialogue(String(prompt["speaker"]), String(prompt["text"]))
+
+
 func _sync_tracked_subpixel_patterns(rescan_petaks: bool = true) -> void:
 	if pattern_detector == null or buff_manager == null:
 		return
@@ -858,8 +1149,6 @@ func _update_interact_prompt() -> void:
 func _find_best_interact_target() -> Node2D:
 	if player == null or bool(player.get("controls_locked")):
 		return null
-	if battle_manager != null and not battle_manager.is_prep_or_inter_wave():
-		return null
 	var best_target: Node2D = null
 	var best_dist: float = INF
 	for node in get_tree().get_nodes_in_group("armies"):
@@ -875,26 +1164,33 @@ func _find_best_interact_target() -> Node2D:
 	return best_target
 
 
-func _update_nearby_army_inspect() -> void:
-	if active_petak != null or player == null or army_manager == null:
-		_nearby_inspect_army = null
+func _update_army_inspect() -> void:
+	if _inspected_army == null:
 		return
-	var nearest := army_manager.find_nearest_army(player.global_position, 48.0)
-	if nearest != _nearby_inspect_army:
-		_nearby_inspect_army = nearest
+	if (
+		not is_instance_valid(_inspected_army)
+		or not _inspected_army.can_interact()
+		or player == null
+		or _inspected_army.get_interact_distance_to(player.global_position) > _inspected_army.interact_range
+	):
+		_inspected_army = null
 		_refresh_stat_preview()
-	elif _nearby_inspect_army != null and is_instance_valid(_nearby_inspect_army):
-		_refresh_stat_preview()
+		return
+	_refresh_stat_preview()
 
 
 func _activate_spell_zone() -> void:
 	if spell_zone == null or player == null:
 		return
 	_spell_ink_spent = 0
+	_mouse_rune_painting = -1
 	spell_zone.activate(player.grid_cell, draw_layer)
+	_sync_battle_slowdown()
+	_sync_rune_bar_highlight()
 
 
 func _cancel_spell_zone(show_msg: bool = false) -> void:
+	_mouse_rune_painting = -1
 	_clear_all_terrain_cells()
 	var refunded := _spell_ink_spent
 	_spell_ink_spent = 0
@@ -902,8 +1198,10 @@ func _cancel_spell_zone(show_msg: bool = false) -> void:
 		ink_manager.add(refunded)
 	if spell_zone != null and spell_zone.is_active:
 		spell_zone.deactivate()
+		_sync_battle_slowdown()
+		_sync_rune_bar_highlight()
 		if show_msg and player != null:
-			var msg := "Cancelled (+%d Ink)" % refunded if refunded > 0 else "Spell Zone Closed"
+			var msg := "Rune Grid Closed (+%d Ink)" % refunded if refunded > 0 else "Rune Grid Closed"
 			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), msg, Color(0.2, 0.32, 0.62, 1.0))
 
 
@@ -912,6 +1210,7 @@ func _scan_spell_zone() -> void:
 		return
 	if rune_pattern_detector == null or _terrain_cells.is_empty():
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.DRAWING)
+		_sync_rune_bar_highlight()
 		return
 
 	var cells: Array[Vector2i] = []
@@ -921,6 +1220,7 @@ func _scan_spell_zone() -> void:
 	var total_matches := rune_pattern_detector.get_total_match_count(&"terrain")
 	if total_matches == 0 or found.is_empty():
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.DRAWING)
+		_sync_rune_bar_highlight()
 		return
 
 	if total_matches >= 2 or found.size() >= 2:
@@ -935,16 +1235,28 @@ func _scan_spell_zone() -> void:
 		if overlap_cells.is_empty():
 			overlap_cells = cells
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.OVERLAP, null, overlap_cells)
+		_sync_rune_bar_highlight()
 		return
 
 	var pat_id := found[0]
 	var spell := spell_caster.find_spell_for_pattern(pat_id) if spell_caster != null else null
 	if spell == null:
 		spell_zone.set_feedback(SpellZoneOverlay.ZoneState.DRAWING)
+		_sync_rune_bar_highlight()
 		return
 	var valid_cells: Array[Vector2i] = []
 	valid_cells.assign(rune_pattern_detector.get_matched_cells(&"terrain").get(pat_id, cells))
 	spell_zone.set_feedback(SpellZoneOverlay.ZoneState.VALID, spell, valid_cells)
+	_sync_rune_bar_highlight()
+
+
+func _sync_rune_bar_highlight() -> void:
+	if hud == null:
+		return
+	var is_battle := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE
+	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
+	var rec_id := spell_zone.recognized_spell.id if (spell_zone != null and spell_zone.is_active and spell_zone.recognized_spell != null) else &""
+	hud.set_battle_spells_visible(is_battle, cds, rec_id)
 
 
 func _try_cast_from_spell_zone() -> void:
@@ -954,15 +1266,18 @@ func _try_cast_from_spell_zone() -> void:
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Pattern Overlap!", Color(0.85, 0.14, 0.14, 1.0))
 		return
 	if spell_zone.state != SpellZoneOverlay.ZoneState.VALID or spell_zone.recognized_spell == null or spell_caster == null:
-		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Draw a spell pattern first", Color(0.55, 0.25, 0.1, 1.0))
+		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Draw a rune shape first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 
 	var all_cells: Array[Vector2i] = []
 	for c: Vector2i in _terrain_cells.keys():
 		all_cells.append(c)
 	if spell_caster.try_cast_spell_from_zone(spell_zone.recognized_spell, spell_zone.matched_world_cells, all_cells):
+		_mouse_rune_painting = -1
 		_spell_ink_spent = 0
 		spell_zone.deactivate()
+		_sync_battle_slowdown()
+		_sync_rune_bar_highlight()
 
 
 func _consume_terrain_cells(cells: Array[Vector2i]) -> void:

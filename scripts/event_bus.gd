@@ -9,6 +9,11 @@ signal petak_cells_changed(petak_id: StringName, cells: Array[Vector2i])
 signal pattern_found(army_id: StringName, pattern_id: StringName)
 @warning_ignore("unused_signal")
 signal pattern_near_miss(army_id: StringName, pattern_id: StringName, missing_cells: Array[Vector2i])
+## One pixel painted / erased by the player (army petak or battle rune). Feeds the S-01 ticks.
+@warning_ignore("unused_signal")
+signal pixel_drawn(world_cell: Vector2i)
+@warning_ignore("unused_signal")
+signal pixel_erased(world_cell: Vector2i)
 
 # --- Army Lifecycle Signals ---
 signal army_deployed(army_id: StringName)

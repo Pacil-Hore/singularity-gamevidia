@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SfxDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+
+[resource]
+script = ExtResource("1_sfx")
+id = &"spell_cast"
+waveform = 0
+notes_hz = PackedFloat32Array(392.0, 523.25, 659.25, 783.99)
+note_length_sec = 0.06
+pitch_sweep = 1.02
+decay_per_sec = 18.0
+attack_noise = 0.05
+volume_db = -10.0
+min_interval_sec = 0.0
+placeholder = true

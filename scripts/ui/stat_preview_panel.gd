@@ -4,7 +4,11 @@ extends PanelContainer
 ## sprites, global buffs, and deployed army live inspection.
 
 signal deploy_pressed
+signal repair_scars_pressed
+signal edit_army_pressed(army: ArmyEntity)
+signal recycle_army_pressed(army: ArmyEntity)
 
+@onready var vbox: VBoxContainer = $VBox
 @onready var role_label: Label = $VBox/RoleLabel
 @onready var recalled_warning_label: Label = $VBox/RecalledWarningLabel
 @onready var stats_label: Label = $VBox/StatsLabel
@@ -15,12 +19,73 @@ signal deploy_pressed
 @onready var deploy_button: Button = $VBox/DeployButton
 
 var _pattern_pop_tween: Tween
+var _near_miss_row: HBoxContainer
+var _repair_button: Button
+var _mirror_badge_label: Label
+var _army_actions_box: VBoxContainer
+var _edit_army_button: Button
+var _recycle_army_button: Button
+var _inspected_army: ArmyEntity
 
 
 func _ready() -> void:
 	visible = false
 	if deploy_button != null:
 		deploy_button.pressed.connect(func() -> void: deploy_pressed.emit())
+
+	if vbox != null:
+		_near_miss_row = HBoxContainer.new()
+		_near_miss_row.visible = false
+		_near_miss_row.add_theme_constant_override("separation", 4)
+		var nm_lbl := Label.new()
+		nm_lbl.text = "1px short:"
+		nm_lbl.add_theme_color_override("font_color", Color(0.75, 0.45, 0.05, 1.0))
+		nm_lbl.add_theme_font_size_override("font_size", 10)
+		nm_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_near_miss_row.add_child(nm_lbl)
+		vbox.add_child(_near_miss_row)
+		vbox.move_child(_near_miss_row, subpixel_buffs_list.get_index() + 1)
+
+		_mirror_badge_label = Label.new()
+		_mirror_badge_label.visible = false
+		_mirror_badge_label.text = "Mirror [M]: ON"
+		_mirror_badge_label.add_theme_color_override("font_color", Color(0.18, 0.35, 0.65, 1.0))
+		_mirror_badge_label.add_theme_font_size_override("font_size", 10)
+		vbox.add_child(_mirror_badge_label)
+		vbox.move_child(_mirror_badge_label, deploy_hint_label.get_index())
+
+		_repair_button = Button.new()
+		_repair_button.visible = false
+		_repair_button.focus_mode = Control.FOCUS_NONE
+		_repair_button.add_theme_font_size_override("font_size", 11)
+		_repair_button.pressed.connect(func() -> void: repair_scars_pressed.emit())
+		vbox.add_child(_repair_button)
+		vbox.move_child(_repair_button, deploy_button.get_index())
+
+		_army_actions_box = VBoxContainer.new()
+		_army_actions_box.visible = false
+		_army_actions_box.add_theme_constant_override("separation", 3)
+		vbox.add_child(_army_actions_box)
+
+		_edit_army_button = Button.new()
+		_edit_army_button.focus_mode = Control.FOCUS_NONE
+		_edit_army_button.text = "Edit in Petak"
+		_edit_army_button.add_theme_font_size_override("font_size", 11)
+		_edit_army_button.pressed.connect(func() -> void:
+			if is_instance_valid(_inspected_army):
+				edit_army_pressed.emit(_inspected_army)
+		)
+		_army_actions_box.add_child(_edit_army_button)
+
+		_recycle_army_button = Button.new()
+		_recycle_army_button.focus_mode = Control.FOCUS_NONE
+		_recycle_army_button.text = "Recycle (+0 Ink)"
+		_recycle_army_button.add_theme_font_size_override("font_size", 11)
+		_recycle_army_button.pressed.connect(func() -> void:
+			if is_instance_valid(_inspected_army):
+				recycle_army_pressed.emit(_inspected_army)
+		)
+		_army_actions_box.add_child(_recycle_army_button)
 
 
 func show_petak(
@@ -30,8 +95,13 @@ func show_petak(
 	already_deployed: bool = false,
 	has_recalled_cells: bool = false,
 	missing_host_warning: bool = false,
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	near_miss_patterns: Array[PatternDef] = [],
+	mirror_draw_on: bool = false
 ) -> void:
+	_inspected_army = null
+	if _army_actions_box != null:
+		_army_actions_box.visible = false
 	if petak == null:
 		visible = false
 		return
@@ -43,8 +113,12 @@ func show_petak(
 	else:
 		role_label.text = "%s (%dx%d)" % [title, petak.grid_size.x, petak.grid_size.y]
 
+	var scar_count := petak.get_scar_local_cells().size() if petak.has_method("get_scar_local_cells") else 0
 	if missing_host_warning:
-		recalled_warning_label.text = "Deploy a host army first!"
+		recalled_warning_label.text = "Needs an untethered host army!"
+		recalled_warning_label.visible = true
+	elif scar_count > 0:
+		recalled_warning_label.text = "Scarred (%d px): draw red tiles to repair (1 Ink)" % scar_count
 		recalled_warning_label.visible = true
 	elif has_recalled_cells:
 		recalled_warning_label.text = "Deployed pixels won't refund ink"
@@ -52,18 +126,31 @@ func show_petak(
 	else:
 		recalled_warning_label.visible = false
 
+	if _repair_button != null:
+		if not already_deployed and scar_count > 0:
+			_repair_button.text = "Repair Scars (%d Ink)" % scar_count
+			_repair_button.visible = true
+		else:
+			_repair_button.visible = false
+
+	if _mirror_badge_label != null:
+		_mirror_badge_label.visible = not already_deployed and mirror_draw_on
+
 	var px := int(stats.get("pixel_count", 0))
 	var hp := int(stats.get("max_hp", 0))
 	var atk := int(stats.get("atk", 0))
 	var spd := roundi(float(stats.get("speed", 0.0)))
+	var dr := float(stats.get("damage_reduction", 0.0))
 	var hp_str := str(hp)
 	if px > 0 and petak.recalled_current_hp >= 0.0:
 		var projected := ceili(petak.compute_redeploy_hp(px, float(hp), float(stats.get("hp_per_pixel", 10.0))))
 		hp_str = "%d/%d" % [projected, hp]
-	stats_label.text = "PX: %d   HP: %s\nATK: %d  SPD: %d" % [px, hp_str, atk, spd]
+	var arm_str := "  ARM: %d%%" % roundi(dr * 100.0) if dr > 0.005 else ""
+	stats_label.text = "PX: %d   HP: %s\nATK: %d  SPD: %d%s" % [px, hp_str, atk, spd, arm_str]
 
 	var rid := petak.role_def.id if petak.role_def != null else &""
 	_apply_subpixel_buffs(active_subpixel_buffs, rid)
+	_apply_near_miss_patterns(near_miss_patterns if not already_deployed else ([] as Array[PatternDef]))
 	_apply_buff_labels(active_buff_labels)
 
 	if already_deployed:
@@ -85,12 +172,17 @@ func show_deployed_army(
 	army: ArmyEntity,
 	can_edit: bool,
 	active_subpixel_buffs: Array = [],
-	active_buff_labels: PackedStringArray = PackedStringArray()
+	active_buff_labels: PackedStringArray = PackedStringArray(),
+	recycle_refund: int = 0
 ) -> void:
 	if army == null or not is_instance_valid(army):
+		_inspected_army = null
+		if _army_actions_box != null:
+			_army_actions_box.visible = false
 		visible = false
 		return
 
+	_inspected_army = army
 	visible = true
 	var title := army.role_def.display_name if army.role_def != null else String(army.army_id)
 	role_label.text = "%s (Deployed)" % title
@@ -103,20 +195,31 @@ func show_deployed_army(
 
 	var ability := army.role_def.special_ability_id if army.role_def != null else &"edge_atk"
 	var atk_str := str(roundi(army.atk)) if (ability == &"edge_atk" or ability == &"") else "-"
-	stats_label.text = "PX: %d   HP: %d/%d\nATK: %s  SPD: %d" % [
+	var arm_str := "  ARM: %d%%" % roundi(army.damage_reduction * 100.0) if army.damage_reduction > 0.005 else ""
+	stats_label.text = "PX: %d   HP: %d/%d\nATK: %s  SPD: %d%s" % [
 		army.get_pixel_count(),
 		ceili(army.current_hp),
 		roundi(army.max_hp),
 		atk_str,
 		roundi(army.move_speed),
+		arm_str,
 	]
 
 	var rid := army.role_def.id if army.role_def != null else &""
 	_apply_subpixel_buffs(active_subpixel_buffs, rid)
+	_apply_near_miss_patterns([] as Array[PatternDef])
+	if _repair_button != null:
+		_repair_button.visible = false
+	if _mirror_badge_label != null:
+		_mirror_badge_label.visible = false
 	_apply_buff_labels(active_buff_labels)
 	deploy_hint_label.visible = true
-	deploy_hint_label.text = "[L] Lasso  [T] Tether\n[E] Edit / Recycle" if can_edit else "[L] Lasso  [T] Tether\nFighting in wave..."
+	deploy_hint_label.text = "[L] Lasso  [T] Tether" if can_edit else "[L] Lasso  [T] Tether\nFighting in wave..."
 	deploy_button.visible = false
+	if _army_actions_box != null:
+		_army_actions_box.visible = can_edit
+	if _recycle_army_button != null:
+		_recycle_army_button.text = "Recycle (+%d Ink)" % recycle_refund
 
 
 func pop_pattern_label() -> void:
@@ -165,6 +268,24 @@ func _apply_subpixel_buffs(subpixel_buffs: Array, role_id: StringName = &"") -> 
 		row.add_child(lbl)
 
 		subpixel_buffs_list.add_child(row)
+
+
+func _apply_near_miss_patterns(patterns: Array[PatternDef]) -> void:
+	if _near_miss_row == null:
+		return
+	for i in range(_near_miss_row.get_child_count() - 1, 0, -1):
+		_near_miss_row.get_child(i).queue_free()
+	if patterns.is_empty():
+		_near_miss_row.visible = false
+		return
+	for pdef: PatternDef in patterns:
+		if pdef == null:
+			continue
+		var slot := PatternSpriteSlot.new()
+		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slot.setup(pdef, 12.0)
+		_near_miss_row.add_child(slot)
+	_near_miss_row.visible = _near_miss_row.get_child_count() > 1
 
 
 func _apply_buff_labels(labels: PackedStringArray) -> void:

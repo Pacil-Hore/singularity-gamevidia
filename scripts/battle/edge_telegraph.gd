@@ -29,7 +29,9 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if _markers.is_empty():
 		return
-	var pulse := 0.55 + 0.45 * sin(float(Time.get_ticks_msec()) * 0.001 * pulse_speed)
+	var t := float(Time.get_ticks_msec()) * 0.001
+	var pulse := 0.55 + 0.45 * sin(t * pulse_speed)
+	var drift := sin(t * pulse_speed) * 3.0
 	for m: Dictionary in _markers:
 		var pos: Vector2 = m.get("pos", Vector2.ZERO)
 		var inward: Vector2 = m.get("dir", Vector2.LEFT).normalized()
@@ -37,8 +39,12 @@ func _draw() -> void:
 		var is_gold: bool = bool(m.get("gold", false))
 		var col: Color = gold_marker_color if is_gold else marker_color
 		col.a *= pulse
+		var outline_col := Color(0.06, 0.06, 0.08, col.a * 0.85)
 
-		var tip := pos + inward * 12.0
-		var left := pos - inward * 6.0 + perp * 9.0
-		var right := pos - inward * 6.0 - perp * 9.0
-		draw_colored_polygon(PackedVector2Array([tip, left, right]), col)
+		for idx in range(2):
+			var c_pos := pos + inward * (drift + float(idx) * 9.0)
+			var tip := c_pos + inward * 8.0
+			var wing_a := c_pos - inward * 3.0 + perp * 8.0
+			var wing_b := c_pos - inward * 3.0 - perp * 8.0
+			draw_polyline(PackedVector2Array([wing_a, tip, wing_b]), outline_col, 4.0, true)
+			draw_polyline(PackedVector2Array([wing_a, tip, wing_b]), col, 2.2, true)

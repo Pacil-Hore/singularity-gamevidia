@@ -25,17 +25,28 @@ var max_hp: float = 20.0
 var current_hp: float = 20.0
 var time_scale_multiplier: float = 1.0
 var slow_ratio: float = 0.0
+var stun_timer: float = 0.0
 
 var _attack_timer: float = 0.0
 var _alive_time: float = 0.0
 var _hit_flash_timer: float = 0.0
 var _bounds_px: Vector2 = Vector2(32.0, 32.0)
 var _weave_phase: float = 0.0
+var _lunge_offset: Vector2 = Vector2.ZERO
+var _knockback_vel: Vector2 = Vector2.ZERO
+var _face_overlay: Node2D
+var _face_anchor_local: Vector2 = Vector2.ZERO
+var _look_dir: Vector2 = Vector2.LEFT
 
 
 func _ready() -> void:
 	add_to_group("enemies")
 	_weave_phase = randf() * TAU
+	if visual != null:
+		_face_overlay = Node2D.new()
+		_face_overlay.z_index = 1
+		visual.add_child(_face_overlay)
+		_face_overlay.draw.connect(_draw_face_overlay)
 	if enemy_def != null:
 		_apply_def()
 
@@ -61,16 +72,34 @@ func _physics_process(delta: float) -> void:
 		if _hit_flash_timer <= 0.0 and visual != null:
 			visual.modulate = _get_base_modulate()
 
-	if is_gold:
-		queue_redraw()
+	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * delta))
+	if visual != null:
+		visual.position = _lunge_offset
+		visual.scale = visual.scale.lerp(Vector2.ONE * target_scale, 1.0 - exp(-14.0 * delta))
+
+	if _knockback_vel.length_squared() > 4.0:
+		global_position += _knockback_vel * delta
+		_knockback_vel *= exp(-12.0 * delta)
+	else:
+		_knockback_vel = Vector2.ZERO
+
+	if _face_overlay != null:
+		_face_overlay.queue_redraw()
+	queue_redraw()
 
 	var target := _find_best_target()
+	if stun_timer > 0.0:
+		stun_timer = maxf(0.0, stun_timer - sim_dt)
+		velocity = Vector2.ZERO
+		return
 	if target == null:
 		velocity = Vector2.ZERO
 		return
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
+	if dist > 0.001:
+		_look_dir = to_target / dist
 	var effective_range := enemy_def.attack_range_px
 	if dist > effective_range:
 		var dir := to_target / maxf(dist, 0.001)
@@ -84,7 +113,21 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		if _attack_timer <= 0.0:
 			_attack_timer = enemy_def.attack_interval
+			var dir := to_target / maxf(dist, 0.001)
+			_lunge_offset = dir * 8.0
+			if visual != null:
+				visual.scale = Vector2(1.16, 0.86) * target_scale
+			CombatSlashVFX.spawn(get_parent(), target.global_position, dir, enemy_def.visual_color, 14.0)
 			_perform_attack(target)
+
+
+func apply_knockback(impulse: Vector2) -> void:
+	_knockback_vel = impulse
+
+
+func apply_stun(duration: float) -> void:
+	if duration > 0.0:
+		stun_timer = maxf(stun_timer, duration)
 
 
 func take_damage(amount: float) -> void:
@@ -96,13 +139,25 @@ func take_damage(amount: float) -> void:
 	_update_hp_bar()
 	if visual != null:
 		visual.modulate = Color(0.9, 0.2, 0.2, 1.0)
+		visual.scale = Vector2(1.22, 0.78) * target_scale
 		_hit_flash_timer = 0.10
+	var dmg_i := maxi(1, roundi(final_damage))
+	if get_parent() != null:
+		FloatingText.spawn(get_parent(), global_position + Vector2(randf_range(-8.0, 8.0), -18.0), "-%d" % dmg_i, Color(0.15, 0.15, 0.18, 1.0))
 	damaged.emit(self, final_damage)
 	if current_hp <= 0.0:
 		var bonus_window := 15.0
 		if DataRegistry != null and DataRegistry.balance != null:
 			bonus_window = DataRegistry.balance.gold_enemy_bonus_window_sec
 		var gold_bonus := is_gold and _alive_time <= bonus_window
+		var fx := ArenaEffects.get_active(get_tree())
+		if fx != null:
+			var heavy := gold_bonus or enemy_def.id == &"boss_core"
+			fx.spawn_burst(global_position, enemy_def.visual_color, 16 if heavy else 10)
+			fx.add_trauma(0.55 if heavy else 0.25)
+			if heavy:
+				fx.hit_stop(0.04, 0.08)
+				fx.trigger_flash(0.32)
 		died.emit(self, gold_bonus)
 		queue_free()
 
@@ -127,7 +182,7 @@ func _perform_attack(target: Node2D) -> void:
 			# Medics slow pixel loss during battle (Issue #5).
 			var medic_protected := ArmyEntity.has_medic_in_range(get_tree(), army.global_position)
 			if not medic_protected or randf() >= 0.5:
-				army.erode_one_pixel()
+				army.erode_one_pixel(global_position)
 	elif target.has_method("take_damage"):
 		target.take_damage(enemy_def.attack_damage)
 
@@ -201,7 +256,21 @@ func _get_base_modulate() -> Color:
 
 
 func _draw() -> void:
-	if not is_gold or enemy_def == null:
+	if enemy_def == null:
+		return
+	var half_h := (_bounds_px.y * target_scale) * 0.5
+	var shadow_w := clampf((_bounds_px.x * target_scale) * 0.48, 6.0, 38.0)
+	draw_set_transform(Vector2(0.0, half_h + 3.0), 0.0, Vector2(1.0, 0.35))
+	draw_circle(Vector2.ZERO, shadow_w, Color(0.12, 0.04, 0.04, 0.16))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	if stun_timer > 0.0:
+		for i in range(3):
+			var ang := _alive_time * 6.5 + float(i) * (TAU / 3.0)
+			var star := Vector2(cos(ang) * 10.0, -half_h - 14.0 + sin(ang) * 3.5)
+			draw_circle(star, 2.2, Color(0.96, 0.80, 0.14, 0.95))
+
+	if not is_gold:
 		return
 	var cells: Array[Vector2i] = enemy_def.pixel_mask
 	if cells.is_empty():
@@ -231,6 +300,17 @@ func _draw() -> void:
 		if not cell_set.has(c + Vector2i.RIGHT):
 			_draw_wave_edge(top_right + Vector2(-inset, 0.0), bottom_right + Vector2(-inset, 0.0))
 
+	# Draw remaining 2x Ink bonus timer bar under HP bar for Gold enemies.
+	var bonus_window := 15.0
+	if DataRegistry != null and DataRegistry.balance != null:
+		bonus_window = DataRegistry.balance.gold_enemy_bonus_window_sec
+	var rem_ratio := clampf(1.0 - (_alive_time / maxf(0.1, bonus_window)), 0.0, 1.0)
+	if rem_ratio > 0.0 and hp_bar_back != null:
+		var timer_pos := hp_bar_back.position + Vector2(0.0, hp_bar_back.size.y + 1.5)
+		var timer_w := hp_bar_back.size.x
+		draw_rect(Rect2(timer_pos, Vector2(timer_w, 3.0)), Color(0.1, 0.08, 0.02, 0.8), true)
+		draw_rect(Rect2(timer_pos + Vector2(0.5, 0.5), Vector2(maxf(0.0, (timer_w - 1.0) * rem_ratio), 2.0)), gold_outline_color, true)
+
 
 func _draw_wave_edge(p0: Vector2, p1: Vector2) -> void:
 	const SUBDIVS := 4
@@ -251,15 +331,68 @@ func _bake_enemy_texture() -> Texture2D:
 		cells = [Vector2i.ZERO]
 	var bounds := ShapeUtils.get_bounds(cells)
 	var ts := GameConfig.TILE_SIZE
-	var img := Image.create_empty(bounds.size.x * ts, bounds.size.y * ts, false, Image.FORMAT_RGBA8)
+	var tex_w := bounds.size.x * ts
+	var tex_h := bounds.size.y * ts
+	var img := Image.create_empty(tex_w, tex_h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 
+	var cell_set: Dictionary = {}
+	for c: Vector2i in cells:
+		cell_set[c] = true
+
 	var fill_col := enemy_def.visual_color
+	var seam_col := fill_col.lightened(0.2)
+	var border_col := fill_col.darkened(0.55)
+	border_col.a = 1.0
+
+	var center_local := Vector2(bounds.position) + Vector2(bounds.size) * 0.5
+	var best_anchor_dist := INF
+	_face_anchor_local = Vector2.ZERO
+
 	for c: Vector2i in cells:
 		var rel := c - bounds.position
-		var px_rect := Rect2i(rel * ts, Vector2i(ts, ts))
-		img.fill_rect(px_rect, fill_col)
+		var px_pos := rel * ts
+		img.fill_rect(Rect2i(px_pos, Vector2i(ts, ts)), fill_col)
+
+		if cell_set.has(c + Vector2i.RIGHT):
+			img.fill_rect(Rect2i(px_pos.x + ts - 1, px_pos.y + 2, 1, ts - 4), seam_col)
+		if cell_set.has(c + Vector2i.DOWN):
+			img.fill_rect(Rect2i(px_pos.x + 2, px_pos.y + ts - 1, ts - 4, 1), seam_col)
+
+		if not cell_set.has(c + Vector2i.UP):
+			img.fill_rect(Rect2i(px_pos.x, px_pos.y, ts, 2), border_col)
+		if not cell_set.has(c + Vector2i.DOWN):
+			img.fill_rect(Rect2i(px_pos.x, px_pos.y + ts - 2, ts, 2), border_col)
+		if not cell_set.has(c + Vector2i.LEFT):
+			img.fill_rect(Rect2i(px_pos.x, px_pos.y, 2, ts), border_col)
+		if not cell_set.has(c + Vector2i.RIGHT):
+			img.fill_rect(Rect2i(px_pos.x + ts - 2, px_pos.y, 2, ts), border_col)
+
+		var cell_center_grid := Vector2(c) + Vector2(0.5, 0.5)
+		var d := cell_center_grid.distance_to(center_local)
+		if d < best_anchor_dist:
+			best_anchor_dist = d
+			_face_anchor_local = (Vector2(rel) + Vector2(0.5, 0.5)) * float(ts) - Vector2(float(tex_w), float(tex_h)) * 0.5
+
 	return ImageTexture.create_from_image(img)
+
+
+func _draw_face_overlay() -> void:
+	if _face_overlay == null or enemy_def == null:
+		return
+	var cream := Color(0.98, 0.94, 0.86, 0.96)
+	var look_off := _look_dir.normalized() * 2.5
+	if enemy_def.id == &"boss_core":
+		var pulse := 0.75 + 0.25 * sin(_alive_time * 5.0)
+		var r := 7.0 * pulse
+		var c := _face_anchor_local
+		var pts := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
+		_face_overlay.draw_colored_polygon(pts, Color(1.0, 0.88, 0.28, 0.95))
+	else:
+		# Sharp angled enemy eye slits tracking target.
+		var e_pos := _face_anchor_local + look_off
+		_face_overlay.draw_line(e_pos + Vector2(-6.5, -2.5), e_pos + Vector2(-2.0, -0.5), cream, 2.2)
+		_face_overlay.draw_line(e_pos + Vector2(6.5, -2.5), e_pos + Vector2(2.0, -0.5), cream, 2.2)
 
 
 func _update_hp_bar() -> void:

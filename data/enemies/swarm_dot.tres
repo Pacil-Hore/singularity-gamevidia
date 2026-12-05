@@ -17,5 +17,5 @@ ink_reward = 1
 ai_behavior_id = &"swarm"
 destroys_pixels = false
 is_gold_variant_allowed = true
-target_army_bias = 1.15
+target_army_bias = 1.3
 visual_color = Color(0.92, 0.28, 0.22, 1)

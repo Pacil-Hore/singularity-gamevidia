@@ -8,6 +8,7 @@ signal deploy_finished(army: ArmyEntity)
 signal damaged(army: ArmyEntity, amount: float)
 signal destroyed(army: ArmyEntity)
 signal interacted(army: ArmyEntity)
+signal pixel_eroded(army: ArmyEntity, eroded_cell: Vector2i)
 
 @export_group("Visuals & Pop")
 @export_range(0.15, 2.0, 0.05) var target_scale: float = 0.50
@@ -43,14 +44,18 @@ var army_id: StringName = &""
 var source_petak_id: StringName = &""
 var role_def: RoleDef
 var local_cells: Array[Vector2i] = []
+var scar_cells: Array[Vector2i] = []
 var active_patterns: Array[StringName] = []
 var stats: Dictionary = {}
+## Last buff modifiers applied (from BuffManager), reused when the shape changes (erosion).
+var modifiers: Dictionary = {}
 
 var max_hp: float = 10.0
 var current_hp: float = 10.0
 var atk: float = 1.0
 var move_speed: float = 40.0
 var damage_reduction: float = 0.0
+var hitbox_scale: float = 1.0
 
 var is_popping: bool = false
 var is_deployed: bool = false
@@ -72,13 +77,26 @@ var _heal_pulse_timer: float = 0.0
 var _last_absorbed_target_pos: Vector2 = Vector2.ZERO
 var _speed_boost_mult: float = 1.0
 var _speed_boost_timer: float = 0.0
+var _spell_outline_color: Color = Color.WHITE
+var _spell_outline_timer: float = 0.0
+var _spell_outline_duration: float = 0.0
 var _pop_tween: Tween
 var _bounds_px: Vector2 = Vector2(32.0, 32.0)
+var _lunge_offset: Vector2 = Vector2.ZERO
+var _slam_hit_ids: Dictionary = {}
+var _face_overlay: Node2D
+var _face_anchor_local: Vector2 = Vector2.ZERO
+var _look_dir: Vector2 = Vector2.RIGHT
 
 
 func _ready() -> void:
 	add_to_group("armies")
 	_hover_time = randf() * TAU
+	if visual != null:
+		_face_overlay = Node2D.new()
+		_face_overlay.z_index = 1
+		visual.add_child(_face_overlay)
+		_face_overlay.draw.connect(_draw_face_overlay)
 	_update_hp_bar()
 
 
@@ -97,17 +115,40 @@ func _process(delta: float) -> void:
 		_speed_boost_timer = maxf(0.0, _speed_boost_timer - delta)
 		if _speed_boost_timer <= 0.0:
 			_speed_boost_mult = 1.0
+	if _spell_outline_timer > 0.0:
+		_spell_outline_timer = maxf(0.0, _spell_outline_timer - delta)
 	if is_popping or not is_deployed:
 		return
 	_hover_time += delta
-	visual.position.y = sin(_hover_time * hover_bob_speed) * hover_bob_amplitude
-	visual.rotation = sin(_hover_time * hover_tilt_speed) * deg_to_rad(hover_tilt_angle_deg)
-	if role_def != null and role_def.aura_radius_px > 0.0:
-		queue_redraw()
+	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * delta))
+	if visual != null:
+		visual.position = Vector2(0.0, sin(_hover_time * hover_bob_speed) * hover_bob_amplitude) + _lunge_offset
+		visual.rotation = sin(_hover_time * hover_tilt_speed) * deg_to_rad(hover_tilt_angle_deg)
+		visual.scale = visual.scale.lerp(Vector2.ONE * target_scale, 1.0 - exp(-14.0 * delta))
+	if _face_overlay != null:
+		_face_overlay.queue_redraw()
+	queue_redraw()
 
 
 func _draw() -> void:
-	if not is_deployed or is_popping or role_def == null or role_def.aura_radius_px <= 0.0:
+	if is_deployed and not is_popping:
+		var bob_y := visual.position.y if visual != null else 0.0
+		var half_h := (_bounds_px.y * target_scale) * 0.5
+		var shadow_w := clampf((_bounds_px.x * target_scale) * 0.48 - bob_y * 0.35, 6.0, 36.0)
+		var shadow_center := Vector2(0.0, half_h + 4.0)
+		draw_set_transform(shadow_center, 0.0, Vector2(1.0, 0.36))
+		draw_circle(Vector2.ZERO, shadow_w, Color(0.06, 0.06, 0.08, 0.16))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	if not is_deployed or is_popping:
+		return
+	if _speed_boost_timer > 0.0:
+		var haste_r := clampf((_bounds_px.length() * target_scale) * 0.40, 14.0, 40.0)
+		var bal: GameBalance = DataRegistry.balance if DataRegistry.balance != null else GameBalance.new()
+		var haste_col := bal.haste_color
+		haste_col.a = 0.85
+		draw_arc(Vector2.ZERO, haste_r, 0.0, TAU, 24, haste_col, 1.8)
+	if role_def == null or role_def.aura_radius_px <= 0.0:
 		return
 	var r := role_def.aura_radius_px
 	var is_guardian := is_guardian_role()
@@ -127,15 +168,21 @@ func _physics_process(delta: float) -> void:
 		return
 
 	# Air-hockey glide after Lasso release (M-01)
-	if not is_lassoed and glide_velocity.length_squared() > 1.0:
+	if is_lassoed:
+		_slam_hit_ids.clear()
+	elif glide_velocity.length_squared() > 1.0:
 		var prev_pos := global_position
 		global_position += glide_velocity * delta
 		_resolve_arena_bounds(prev_pos)
+		_check_lasso_slam()
 		glide_velocity *= exp(-glide_friction * delta)
 		if glide_velocity.length_squared() <= 4.0:
 			glide_velocity = Vector2.ZERO
+			_slam_hit_ids.clear()
 		velocity = Vector2.ZERO
 		return
+	else:
+		_slam_hit_ids.clear()
 
 	# Spring-follow tethered partner when stretched beyond rest distance (M-02, M-03)
 	if not is_lassoed and tethered_partner != null and is_instance_valid(tethered_partner):
@@ -163,7 +210,7 @@ func _physics_process(delta: float) -> void:
 		if _heal_pulse_timer >= 1.0:
 			_heal_pulse_timer -= 1.0
 			_perform_medic_heal_pulse()
-		velocity = Vector2.ZERO
+		_move_medic_toward_ally()
 		return
 
 	# Only offensive units (Striker / default) chase & strike enemies automatically.
@@ -180,10 +227,15 @@ func _physics_process(delta: float) -> void:
 	if DataRegistry != null and DataRegistry.balance != null:
 		attack_range = DataRegistry.balance.army_base_attack_range_px
 		attack_interval = DataRegistry.balance.army_base_attack_interval
+	if _speed_boost_timer > 0.0 and _speed_boost_mult > 1.0:
+		attack_interval /= _speed_boost_mult
 
 	var to_target := target.global_position - global_position
 	var dist := to_target.length()
-	if dist > attack_range:
+	if dist > 0.001:
+		_look_dir = to_target / dist
+	var effective_range := attack_range
+	if dist > effective_range:
 		var prev_pos := global_position
 		velocity = (to_target / maxf(dist, 0.001)) * move_speed * _speed_boost_mult * time_scale_multiplier
 		move_and_slide()
@@ -192,6 +244,9 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		if _attack_timer <= 0.0:
 			_attack_timer = attack_interval
+			var dir := to_target / maxf(dist, 0.001)
+			_play_attack_lunge(dir)
+			CombatSlashVFX.spawn(get_parent(), target.global_position, dir, Color(0.08, 0.08, 0.1, 0.92), 15.0)
 			target.take_damage(atk)
 
 
@@ -202,12 +257,16 @@ func setup(
 	p_local_cells: Array[Vector2i],
 	p_patterns: Array[StringName],
 	p_stats: Dictionary,
-	p_initial_hp: float = -1.0
+	p_initial_hp: float = -1.0,
+	p_scar_cells: Array[Vector2i] = [],
+	p_modifiers: Dictionary = {}
 ) -> void:
 	army_id = p_army_id
+	modifiers = p_modifiers.duplicate()
 	source_petak_id = p_army_id
 	role_def = p_role
 	local_cells = p_local_cells.duplicate()
+	scar_cells = p_scar_cells.duplicate()
 	active_patterns = p_patterns.duplicate()
 	stats = p_stats.duplicate()
 
@@ -216,6 +275,7 @@ func setup(
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 
 	if is_node_ready():
 		_apply_visuals_and_hitbox()
@@ -267,12 +327,20 @@ func take_damage(amount: float, allow_guardian_absorb: bool = true) -> void:
 	current_hp = maxf(0.0, current_hp - final_damage)
 	if visual != null:
 		visual.modulate = Color(0.9, 0.2, 0.2, 1.0)
+		visual.scale = Vector2(1.22, 0.78) * target_scale
 		_hit_flash_timer = 0.12
 	_update_hp_bar()
+	var dmg_i := maxi(1, roundi(final_damage))
+	if get_parent() != null:
+		FloatingText.spawn(get_parent(), global_position + Vector2(randf_range(-8.0, 8.0), -18.0), "-%d" % dmg_i, Color(0.72, 0.12, 0.12, 1.0))
 	damaged.emit(self, final_damage)
 	if EventBus != null:
-		EventBus.army_damaged.emit(army_id, roundi(final_damage))
+		EventBus.army_damaged.emit(army_id, dmg_i)
 	if current_hp <= 0.0:
+		var fx := ArenaEffects.get_active(get_tree())
+		if fx != null:
+			fx.add_trauma(0.45)
+			fx.spawn_burst(global_position, Color(0.08, 0.08, 0.1, 1.0), 10)
 		clear_tether()
 		destroyed.emit(self)
 		if EventBus != null:
@@ -315,6 +383,58 @@ func _perform_medic_heal_pulse() -> void:
 
 	if healed_any:
 		_heal_flash_timer = 0.25
+
+
+## R-07: a Medic keeps its heal aura on someone. It follows its tether partner;
+## untethered, the most hurt army (the nearest one if none is hurt); with no
+## other army, the player.
+func _move_medic_toward_ally() -> void:
+	var target := _find_medic_follow_target()
+	if target == null:
+		velocity = Vector2.ZERO
+		return
+	var follow_dist := 36.0
+	if DataRegistry != null and DataRegistry.balance != null:
+		follow_dist = DataRegistry.balance.medic_follow_distance_px
+	var to_target := target.global_position - global_position
+	var dist := to_target.length()
+	if dist <= follow_dist:
+		velocity = Vector2.ZERO
+		return
+	_look_dir = to_target / dist
+	var prev_pos := global_position
+	velocity = _look_dir * move_speed * _speed_boost_mult * time_scale_multiplier
+	move_and_slide()
+	_resolve_arena_bounds(prev_pos)
+
+
+func _find_medic_follow_target() -> Node2D:
+	if tethered_partner != null and is_instance_valid(tethered_partner) and tethered_partner.current_hp > 0.0:
+		return tethered_partner
+	var hurt: ArmyEntity = null
+	var hurt_ratio := 1.0
+	var nearest: ArmyEntity = null
+	var nearest_dist := INF
+	for node in get_tree().get_nodes_in_group("armies"):
+		var ally := node as ArmyEntity
+		if ally == null or ally == self or not is_instance_valid(ally) or not ally.is_deployed or ally.current_hp <= 0.0 or ally.is_medic_role():
+			continue
+		var ratio := ally.current_hp / maxf(1.0, ally.max_hp)
+		if ratio < hurt_ratio:
+			hurt_ratio = ratio
+			hurt = ally
+		var d := global_position.distance_to(ally.global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = ally
+	if hurt != null:
+		return hurt
+	if nearest != null:
+		return nearest
+	for node in get_tree().get_nodes_in_group("player"):
+		if node is Node2D:
+			return node as Node2D
+	return null
 
 
 static func has_medic_in_range(tree: SceneTree, world_pos: Vector2) -> bool:
@@ -431,25 +551,101 @@ func _resolve_arena_bounds(prev_pos: Vector2) -> void:
 		glide_velocity = -glide_velocity * wall_bounce_restitution
 
 
-## Destroys one pixel (used by Eraser enemies) and recalculates shape stats.
-func erode_one_pixel() -> void:
+## Destroys one pixel (used by Eraser enemies) and triggers live pattern/buff recalculation.
+## D-09: with `hit_from` (the attacker's world position) the pixel facing the
+## attacker is removed; without it, the last drawn pixel is (old behavior).
+func erode_one_pixel(hit_from: Vector2 = Vector2.INF) -> void:
 	if local_cells.size() <= 1:
 		take_damage(current_hp)
 		return
-	local_cells.pop_back()
-	stats = StatCalculator.compute_stats(local_cells, role_def)
+	var lost_idx := local_cells.size() - 1
+	if hit_from != Vector2.INF:
+		lost_idx = _cell_index_nearest(hit_from)
+	var lost_cell: Vector2i = local_cells[lost_idx]
+	local_cells.remove_at(lost_idx)
+	if not scar_cells.has(lost_cell):
+		scar_cells.append(lost_cell)
+	# Keep current buffs: recomputing without them would clamp HP to the unbuffed max,
+	# and the follow-up reapply_modifiers() would then add the difference back as free HP.
+	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
 	current_hp = minf(current_hp, max_hp)
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 	_apply_visuals_and_hitbox()
-	visual.scale = Vector2.ONE * target_scale
+	if visual != null:
+		visual.scale = Vector2.ONE * target_scale
+		visual.modulate = Color(0.95, 0.22, 0.22, 1.0)
+		_hit_flash_timer = 0.16
+	if get_parent() != null:
+		FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -24.0), "Pixel Eroded!", Color(0.85, 0.14, 0.14, 1.0))
+	pixel_eroded.emit(self, lost_cell)
+
+
+## Index of the cell whose on-screen center is closest to `world_pos`.
+## Mirrors _bake_shape_texture: the sprite is centered on the army and
+## drawn at target_scale, one tile per cell (hover bob/tilt ignored).
+func _cell_index_nearest(world_pos: Vector2) -> int:
+	var bounds := ShapeUtils.get_bounds(local_cells)
+	var ts := float(GameConfig.TILE_SIZE) * target_scale
+	var half := Vector2(bounds.size) * ts * 0.5
+	var target := world_pos - global_position
+	var best := local_cells.size() - 1
+	var best_d := INF
+	for i in local_cells.size():
+		var rel := Vector2(local_cells[i] - bounds.position) + Vector2(0.5, 0.5)
+		var d := (rel * ts - half).distance_squared_to(target)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+func _play_attack_lunge(dir: Vector2) -> void:
+	if dir == Vector2.ZERO:
+		return
+	_lunge_offset = dir * 9.0
+	if visual != null:
+		visual.scale = Vector2(1.16, 0.86) * target_scale
+
+
+## Lasso slam (M-01): a fast-gliding army hits each enemy it passes once. Tuning lives in GameBalance.
+func _check_lasso_slam() -> void:
+	var bal: GameBalance = DataRegistry.balance if DataRegistry != null else null
+	if bal == null or glide_velocity.length() <= bal.lasso_slam_min_speed:
+		return
+	var slam_dir := glide_velocity.normalized()
+	var slam_dmg := maxf(bal.lasso_slam_min_damage, atk * bal.lasso_slam_atk_ratio)
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if not (node is EnemyEntity):
+			continue
+		var enemy := node as EnemyEntity
+		if not is_instance_valid(enemy) or enemy.current_hp <= 0.0:
+			continue
+		var iid := enemy.get_instance_id()
+		if _slam_hit_ids.has(iid):
+			continue
+		if global_position.distance_to(enemy.global_position) <= bal.lasso_slam_radius_px:
+			_slam_hit_ids[iid] = true
+			if enemy.has_method("apply_knockback"):
+				enemy.apply_knockback(slam_dir * bal.lasso_slam_knockback_speed)
+			else:
+				enemy.global_position += slam_dir * 18.0
+			enemy.take_damage(slam_dmg)
+			if get_parent() != null:
+				FloatingText.spawn(get_parent(), enemy.global_position + Vector2(0.0, -26.0), "Slam! -%d" % roundi(slam_dmg), Color(0.12, 0.35, 0.72, 1.0))
+			var fx := ArenaEffects.get_active(get_tree())
+			if fx != null:
+				fx.add_trauma(0.28)
+				fx.spawn_burst(enemy.global_position, Color(0.12, 0.35, 0.72, 1.0), 8)
 
 
 ## Updates stats on a live deployed army when buffs change between waves.
-func reapply_modifiers(modifiers: Dictionary) -> void:
+func reapply_modifiers(p_modifiers: Dictionary) -> void:
 	var prev_max := maxf(1.0, max_hp)
+	modifiers = p_modifiers.duplicate()
 	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
 	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
 	var gained := maxf(0.0, max_hp - prev_max)
@@ -457,6 +653,8 @@ func reapply_modifiers(modifiers: Dictionary) -> void:
 	atk = maxf(1.0, float(stats.get("atk", 1)))
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
+	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
+	_sync_collision_shape()
 	_update_hp_bar()
 
 
@@ -486,6 +684,15 @@ func heal(amount: float) -> void:
 func apply_speed_boost(bonus_ratio: float, duration_sec: float) -> void:
 	_speed_boost_mult = maxf(_speed_boost_mult, 1.0 + bonus_ratio)
 	_speed_boost_timer = maxf(_speed_boost_timer, duration_sec)
+
+
+## Briefly rings the army's silhouette in a spell's colour so the player sees
+## which armies a spell hit (B-17). Length: GameBalance.spell_outline_sec.
+func flash_spell_outline(color: Color) -> void:
+	var bal: GameBalance = DataRegistry.balance if DataRegistry.balance != null else GameBalance.new()
+	_spell_outline_color = color
+	_spell_outline_duration = maxf(0.01, bal.spell_outline_sec)
+	_spell_outline_timer = _spell_outline_duration
 
 
 func get_pixel_count() -> int:
@@ -538,27 +745,135 @@ func _apply_visuals_and_hitbox() -> void:
 
 func _bake_shape_texture() -> Texture2D:
 	if local_cells.is_empty():
+		_face_anchor_local = Vector2.ZERO
 		return null
 
 	var bounds := ShapeUtils.get_bounds(local_cells)
 	var ts := GameConfig.TILE_SIZE
-	var img := Image.create_empty(bounds.size.x * ts, bounds.size.y * ts, false, Image.FORMAT_RGBA8)
+	var tex_w := bounds.size.x * ts
+	var tex_h := bounds.size.y * ts
+	var img := Image.create_empty(tex_w, tex_h, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0.0, 0.0, 0.0, 0.0))
 
+	var cell_set: Dictionary = {}
+	for cell: Vector2i in local_cells:
+		cell_set[cell] = true
+
 	var fill_col := role_def.visual_tint if role_def != null else Color.BLACK
+	var seam_col := fill_col.lightened(0.24)
+	var border_col := Color(0.02, 0.02, 0.03, 1.0)
+	var rivet_col := Color(0.95, 0.94, 0.89, 0.88)
+
+	var center_local := Vector2(bounds.position) + Vector2(bounds.size) * 0.5
+	var best_anchor_dist := INF
+	_face_anchor_local = Vector2.ZERO
+
 	for cell: Vector2i in local_cells:
 		var rel := cell - bounds.position
-		var px_rect := Rect2i(rel * ts, Vector2i(ts, ts))
-		img.fill_rect(px_rect, fill_col)
+		var px_pos := rel * ts
+		img.fill_rect(Rect2i(px_pos, Vector2i(ts, ts)), fill_col)
+
+		# Subtle internal pixel seams where adjacent pixels touch so unit reads as stitched blocks.
+		if cell_set.has(cell + Vector2i.RIGHT):
+			img.fill_rect(Rect2i(px_pos.x + ts - 1, px_pos.y + 2, 1, ts - 4), seam_col)
+		if cell_set.has(cell + Vector2i.DOWN):
+			img.fill_rect(Rect2i(px_pos.x + 2, px_pos.y + ts - 1, ts - 4, 1), seam_col)
+
+		# Outer crisp 2px ink outline on exposed perimeter edges.
+		if not cell_set.has(cell + Vector2i.UP):
+			img.fill_rect(Rect2i(px_pos.x, px_pos.y, ts, 2), border_col)
+		if not cell_set.has(cell + Vector2i.DOWN):
+			img.fill_rect(Rect2i(px_pos.x, px_pos.y + ts - 2, ts, 2), border_col)
+		if not cell_set.has(cell + Vector2i.LEFT):
+			img.fill_rect(Rect2i(px_pos.x, px_pos.y, 2, ts), border_col)
+		if not cell_set.has(cell + Vector2i.RIGHT):
+			img.fill_rect(Rect2i(px_pos.x + ts - 2, px_pos.y, 2, ts), border_col)
+
+		# Armor rivet marker on interior pixels (all 4 neighbors filled).
+		var is_interior := (
+			cell_set.has(cell + Vector2i.UP)
+			and cell_set.has(cell + Vector2i.DOWN)
+			and cell_set.has(cell + Vector2i.LEFT)
+			and cell_set.has(cell + Vector2i.RIGHT)
+		)
+		if is_interior:
+			var r_off := Vector2i(ts / 2 - 2, ts / 2 - 2)
+			img.fill_rect(Rect2i(px_pos + r_off, Vector2i(4, 4)), rivet_col)
+
+		var cell_center_grid := Vector2(cell) + Vector2(0.5, 0.5)
+		var d := cell_center_grid.distance_to(center_local)
+		if d < best_anchor_dist:
+			best_anchor_dist = d
+			_face_anchor_local = (Vector2(rel) + Vector2(0.5, 0.5)) * float(ts) - Vector2(float(tex_w), float(tex_h)) * 0.5
+
+	var scar_col := Color(0.85, 0.16, 0.16, 0.85)
+	for sc: Vector2i in scar_cells:
+		if not bounds.has_point(sc) or local_cells.has(sc):
+			continue
+		var s_rel := sc - bounds.position
+		var s_pos := s_rel * ts
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + 2, ts - 4, 2), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + ts - 4, ts - 4, 2), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + 2, s_pos.y + 2, 2, ts - 4), scar_col)
+		img.fill_rect(Rect2i(s_pos.x + ts - 4, s_pos.y + 2, 2, ts - 4), scar_col)
 
 	return ImageTexture.create_from_image(img)
+
+
+func _draw_face_overlay() -> void:
+	if _face_overlay == null or local_cells.is_empty():
+		return
+	if _spell_outline_timer > 0.0:
+		_draw_spell_outline()
+	var cream := Color(0.96, 0.945, 0.90, 0.96)
+	var look_off := _look_dir.normalized() * 2.5
+	if is_guardian_role():
+		# Protective horizontal visor bar with center notch.
+		var v_pos := _face_anchor_local + look_off * 0.5
+		_face_overlay.draw_rect(Rect2(v_pos + Vector2(-8.0, -2.5), Vector2(16.0, 4.0)), cream, true)
+		_face_overlay.draw_rect(Rect2(v_pos + Vector2(-1.5, -2.5), Vector2(3.0, 2.0)), Color(0.08, 0.08, 0.1, 1.0), true)
+	elif is_medic_role():
+		# Crisp Medic '+' emblem.
+		var m_pos := _face_anchor_local
+		var med_col := Color(0.76, 0.98, 0.80, 0.98)
+		_face_overlay.draw_rect(Rect2(m_pos + Vector2(-2.0, -6.5), Vector2(4.0, 13.0)), med_col, true)
+		_face_overlay.draw_rect(Rect2(m_pos + Vector2(-6.5, -2.0), Vector2(13.0, 4.0)), med_col, true)
+	else:
+		# Two expressive 1-bit pixel eyes tracking look direction.
+		var e_pos := _face_anchor_local + look_off
+		_face_overlay.draw_rect(Rect2(e_pos + Vector2(-5.5, -2.5), Vector2(3.5, 5.0)), cream, true)
+		_face_overlay.draw_rect(Rect2(e_pos + Vector2(2.0, -2.5), Vector2(3.5, 5.0)), cream, true)
+
+
+## Draws a 3px band just outside every exposed pixel edge, in the face
+## overlay's space (the army texture, centred on the visual).
+func _draw_spell_outline() -> void:
+	var ts := float(GameConfig.TILE_SIZE)
+	var w := 3.0
+	var origin := ShapeUtils.get_bounds(local_cells).position
+	var tex_half := _bounds_px * 0.5
+	var col := _spell_outline_color
+	col.a *= clampf(_spell_outline_timer / _spell_outline_duration, 0.0, 1.0)
+	var cell_set: Dictionary = {}
+	for c: Vector2i in local_cells:
+		cell_set[c] = true
+	for c: Vector2i in local_cells:
+		var p := Vector2(c - origin) * ts - tex_half
+		if not cell_set.has(c + Vector2i.UP):
+			_face_overlay.draw_rect(Rect2(p + Vector2(-w, -w), Vector2(ts + w * 2.0, w)), col, true)
+		if not cell_set.has(c + Vector2i.DOWN):
+			_face_overlay.draw_rect(Rect2(p + Vector2(-w, ts), Vector2(ts + w * 2.0, w)), col, true)
+		if not cell_set.has(c + Vector2i.LEFT):
+			_face_overlay.draw_rect(Rect2(p + Vector2(-w, 0.0), Vector2(w, ts)), col, true)
+		if not cell_set.has(c + Vector2i.RIGHT):
+			_face_overlay.draw_rect(Rect2(p + Vector2(ts, 0.0), Vector2(w, ts)), col, true)
 
 
 func _sync_collision_shape() -> void:
 	if collision_shape == null:
 		return
 	var rect := RectangleShape2D.new()
-	rect.size = (_bounds_px * target_scale).max(Vector2(12.0, 12.0))
+	rect.size = (_bounds_px * target_scale * hitbox_scale).max(Vector2(10.0, 10.0))
 	collision_shape.shape = rect
 
 

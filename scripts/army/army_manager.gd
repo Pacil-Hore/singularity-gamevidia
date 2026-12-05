@@ -34,11 +34,10 @@ func get_all_deployed_armies() -> Array[ArmyEntity]:
 	return out
 
 
+## True only if a host the Guardian can actually be tethered to exists, so the check before
+## deploy and the host picked after deploy (find_untethered_host) always agree (R-03).
 func has_host_army_for_guardian() -> bool:
-	for army: ArmyEntity in get_all_deployed_armies():
-		if army.current_hp > 0.0 and (army.role_def == null or not army.role_def.requires_tethered_host):
-			return true
-	return false
+	return find_untethered_host(Vector2.ZERO) != null
 
 
 func find_untethered_host(near_pos: Vector2) -> ArmyEntity:
@@ -56,6 +55,28 @@ func find_untethered_host(near_pos: Vector2) -> ArmyEntity:
 			best_dist = d
 			best = army
 	return best
+
+
+## Links every Guardian left without a host to the nearest untethered host
+## (M-05). Runs after a deploy and whenever an army leaves the field, so a
+## Guardian whose Striker died or was recalled re-links on its own.
+func retether_orphaned_guardians() -> void:
+	for army: ArmyEntity in get_all_deployed_armies():
+		if army.current_hp <= 0.0 or not army.is_orphaned_guardian():
+			continue
+		var host := find_untethered_host(army.global_position)
+		if host == null:
+			return
+		tether_pair(army, host)
+
+
+func tether_pair(a: ArmyEntity, b: ArmyEntity) -> void:
+	a.tethered_partner = b
+	b.tethered_partner = a
+	a.refresh_role_label()
+	b.refresh_role_label()
+	if EventBus != null:
+		EventBus.armies_tethered.emit(a.army_id, b.army_id)
 
 
 ## Converts drawn cells inside petak into a deployed ArmyEntity (D-02, D-05).
@@ -87,6 +108,7 @@ func deploy_from_petak(
 	if pattern_detector != null:
 		found_patterns = pattern_detector.get_found_patterns(petak.petak_id)
 
+	var saved_scars := petak.get_scar_local_cells()
 	if draw_layer != null:
 		for wc: Vector2i in world_cells:
 			draw_layer.erase_cell(wc)
@@ -100,9 +122,10 @@ func deploy_from_petak(
 	army.global_position = spawn_world
 	army.arena_bounds = arena_bounds
 	army.solid_cell_check = solid_cell_check
-	army.setup(petak.petak_id, petak.role_def, local_cells, found_patterns, stats, initial_hp)
+	army.setup(petak.petak_id, petak.role_def, local_cells, found_patterns, stats, initial_hp, saved_scars, modifiers)
 	army.destroyed.connect(func(_destroyed_army: ArmyEntity) -> void:
 		_deployed_by_id.erase(petak.petak_id)
+		retether_orphaned_guardians.call_deferred()
 	)
 	_deployed_by_id[petak.petak_id] = army
 
@@ -127,6 +150,7 @@ func recall_army_to_petak(
 		return false
 
 	var saved_cells: Array[Vector2i] = army.local_cells.duplicate()
+	var saved_scars: Array[Vector2i] = army.scar_cells.duplicate()
 	var saved_hp := army.current_hp
 	army.clear_tether()
 	_deployed_by_id.erase(army.army_id)
@@ -138,7 +162,8 @@ func recall_army_to_petak(
 			if petak.contains_world_cell(world_c) and not petak.is_protected_world_cell(world_c):
 				draw_layer.set_cell(world_c, draw_source_id, draw_atlas_coords)
 
-	petak.load_recalled_local_cells(saved_cells, saved_hp)
+	petak.load_recalled_local_cells(saved_cells, saved_hp, saved_scars)
+	retether_orphaned_guardians()
 
 	army_recalled.emit(petak.petak_id)
 	if EventBus != null:
@@ -156,6 +181,7 @@ func recycle_army(army: ArmyEntity, ink_manager: InkManager) -> int:
 	army.clear_tether()
 	_deployed_by_id.erase(aid)
 	army.queue_free()
+	retether_orphaned_guardians()
 
 	if ink_manager != null and refund > 0:
 		ink_manager.add(refund)
@@ -166,11 +192,11 @@ func recycle_army(army: ArmyEntity, ink_manager: InkManager) -> int:
 	return refund
 
 
-func find_nearest_army(world_pos: Vector2, max_dist: float = INF) -> ArmyEntity:
+func find_nearest_army(world_pos: Vector2, max_dist: float = INF, exclude: ArmyEntity = null) -> ArmyEntity:
 	var best: ArmyEntity = null
 	var best_dist := max_dist
 	for army: ArmyEntity in get_all_deployed_armies():
-		if army.is_popping:
+		if army.is_popping or army == exclude:
 			continue
 		var d := army.get_interact_distance_to(world_pos)
 		if d <= best_dist:

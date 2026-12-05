@@ -65,6 +65,42 @@ static func count_edge_pixels(cells: Array[Vector2i]) -> int:
 	return edge_count
 
 
+## Counts total exposed 4-neighbor faces across all cells (sharp/spiky silhouettes score higher).
+static func count_exposed_edges(cells: Array[Vector2i]) -> int:
+	if cells.is_empty():
+		return 0
+	var cell_set: Dictionary = {}
+	for c: Vector2i in cells:
+		cell_set[c] = true
+
+	var exposed := 0
+	for c: Vector2i in cell_set.keys():
+		for offset: Vector2i in NEIGHBORS_4:
+			if not cell_set.has(c + offset):
+				exposed += 1
+	return exposed
+
+
+## Counts interior cells where all 4 cardinal neighbors are filled (solid bulk grants natural armor).
+static func count_interior_pixels(cells: Array[Vector2i]) -> int:
+	if cells.is_empty():
+		return 0
+	var cell_set: Dictionary = {}
+	for c: Vector2i in cells:
+		cell_set[c] = true
+
+	var interior := 0
+	for c: Vector2i in cell_set.keys():
+		var surrounded := true
+		for offset: Vector2i in NEIGHBORS_4:
+			if not cell_set.has(c + offset):
+				surrounded = false
+				break
+		if surrounded:
+			interior += 1
+	return interior
+
+
 ## Returns the inclusive bounding Rect2i of the given cells, or empty Rect2i if empty.
 static func get_bounds(cells: Array[Vector2i]) -> Rect2i:
 	if cells.is_empty():
@@ -93,3 +129,27 @@ static func normalize_cells(cells: Array[Vector2i]) -> Array[Vector2i]:
 		return a.y < b.y or (a.y == b.y and a.x < b.x)
 	)
 	return out
+
+
+## Grid cells on the 8-connected (Bresenham) line from `from` to `to`, both ends included.
+## Used to fill cells a fast mouse drag skipped between two motion events.
+static func line_cells(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var dx := absi(to.x - from.x)
+	var dy := -absi(to.y - from.y)
+	var sx := 1 if from.x < to.x else -1
+	var sy := 1 if from.y < to.y else -1
+	var err := dx + dy
+	var c := from
+	while true:
+		cells.append(c)
+		if c == to:
+			break
+		var e2 := 2 * err
+		if e2 >= dy:
+			err += dy
+			c.x += sx
+		if e2 <= dx:
+			err += dx
+			c.y += sy
+	return cells

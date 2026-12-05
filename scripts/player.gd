@@ -194,10 +194,14 @@ func take_damage(amount: float) -> void:
 	if final_damage <= 0.0:
 		return
 	current_hp = maxf(0.0, current_hp - final_damage)
+	EventBus.sfx_requested.emit(&"player_hit")
 	if body != null:
 		body.modulate = Color(0.85, 0.2, 0.2, 1.0)
 		_hit_flash_timer = 0.14
 	_apply_scale_kick(Vector2(-1.0, 1.0), bump_kick)
+	var fx := ArenaEffects.get_active(get_tree())
+	if fx != null:
+		fx.add_trauma(0.35)
 	hp_changed.emit(current_hp, max_hp)
 	if current_hp <= 0.0:
 		controls_locked = true
@@ -284,7 +288,7 @@ func _gather_input(delta: float) -> void:
 			if not is_moving and pending_dir != Vector2i.ZERO:
 				_try_step(pending_dir)
 
-	if Input.is_action_just_pressed("draw_action"):
+	if Input.is_action_just_pressed("draw_action") or Input.is_action_just_pressed("erase_action"):
 		action_requested.emit(grid_cell)
 
 	if auto_bump_timer > 0.0:

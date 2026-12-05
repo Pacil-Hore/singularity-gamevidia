@@ -52,3 +52,4 @@ player_spawn_cell = Vector2i(0, 0)
 petaks = Array[ExtResource("2_petak")]([SubResource("PetakPlacement_Striker"), SubResource("PetakPlacement_Guardian")])
 waves = Array[ExtResource("3_wave")]([SubResource("Wave_Stencils"), SubResource("Wave_Buffs")])
 is_tutorial = true
+guarantee_pattern_buff_offer = true

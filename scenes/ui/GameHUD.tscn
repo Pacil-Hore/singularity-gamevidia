@@ -4,68 +4,109 @@
 [ext_resource type="Script" path="res://scripts/ui/stat_preview_panel.gd" id="2_stat_preview"]
 [ext_resource type="Script" path="res://scripts/ui/buff_shop_panel.gd" id="3_buff_shop"]
 [ext_resource type="Script" path="res://scripts/ui/pattern_sprite_slot.gd" id="4_pattern_slot"]
+[ext_resource type="Script" path="res://scripts/ui/wave_intel_panel.gd" id="5_wave_intel"]
+[ext_resource type="Script" path="res://scripts/ui/rune_bar_panel.gd" id="6_rune_bar"]
+[ext_resource type="Script" path="res://scripts/ui/mode_switcher.gd" id="7_mode_switcher"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper_panel"]
 content_margin_left = 7.0
 content_margin_top = 5.0
 content_margin_right = 7.0
 content_margin_bottom = 5.0
-bg_color = Color(0.97, 0.96, 0.93, 0.95)
+bg_color = Color(0.97, 0.955, 0.915, 0.96)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.08, 0.08, 0.1, 1)
+border_color = Color(0.06, 0.06, 0.08, 1)
+shadow_color = Color(0.06, 0.06, 0.08, 0.85)
+shadow_size = 1
+shadow_offset = Vector2(2, 2)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_badge"]
 content_margin_left = 6.0
 content_margin_top = 2.0
 content_margin_right = 6.0
 content_margin_bottom = 2.0
-bg_color = Color(0.97, 0.96, 0.93, 0.92)
+bg_color = Color(0.97, 0.955, 0.915, 0.95)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.08, 0.08, 0.1, 0.9)
+border_color = Color(0.06, 0.06, 0.08, 0.95)
+shadow_color = Color(0.06, 0.06, 0.08, 0.78)
+shadow_size = 1
+shadow_offset = Vector2(1, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_card"]
 content_margin_left = 5.0
 content_margin_top = 4.0
 content_margin_right = 5.0
 content_margin_bottom = 4.0
-bg_color = Color(0.94, 0.93, 0.89, 0.98)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.15, 0.15, 0.18, 0.95)
+bg_color = Color(0.945, 0.93, 0.885, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.08, 0.08, 0.1, 0.95)
+shadow_color = Color(0.06, 0.06, 0.08, 0.82)
+shadow_size = 1
+shadow_offset = Vector2(2, 2)
 
 [node name="HUD" type="CanvasLayer"]
 layer = 3
 script = ExtResource("1_hud_script")
 
-[node name="TopLeftBar" type="HBoxContainer" parent="."]
+[node name="TopLeftBar" type="VBoxContainer" parent="."]
 offset_left = 8.0
 offset_top = 6.0
-offset_right = 260.0
-offset_bottom = 26.0
+offset_right = 200.0
+offset_bottom = 60.0
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 3
 
-[node name="ModeBadge" type="PanelContainer" parent="TopLeftBar"]
+[node name="TopRow" type="HBoxContainer" parent="TopLeftBar"]
 layout_mode = 2
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="ModeSwitcher" type="VBoxContainer" parent="TopLeftBar/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+mouse_filter = 2
+script = ExtResource("7_mode_switcher")
+
+[node name="HPBadge" type="PanelContainer" parent="TopLeftBar/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="ModeLabel" type="Label" parent="TopLeftBar/ModeBadge"]
+[node name="HBox" type="HBoxContainer" parent="TopLeftBar/TopRow/HPBadge"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
-theme_override_font_sizes/font_size = 12
-text = "Mode: Walk"
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="HeartIcon" type="TextureRect" parent="TopLeftBar/TopRow/HPBadge/HBox"]
+texture_filter = 1
+custom_minimum_size = Vector2(7, 6)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+stretch_mode = 3
+
+[node name="HPLabel" type="Label" parent="TopLeftBar/TopRow/HPBadge/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
+theme_override_font_sizes/font_size = 11
+text = "100/100"
 
 [node name="InkBadge" type="PanelContainer" parent="TopLeftBar"]
 layout_mode = 2
+size_flags_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
@@ -75,24 +116,27 @@ theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
 theme_override_font_sizes/font_size = 12
 text = "Ink: 12"
 
-[node name="HPBadge" type="PanelContainer" parent="TopLeftBar"]
+[node name="ActiveBuffsBadge" type="PanelContainer" parent="TopLeftBar"]
+visible = false
 layout_mode = 2
+size_flags_horizontal = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
 
-[node name="HPLabel" type="Label" parent="TopLeftBar/HPBadge"]
+[node name="ActiveBuffsLabel" type="Label" parent="TopLeftBar/ActiveBuffsBadge"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
-theme_override_font_sizes/font_size = 12
-text = "HP: 100/100"
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.12, 0.32, 0.55, 1)
+theme_override_font_sizes/font_size = 10
+text = "Buffs:"
 
 [node name="TopCenterBar" type="VBoxContainer" parent="."]
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -64.0
+offset_left = -36.0
 offset_top = 6.0
-offset_right = 64.0
+offset_right = 68.0
 offset_bottom = 52.0
 grow_horizontal = 2
 mouse_filter = 2
@@ -187,6 +231,49 @@ layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "[Enter] to deploy"
+
+[node name="WaveIntelPanel" type="PanelContainer" parent="."]
+visible = false
+script = ExtResource("5_wave_intel")
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -32.0
+offset_right = 182.0
+offset_bottom = -8.0
+grow_vertical = 0
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
+
+[node name="VBox" type="VBoxContainer" parent="WaveIntelPanel"]
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 3
+
+[node name="HeaderRow" type="HBoxContainer" parent="WaveIntelPanel/VBox"]
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="WaveIntelPanel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
+theme_override_font_sizes/font_size = 11
+text = "Next Wave (1/2)"
+
+[node name="ToggleButton" type="Button" parent="WaveIntelPanel/VBox/HeaderRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "x"
+
+[node name="EntriesBox" type="VBoxContainer" parent="WaveIntelPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
 
 [node name="BuffShopPanel" type="PanelContainer" parent="."]
 visible = false
@@ -415,50 +502,6 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "Cancel"
 
-[node name="ArmyActionPanel" type="PanelContainer" parent="."]
-visible = false
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -96.0
-offset_top = -54.0
-offset_right = 96.0
-offset_bottom = 54.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
-
-[node name="VBox" type="VBoxContainer" parent="ArmyActionPanel"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="TitleLabel" type="Label" parent="ArmyActionPanel/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.05, 0.05, 0.06, 1)
-theme_override_font_sizes/font_size = 13
-text = "Army Actions"
-horizontal_alignment = 1
-
-[node name="EditButton" type="Button" parent="ArmyActionPanel/VBox"]
-layout_mode = 2
-focus_mode = 0
-theme_override_font_sizes/font_size = 12
-text = "Edit in Petak"
-
-[node name="RecycleButton" type="Button" parent="ArmyActionPanel/VBox"]
-layout_mode = 2
-focus_mode = 0
-theme_override_font_sizes/font_size = 12
-text = "Recycle (+0 Ink)"
-
-[node name="CancelButton" type="Button" parent="ArmyActionPanel/VBox"]
-layout_mode = 2
-focus_mode = 0
-theme_override_font_sizes/font_size = 12
-text = "Close"
-
 [node name="RecycleConfirmPanel" type="PanelContainer" parent="."]
 visible = false
 anchors_preset = 8
@@ -598,22 +641,20 @@ horizontal_alignment = 2
 
 [node name="SpellBarPanel" type="PanelContainer" parent="."]
 visible = false
-anchors_preset = 2
+script = ExtResource("6_rune_bar")
+anchors_preset = 7
+anchor_left = 0.5
 anchor_top = 1.0
+anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = 8.0
-offset_top = -32.0
-offset_right = 276.0
+offset_left = -132.0
+offset_top = -46.0
+offset_right = 132.0
 offset_bottom = -6.0
+grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
-
-[node name="SpellBarLabel" type="Label" parent="SpellBarPanel"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
-theme_override_font_sizes/font_size = 11
-text = "Spells (Draw [2] outside plots): + Heal(4)  Z Haste(3)  Box(4)"
 
 [node name="PausePanel" type="PanelContainer" parent="."]
 process_mode = 3

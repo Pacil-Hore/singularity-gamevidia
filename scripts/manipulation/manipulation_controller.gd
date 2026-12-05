@@ -9,8 +9,11 @@ signal recall_requested(army: ArmyEntity, petak: PetakPlot)
 @export_range(32.0, 200.0, 4.0, "suffix:px") var grab_range: float = 88.0
 @export_range(16.0, 96.0, 2.0, "suffix:px") var rope_rest_length: float = 42.0
 @export_range(2.0, 25.0, 0.5) var rope_follow_speed: float = 11.0
-@export_range(0.5, 2.5, 0.05) var release_velocity_scale: float = 1.15
-@export_range(50.0, 600.0, 10.0, "suffix:px/s") var max_release_speed: float = 340.0
+@export_range(0.5, 2.5, 0.05) var release_velocity_scale: float = 1.4
+@export_range(50.0, 600.0, 10.0, "suffix:px/s") var max_release_speed: float = 420.0
+## How long the fastest recent drag speed is remembered for the fling, so
+## releasing L just after the player stops still throws the army.
+@export_range(0.0, 1.0, 0.05, "suffix:s") var release_memory_sec: float = 0.3
 
 @export_group("Tether (T)")
 @export_range(32.0, 200.0, 4.0, "suffix:px") var tether_range: float = 88.0
@@ -32,6 +35,7 @@ var _petaks: Array[PetakPlot] = []
 var _can_recall_to_petak: Callable
 
 var _smoothed_velocity: Vector2 = Vector2.ZERO
+var _fling_velocity: Vector2 = Vector2.ZERO
 var _hovered_army: ArmyEntity = null
 
 
@@ -61,7 +65,10 @@ func _process(delta: float) -> void:
 	elif lassoed_army != null:
 		lassoed_army = null
 
-	_hovered_army = _army_manager.find_nearest_army(_player.global_position, maxf(grab_range, tether_range))
+	# While a tether waits for its 2nd army, highlight the army T would pick.
+	_hovered_army = _army_manager.find_nearest_army(
+		_player.global_position, maxf(grab_range, tether_range), pending_tether_army
+	)
 	queue_redraw()
 
 
@@ -82,6 +89,7 @@ func toggle_lasso() -> void:
 	lassoed_army.is_lassoed = true
 	lassoed_army.glide_velocity = Vector2.ZERO
 	_smoothed_velocity = Vector2.ZERO
+	_fling_velocity = Vector2.ZERO
 	if EventBus != null:
 		EventBus.army_lassoed.emit(lassoed_army.army_id)
 
@@ -90,28 +98,31 @@ func toggle_tether() -> void:
 	if _player == null or _army_manager == null:
 		return
 
-	var target := _army_manager.find_nearest_army(_player.global_position, tether_range)
+	var has_pending := pending_tether_army != null and is_instance_valid(pending_tether_army)
+	# While picking the 2nd army, skip the 1st so a second T press doesn't
+	# land on the same army again.
+	var target := _army_manager.find_nearest_army(
+		_player.global_position, tether_range, pending_tether_army if has_pending else null
+	)
 	if target == null or not target.is_deployed:
-		if pending_tether_army != null:
+		if has_pending:
+			FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "Tether cancelled", Color(0.45, 0.45, 0.5, 1.0))
 			pending_tether_army = null
 		else:
 			FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "No army in Tether range", Color(0.45, 0.45, 0.5, 1.0))
 		return
 
-	# Pressing T on an already-tethered army unlinks it (M-02).
-	if target.tethered_partner != null and is_instance_valid(target.tethered_partner):
+	# Pressing T on an already-tethered army unlinks it (M-02). While picking
+	# the 2nd army, a tethered target is re-linked to the 1st instead.
+	if not has_pending and target.tethered_partner != null and is_instance_valid(target.tethered_partner):
 		target.clear_tether()
 		pending_tether_army = null
 		FloatingText.spawn(get_parent(), target.global_position + Vector2(0.0, -26.0), "Untethered", Color(0.18, 0.35, 0.65, 1.0))
 		return
 
-	if pending_tether_army == null or not is_instance_valid(pending_tether_army):
+	if not has_pending:
 		pending_tether_army = target
 		FloatingText.spawn(get_parent(), target.global_position + Vector2(0.0, -26.0), "Tether: pick 2nd [T]", Color(0.18, 0.35, 0.65, 1.0))
-		return
-
-	if pending_tether_army == target:
-		pending_tether_army = null
 		return
 
 	# Link A <-> B cleanly (enforce max 1 Guardian per host / no Guardian-Guardian tether).
@@ -154,6 +165,11 @@ func _update_lasso_drag(delta: float) -> void:
 
 	var inst_vel := (lassoed_army.global_position - prev_pos) / maxf(delta, 0.0001)
 	_smoothed_velocity = _smoothed_velocity.lerp(inst_vel, 1.0 - exp(-12.0 * delta))
+	# Peak-hold: keep the fastest recent velocity, fading over release_memory_sec.
+	var keep := exp(-delta / maxf(release_memory_sec, 0.001))
+	_fling_velocity *= keep
+	if _smoothed_velocity.length() >= _fling_velocity.length():
+		_fling_velocity = _smoothed_velocity
 
 
 func _release_lasso() -> void:
@@ -171,9 +187,10 @@ func _release_lasso() -> void:
 			recall_requested.emit(army, petak)
 			return
 
-	var release_vel := (_smoothed_velocity * release_velocity_scale).limit_length(max_release_speed)
+	var release_vel := (_fling_velocity * release_velocity_scale).limit_length(max_release_speed)
 	army.glide_velocity = release_vel
 	_smoothed_velocity = Vector2.ZERO
+	_fling_velocity = Vector2.ZERO
 	if EventBus != null:
 		EventBus.army_released.emit(army.army_id)
 
@@ -215,7 +232,11 @@ func _draw() -> void:
 		var p1 := to_local(army.global_position)
 		var p2 := to_local(partner.global_position)
 		draw_dashed_line(p1, p2, tether_color, tether_width, 5.0)
-		draw_circle((p1 + p2) * 0.5, 3.0, tether_color)
+		var t_sec := float(Time.get_ticks_msec()) * 0.001
+		var bead_a := 0.5 + 0.42 * sin(t_sec * 3.2)
+		var bead_b := 0.5 - 0.42 * sin(t_sec * 3.2)
+		draw_circle(p1.lerp(p2, bead_a), 3.2, tether_color)
+		draw_circle(p1.lerp(p2, bead_b), 2.6, Color(0.96, 0.95, 0.91, 0.95))
 
 	# Draw pending tether target ring
 	if pending_tether_army != null and is_instance_valid(pending_tether_army):
@@ -227,12 +248,22 @@ func _draw() -> void:
 		var hc := to_local(_hovered_army.global_position)
 		draw_arc(hc, 20.0, 0.0, TAU, 24, highlight_color, 1.5)
 
-	# Draw active Lasso rope (M-01, M-04)
+	# Draw active Lasso rope (8-segment Bezier sag + shadow + grab loop, M-01, M-04)
 	if lassoed_army != null and is_instance_valid(lassoed_army):
 		var start := to_local(_player.global_position)
 		var end_pt := to_local(lassoed_army.global_position)
 		var dist := start.distance_to(end_pt)
 		var slack := maxf(0.0, rope_rest_length - dist)
-		var mid := (start + end_pt) * 0.5 + Vector2(0.0, slack * 0.35)
-		draw_polyline(PackedVector2Array([start, mid, end_pt]), rope_color, rope_width, true)
+		var ctrl := (start + end_pt) * 0.5 + Vector2(0.0, slack * 0.48 + 4.0)
+		var pts := PackedVector2Array()
+		var shadow_pts := PackedVector2Array()
+		const SEGS := 8
+		for s in range(SEGS + 1):
+			var u := float(s) / float(SEGS)
+			var q := start.lerp(ctrl, u).lerp(ctrl.lerp(end_pt, u), u)
+			pts.append(q)
+			shadow_pts.append(q + Vector2(1.5, 2.0))
+		draw_polyline(shadow_pts, Color(0.06, 0.06, 0.08, 0.22), rope_width + 1.0, true)
+		draw_polyline(pts, rope_color, rope_width, true)
+		draw_arc(end_pt, 14.0, 0.0, TAU, 24, Color(rope_color.r, rope_color.g, rope_color.b, 0.65), 1.6, true)
 		draw_circle(end_pt, 3.5, rope_color)

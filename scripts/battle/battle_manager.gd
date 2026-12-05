@@ -15,6 +15,9 @@ var current_phase: Phase = Phase.PREP
 var current_wave_idx: int = 0
 var defeat_reason: String = "You fell in battle. Try reshaping your army!"
 var sim_time_scale: float = 1.0
+var armies_lost: int = 0
+var pixels_eroded: int = 0
+var gold_kills: int = 0
 
 var _solid_layer: TileMapLayer
 var _ink_manager: InkManager
@@ -25,6 +28,7 @@ var _spawn_parent: Node2D
 
 var _pending_spawns: Array[Dictionary] = []
 var _wave_elapsed: float = 0.0
+var _pickup_spawn_timer: float = 6.0
 var _active_enemies: Array[EnemyEntity] = []
 var _arena_rect_world: Rect2 = Rect2(-576, -320, 1152, 640)
 
@@ -53,9 +57,26 @@ func setup(
 			_player.died.connect(_on_player_died)
 
 	current_wave_idx = 0
+	armies_lost = 0
+	pixels_eroded = 0
+	gold_kills = 0
 	_set_phase(Phase.PREP)
 	_refresh_telegraphs()
 	wave_updated.emit(1, get_total_waves())
+
+
+func record_army_destroyed() -> void:
+	armies_lost += 1
+
+
+func record_pixel_eroded() -> void:
+	pixels_eroded += 1
+
+
+func get_current_wave_def() -> WaveDef:
+	if stage_def == null or current_wave_idx < 0 or current_wave_idx >= stage_def.waves.size():
+		return null
+	return stage_def.waves[current_wave_idx]
 
 
 func get_total_waves() -> int:
@@ -75,6 +96,7 @@ func start_next_wave() -> void:
 	var wave: WaveDef = stage_def.waves[current_wave_idx]
 	_build_spawn_queue(wave)
 	_wave_elapsed = 0.0
+	_pickup_spawn_timer = 5.0
 	if _telegraph != null:
 		_telegraph.clear_telegraphs()
 
@@ -94,6 +116,10 @@ func _process(delta: float) -> void:
 		return
 
 	_wave_elapsed += delta * sim_time_scale
+	_pickup_spawn_timer -= delta * sim_time_scale
+	if _pickup_spawn_timer <= 0.0:
+		_pickup_spawn_timer = 9.0
+		_try_spawn_zone_pickup()
 	while not _pending_spawns.is_empty() and float(_pending_spawns[0]["time"]) <= _wave_elapsed:
 		var item: Dictionary = _pending_spawns.pop_front()
 		_spawn_enemy(item["enemy_id"], item["pos"], item["gold"])
@@ -150,6 +176,9 @@ func _spawn_enemy(enemy_id: StringName, world_pos: Vector2, is_gold: bool) -> vo
 
 func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 	_active_enemies.erase(enemy)
+	if was_gold_bonus:
+		gold_kills += 1
+		EventBus.sfx_requested.emit(&"gold_kill")
 	if _ink_manager != null:
 		var reward := enemy.get_ink_reward(was_gold_bonus)
 		if reward > 0:
@@ -161,6 +190,7 @@ func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 
 
 func _on_wave_cleared() -> void:
+	_clear_zone_pickups()
 	_set_armies_battle_active(false)
 	var wave := stage_def.waves[current_wave_idx]
 	if _ink_manager != null and wave != null and wave.clear_ink_bonus > 0:
@@ -191,6 +221,7 @@ func trigger_defeat(reason: String) -> void:
 		return
 	defeat_reason = reason
 	_pending_spawns.clear()
+	_clear_zone_pickups()
 	_set_armies_battle_active(false)
 	_set_phase(Phase.DEFEAT)
 	if EventBus != null and stage_def != null:
@@ -297,3 +328,30 @@ func _set_phase(new_phase: Phase) -> void:
 	phase_changed.emit(current_phase)
 	if EventBus != null:
 		EventBus.battle_phase_changed.emit(StringName(Phase.keys()[current_phase]))
+
+
+func _try_spawn_zone_pickup() -> void:
+	var zones := get_tree().get_nodes_in_group("neutral_zones")
+	if zones.is_empty():
+		return
+	if get_tree().get_nodes_in_group("zone_pickups").size() >= 2:
+		return
+	var zone := zones[randi() % zones.size()] as NeutralZone
+	if zone == null or not is_instance_valid(zone):
+		return
+	var rect := zone.get_world_rect().grow(-20.0)
+	var pos := zone.global_position
+	if rect.size.x > 0.0 and rect.size.y > 0.0:
+		pos = Vector2(randf_range(rect.position.x, rect.end.x), randf_range(rect.position.y, rect.end.y))
+	var pickup := ZonePickup.new()
+	var parent_node := _spawn_parent if _spawn_parent != null else get_parent()
+	parent_node.add_child(pickup)
+	pickup.global_position = pos
+	var ptype := ZonePickup.PickupType.values()[randi() % 3] as ZonePickup.PickupType
+	pickup.setup(ptype, _player, _ink_manager)
+
+
+func _clear_zone_pickups() -> void:
+	for node in get_tree().get_nodes_in_group("zone_pickups"):
+		if is_instance_valid(node):
+			node.queue_free()

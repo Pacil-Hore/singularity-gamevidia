@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SpellDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/spell_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"x_blast"
+display_name = "Ink Blast"
+pattern_id = &"spell_blast"
+effect_type = 3
+cooldown_sec = 5.0
+magnitude = 15.0
+duration_sec = 1.3
+radius_px = 132.0
+tint_color = Color(0.84, 0.16, 0.16, 1)

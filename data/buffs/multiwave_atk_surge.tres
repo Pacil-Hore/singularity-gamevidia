@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuffDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/buff_def.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"multiwave_atk_surge"
+display_name = "Sharp Edge"
+description = "+25% ATK for all armies for the next 2 waves."
+category = 2
+target_role_id = &""
+pattern_id = &""
+stat_target = 1
+value = 0.25
+hard_cap = 0.0
+cost_ink = 4
+duration_waves = 2
+rarity_weight = 1.0

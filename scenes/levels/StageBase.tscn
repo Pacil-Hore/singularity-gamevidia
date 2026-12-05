@@ -57,6 +57,9 @@ shader_parameter/distortion = 0.2500000037253
 shader_parameter/wave_scale = 4.0
 shader_parameter/wave_speed = 0.75
 shader_parameter/grain = 0.08
+shader_parameter/vignette_strength = 0.18
+shader_parameter/slowmo_mix = 0.0
+shader_parameter/flash_amount = 0.0
 shader_parameter/world_view_size = Vector2(800, 450)
 shader_parameter/camera_pos = Vector2(16, 16)
 
@@ -64,8 +67,11 @@ shader_parameter/camera_pos = Vector2(16, 16)
 shader = ExtResource("2_dotted_shader")
 shader_parameter/tile_size = 32.0
 shader_parameter/dot_size = 2.0
+shader_parameter/major_interval = 4.0
 shader_parameter/background_color = Color(0, 0, 0, 0)
-shader_parameter/dot_color = Color(0.5, 0.5, 0.5, 0.25)
+shader_parameter/dot_color = Color(0.28, 0.26, 0.22, 0.32)
+shader_parameter/major_line_color = Color(0.24, 0.22, 0.18, 0.06)
+shader_parameter/crosshair_color = Color(0.22, 0.2, 0.16, 0.36)
 
 [node name="StageBase" type="Node2D"]
 script = ExtResource("1_level_script")
@@ -77,6 +83,7 @@ offset_top = -6400.0
 offset_right = 6400.0
 offset_bottom = 6400.0
 mouse_filter = 2
+color = Color(0.953, 0.937, 0.894, 1)
 
 [node name="Petaks" type="Node2D" parent="."]
 
@@ -92,7 +99,7 @@ script = ExtResource("8_error_overlay")
 [node name="PatternDetector" type="Node" parent="."]
 script = ExtResource("9_pattern_detector")
 auto_load_from_registry = false
-detect_near_misses = false
+detect_near_misses = true
 
 [node name="RunePatternDetector" type="Node" parent="."]
 script = ExtResource("9_pattern_detector")
@@ -129,7 +136,7 @@ script = ExtResource("15_manipulation")
 script = ExtResource("17_arena_effects")
 
 [node name="SolidLayer" type="TileMapLayer" parent="."]
-modulate = Color(0.5, 0.5, 0.5, 1)
+modulate = Color(0.14, 0.14, 0.17, 1)
 tile_set = ExtResource("3_tileset")
 
 [node name="SplotchParticles" type="CPUParticles2D" parent="."]
