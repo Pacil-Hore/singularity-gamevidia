@@ -102,17 +102,17 @@ func _on_play_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
 		if not RunState.intro_seen and not intro_scene.is_empty():
-			get_tree().change_scene_to_file(intro_scene)
+			await SceneTransition.change_scene_to_file(intro_scene)
 			return
 	if not first_stage_scene.is_empty():
-		get_tree().change_scene_to_file(first_stage_scene)
+		await SceneTransition.change_scene_to_file(first_stage_scene)
 
 
 func _on_basics_tutorial_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
 	if not basics_tutorial_scene.is_empty():
-		get_tree().change_scene_to_file(basics_tutorial_scene)
+		await SceneTransition.change_scene_to_file(basics_tutorial_scene)
 
 
 func _open_tutorial_list() -> void:
@@ -133,21 +133,21 @@ func _on_tutorial_stage_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
 	if not first_tutorial_scene.is_empty():
-		get_tree().change_scene_to_file(first_tutorial_scene)
+		await SceneTransition.change_scene_to_file(first_tutorial_scene)
 
 
 func _on_tutorial_tactics_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
 	if not second_tutorial_scene.is_empty():
-		get_tree().change_scene_to_file(second_tutorial_scene)
+		await SceneTransition.change_scene_to_file(second_tutorial_scene)
 
 
 func _on_tutorial_medic_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
 	if not third_tutorial_scene.is_empty():
-		get_tree().change_scene_to_file(third_tutorial_scene)
+		await SceneTransition.change_scene_to_file(third_tutorial_scene)
 
 
 func _on_quit_pressed() -> void:

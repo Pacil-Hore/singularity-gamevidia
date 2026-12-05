@@ -117,7 +117,7 @@ func _finish_intro() -> void:
 		RunState.intro_seen = true
 		RunState.pending_big_bang_inversion = true
 	if not next_stage_scene.is_empty():
-		get_tree().change_scene_to_file(next_stage_scene)
+		await SceneTransition.change_scene_to_file(next_stage_scene)
 
 
 func _draw_cosmos() -> void:
