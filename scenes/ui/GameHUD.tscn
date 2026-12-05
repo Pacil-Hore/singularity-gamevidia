@@ -53,6 +53,24 @@ shadow_color = Color(0.06, 0.06, 0.08, 0.82)
 shadow_size = 1
 shadow_offset = Vector2(2, 2)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wave_progress_background"]
+bg_color = Color(0, 0, 0, 0)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wave_progress_fill"]
+bg_color = Color(0.067, 0.067, 0.067, 1)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wave_banner"]
+content_margin_left = 4.0
+content_margin_top = 2.0
+content_margin_right = 4.0
+content_margin_bottom = 2.0
+bg_color = Color(0.9569, 0.9451, 0.9176, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.067, 0.067, 0.067, 1)
+
 [node name="HUD" type="CanvasLayer"]
 layer = 3
 script = ExtResource("1_hud_script")
@@ -134,10 +152,10 @@ text = "Buffs:"
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -36.0
+offset_left = -102.0
 offset_top = 6.0
-offset_right = 68.0
-offset_bottom = 52.0
+offset_right = 102.0
+offset_bottom = 68.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_constants/separation = 3
@@ -151,22 +169,44 @@ text = "World 1"
 horizontal_alignment = 1
 
 [node name="WaveBadge" type="PanelContainer" parent="TopCenterBar"]
+custom_minimum_size = Vector2(204, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+theme_override_styles/panel = SubResource("StyleBoxFlat_wave_banner")
 
-[node name="WaveLabel" type="Label" parent="TopCenterBar/WaveBadge"]
+[node name="WaveBannerContent" type="Control" parent="TopCenterBar/WaveBadge"]
+custom_minimum_size = Vector2(190, 34)
 layout_mode = 2
+clip_contents = true
+
+[node name="WaveProgressBar" type="ProgressBar" parent="TopCenterBar/WaveBadge/WaveBannerContent"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_wave_progress_background")
+theme_override_styles/fill = SubResource("StyleBoxFlat_wave_progress_fill")
+show_percentage = false
+max_value = 1.0
+value = 0.0
+
+[node name="WaveLabel" type="Label" parent="TopCenterBar/WaveBadge/WaveBannerContent"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "Prep - Wave 1/2"
 horizontal_alignment = 1
-
-[node name="StartWaveButton" type="Button" parent="TopCenterBar"]
-layout_mode = 2
-focus_mode = 0
-theme_override_font_sizes/font_size = 12
-text = "Start Wave 1"
+vertical_alignment = 1
+autowrap_mode = 3
 
 [node name="StatPreviewPanel" type="PanelContainer" parent="."]
 visible = false

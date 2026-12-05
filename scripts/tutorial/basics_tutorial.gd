@@ -32,8 +32,8 @@ const STEPS: Array = [
 		"The Medic plot is on the left. A Medic heals allies inside its green ring, and in battle it walks to whoever needs it. Draw and deploy one."],
 	["Tether: T at Medic, T at Guardian",
 		"The line between Striker and Guardian is a tether: tethered armies stay close. Make your own: press T next to the Medic, then T next to the Guardian."],
-	["Press Start Wave",
-		"Your team is ready. Press Start Wave at the top. Armies fight on their own, and you can still lasso and tether them."],
+	["Hold Enter to Start Wave",
+		"Your team is ready. Hold Enter until the wave banner fills. Armies fight on their own, and you can still lasso and tether them."],
 	["Cast a rune: P, draw +, Enter",
 		"You can fight too. Press P (or right-click) to open the rune grid around you, walk to draw a plus shape (+), then press Enter to cast Heal. The bar at the bottom shows every rune."],
 	["Win the wave",
@@ -41,7 +41,7 @@ const STEPS: Array = [
 	["Buy a buff, then close the shop",
 		"Between waves the Buff Shop opens. Buffs cost ink. A pattern buff powers up any army whose drawing contains its shape. Buy one if you can, then close the shop."],
 	["Start the last wave and win",
-		"Fix or redeploy your armies if you like (press E next to an army), then press Start Wave and win the last wave."],
+		"Fix or redeploy your armies if you like (press E next to an army), then hold Enter to start the last wave."],
 	["Tutorial complete", ""],
 ]
 

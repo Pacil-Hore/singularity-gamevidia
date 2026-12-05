@@ -9,6 +9,7 @@ enum Mode { WALK, DRAW, ERASE }
 const InteractPromptScript := preload("res://scripts/interact_prompt.gd")
 const PetakPlotScene := preload("res://scenes/world/PetakPlot.tscn")
 const STAGES_PER_WORLD := 3
+const START_WAVE_HOLD_DURATION := 0.75
 
 @export_group("Stage")
 @export var stage_def_override: StageDef
@@ -75,6 +76,8 @@ var _tutorial_stage_id: StringName = &""
 var _tutorial_pattern_id: StringName = &""
 var _tutorial_medic_last_hp: float = -1.0
 var _basics_tutorial: BasicsTutorial
+var _start_wave_hold_time: float = 0.0
+var _start_wave_waiting_for_release: bool = false
 
 
 func _ready() -> void:
@@ -192,13 +195,72 @@ func _ready() -> void:
 		add_child(_interact_prompt)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_start_wave_hold(delta)
 	if _get_effective_mode() != _last_effective_mode:
 		_sync_battle_slowdown()
 	_update_interact_prompt()
 	_update_army_inspect()
 	_update_simple_tutorial()
 	_update_objectives()
+
+
+func _update_start_wave_hold(delta: float) -> void:
+	var enter_pressed := _is_enter_key_pressed()
+	if not enter_pressed:
+		_start_wave_waiting_for_release = false
+
+	var in_prep := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.PREP
+	var modal_open := hud == null or hud.is_blocking_modal_open()
+	var deployable_petak := _get_deployable_petak_under_player()
+	if enter_pressed and (not in_prep or modal_open or deployable_petak != null):
+		_start_wave_waiting_for_release = true
+
+	if (
+		not enter_pressed
+		or not in_prep
+		or modal_open
+		or deployable_petak != null
+		or _start_wave_waiting_for_release
+	):
+		_start_wave_hold_time = 0.0
+		if hud != null:
+			hud.reset_wave_start_hold()
+		return
+
+	_start_wave_hold_time += delta
+	hud.set_wave_start_hold_progress(_start_wave_hold_time / START_WAVE_HOLD_DURATION)
+	if _start_wave_hold_time < START_WAVE_HOLD_DURATION:
+		return
+
+	_start_wave_hold_time = 0.0
+	_start_wave_waiting_for_release = true
+	hud.reset_wave_start_hold()
+	if EventBus != null:
+		EventBus.sfx_requested.emit(&"deploy")
+	battle_manager.start_next_wave()
+
+
+func _is_enter_key_pressed() -> bool:
+	return Input.is_key_pressed(KEY_ENTER) or Input.is_key_pressed(KEY_KP_ENTER)
+
+
+func _block_wave_hold_until_enter_release() -> void:
+	if not _is_enter_key_pressed():
+		return
+	_start_wave_waiting_for_release = true
+	_start_wave_hold_time = 0.0
+	if hud != null:
+		hud.reset_wave_start_hold()
+
+
+func _get_deployable_petak_under_player() -> PetakPlot:
+	if player == null or army_manager == null:
+		return null
+	var petak := find_petak_at_cell(player.grid_cell)
+	if petak == null or army_manager.has_deployed_army(petak.petak_id):
+		return null
+	return petak if not petak.get_drawn_local_cells().is_empty() else null
 
 
 ## L-07: rebuilds the HUD checklist from game state, so it stays right whatever
@@ -226,14 +288,14 @@ func _update_objectives() -> void:
 			items.append({"text": "Draw an army in a plot", "done": has_drawn})
 			items.append({"text": "Deploy it: Enter in the plot", "done": has_army})
 			if battle_manager != null:
-				items.append({"text": "Press Start Wave", "done": false})
+				items.append({"text": "Hold Enter to Start Wave", "done": false})
 		BattleManager.Phase.BATTLE:
 			var left := battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
 			items.append({"text": "Defeat the wave (%d left)" % left, "done": false})
 			items.append({"text": "L lasso, T tether, P rune grid", "note": true})
 		BattleManager.Phase.INTER_WAVE:
 			items.append({"text": "Fix or redeploy your armies", "note": true})
-			items.append({"text": "Press Start Wave (%d/%d)" % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
+			items.append({"text": "Hold Enter to Start Wave (%d/%d)" % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
 	hud.set_objectives(items)
 
 
@@ -266,7 +328,7 @@ func _update_simple_tutorial() -> void:
 		1:
 			if army_manager != null and army_manager.has_deployed_army(&"army_1"):
 				_tutorial_step = 2
-				_show_tutorial_message("Your army is ready. Press Start Wave in the HUD to begin.")
+				_show_tutorial_message("Your army is ready. Hold Enter to start the wave.")
 		2:
 			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
 				_tutorial_step = 3
@@ -280,7 +342,7 @@ func _update_tactics_tutorial() -> void:
 		0:
 			if army_manager != null and army_manager.has_deployed_army(&"army_1") and army_manager.has_deployed_army(&"army_2"):
 				_tutorial_step = 1
-				_show_tutorial_message("The Guardian is tethered to your Striker and absorbs damage for nearby allies. Press Start Wave when ready.")
+				_show_tutorial_message("The Guardian is tethered to your Striker and absorbs damage for nearby allies. Hold Enter when ready.")
 		1:
 			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
 				_tutorial_step = 2
@@ -294,7 +356,7 @@ func _update_tactics_tutorial() -> void:
 				var striker := army_manager.get_deployed_army(&"army_1")
 				if striker != null and striker.active_patterns.has(_tutorial_pattern_id):
 					_tutorial_step = 6
-					_show_tutorial_message("Pattern activated! The matching shape now applies its buff to your Striker. Press Start Wave to try it.")
+					_show_tutorial_message("Pattern activated! The matching shape now applies its buff to your Striker. Hold Enter to try it.")
 		6:
 			if battle_manager != null and battle_manager.current_phase == BattleManager.Phase.BATTLE:
 				_tutorial_step = 7
@@ -324,7 +386,7 @@ func _on_tutorial_armies_tethered(army_a: StringName, army_b: StringName) -> voi
 	if not ((army_a == &"army_1" and army_b == &"army_3") or (army_a == &"army_3" and army_b == &"army_1")):
 		return
 	_tutorial_step = 1
-	_show_tutorial_message("Tether linked! The link keeps the armies close. The Medic heals nearby allies over time. Press Start Wave and watch the Striker recover HP.")
+	_show_tutorial_message("Tether linked! The link keeps the armies close. The Medic heals nearby allies over time. Hold Enter and watch the Striker recover HP.")
 
 
 func _update_medic_tutorial() -> void:
@@ -422,11 +484,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_mouse_rune_last_cell = drag_cell
 			get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("deploy") and controls_free:
+	if event.is_action_pressed("deploy") and Input.is_action_just_pressed("deploy") and controls_free:
+		var deployable_petak := _get_deployable_petak_under_player()
 		if spell_zone != null and spell_zone.is_active:
 			_try_cast_from_spell_zone()
 		else:
 			_try_deploy_active_petak()
+			if (
+				deployable_petak != null
+				and army_manager != null
+				and army_manager.has_deployed_army(deployable_petak.petak_id)
+			):
+				_start_wave_waiting_for_release = true
+		_start_wave_hold_time = 0.0
+		if hud != null:
+			hud.reset_wave_start_hold()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("lasso") and controls_free:
 		if manipulation_controller != null:
@@ -536,6 +608,7 @@ func _connect_hud() -> void:
 		_sync_battle_slowdown()
 	)
 	hud.dialogue_closed.connect(func() -> void:
+		_block_wave_hold_until_enter_release()
 		player.set_deferred("controls_locked", false)
 		call_deferred("_sync_battle_slowdown")
 	)
@@ -544,8 +617,15 @@ func _connect_hud() -> void:
 		_sync_battle_slowdown()
 	)
 	hud.modal_closed.connect(func() -> void:
+		_block_wave_hold_until_enter_release()
 		player.set_deferred("controls_locked", false)
 		call_deferred("_sync_battle_slowdown")
+	)
+	hud.pause_state_changed.connect(func(is_paused: bool) -> void:
+		_start_wave_hold_time = 0.0
+		if is_paused:
+			_start_wave_waiting_for_release = true
+		hud.reset_wave_start_hold()
 	)
 	hud.mode_selected.connect(func(mode_index: int) -> void:
 		if not bool(player.get("controls_locked")) and mode_index >= 0 and mode_index <= Mode.ERASE:
@@ -554,10 +634,6 @@ func _connect_hud() -> void:
 	hud.deploy_pressed.connect(_try_deploy_active_petak)
 	hud.army_recall_requested.connect(_on_army_recall_requested)
 	hud.army_recycle_confirmed.connect(_on_army_recycle_confirmed)
-	hud.start_wave_pressed.connect(func() -> void:
-		if battle_manager != null:
-			battle_manager.start_next_wave()
-	)
 	hud.retry_pressed.connect(_on_retry_pressed)
 	hud.next_stage_pressed.connect(_on_next_stage_pressed)
 	hud.title_screen_pressed.connect(_on_title_screen_pressed)

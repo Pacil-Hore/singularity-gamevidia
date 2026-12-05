@@ -6,8 +6,8 @@ signal dialogue_opened
 signal dialogue_closed
 signal modal_opened
 signal modal_closed
+signal pause_state_changed(is_paused: bool)
 signal deploy_pressed
-signal start_wave_pressed
 signal retry_pressed
 signal next_stage_pressed
 signal title_screen_pressed
@@ -30,8 +30,8 @@ var is_spell_zone_active: Callable
 @onready var hp_heart_icon: TextureRect = $TopLeftBar/TopRow/HPBadge/HBox/HeartIcon
 @onready var hp_label: Label = $TopLeftBar/TopRow/HPBadge/HBox/HPLabel
 @onready var wave_label: Label = $TopCenterBar/WaveBadge/WaveLabel
+@onready var wave_progress_bar: ProgressBar = $TopCenterBar/WaveBadge/WaveBannerContent/WaveProgressBar
 @onready var world_label: Label = $TopCenterBar/WorldLabel
-@onready var start_wave_button: Button = $TopCenterBar/StartWaveButton
 
 @onready var stat_preview_panel: StatPreviewPanel = $StatPreviewPanel
 @onready var buff_shop_view: BuffShopView = $BuffShopPanel
@@ -100,7 +100,6 @@ func _ready() -> void:
 		buff_shop_closed.emit()
 	)
 
-	start_wave_button.pressed.connect(func() -> void: start_wave_pressed.emit())
 	_build_objective_list()
 	if hp_heart_icon != null:
 		hp_heart_icon.texture = _build_heart_texture()
@@ -207,6 +206,7 @@ func toggle_pause() -> void:
 func set_paused(paused: bool) -> void:
 	pause_panel.visible = paused
 	get_tree().paused = paused
+	pause_state_changed.emit(paused)
 	_sync_wave_intel_modal_visibility()
 
 
@@ -265,9 +265,34 @@ func _build_heart_texture() -> ImageTexture:
 
 
 func set_wave_ui(phase_name: String, current_wave: int, total_waves: int, can_start: bool) -> void:
-	wave_label.text = "%s - Wave %d/%d" % [phase_name, current_wave, total_waves]
-	start_wave_button.visible = can_start
-	start_wave_button.text = "Start Wave %d" % current_wave
+	if phase_name == "Prep" and can_start:
+		wave_label.text = "Prep - Wave %d/%d\nHold [Enter] to Start" % [current_wave, total_waves]
+	else:
+		wave_label.text = "%s - Wave %d/%d" % [phase_name, current_wave, total_waves]
+		reset_wave_start_hold()
+
+
+func set_wave_start_hold_progress(ratio: float) -> void:
+	var progress := clampf(ratio, 0.0, 1.0)
+	wave_progress_bar.value = progress
+	wave_label.add_theme_color_override(
+		"font_color",
+		Color(0.9569, 0.9451, 0.9176, 1.0) if progress > 0.0 else Color(0.067, 0.067, 0.067, 1.0)
+	)
+
+
+func reset_wave_start_hold() -> void:
+	set_wave_start_hold_progress(0.0)
+
+
+func is_blocking_modal_open() -> bool:
+	return (
+		_dialogue_panel.visible
+		or buff_shop_view.is_any_open()
+		or pause_panel.visible
+		or end_screen_panel.visible
+		or recycle_confirm_panel.visible
+	)
 
 
 func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
