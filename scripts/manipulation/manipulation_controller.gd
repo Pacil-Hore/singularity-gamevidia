@@ -55,9 +55,9 @@ func _process(delta: float) -> void:
 	if _player == null or _army_manager == null:
 		return
 
-	if lassoed_army != null and not is_instance_valid(lassoed_army):
+	if not is_instance_valid(lassoed_army):
 		lassoed_army = null
-	if pending_tether_army != null and not is_instance_valid(pending_tether_army):
+	if not is_instance_valid(pending_tether_army):
 		pending_tether_army = null
 
 	if lassoed_army != null and lassoed_army.is_deployed and lassoed_army.current_hp > 0.0:
@@ -67,9 +67,16 @@ func _process(delta: float) -> void:
 
 	# While a tether waits for its 2nd army, highlight the army T would pick.
 	_hovered_army = _army_manager.find_nearest_army(
-		_player.global_position, maxf(grab_range, tether_range), pending_tether_army
+		_player.global_position, maxf(grab_range, tether_range), _get_valid_pending_tether_army()
 	)
 	queue_redraw()
+
+
+func _get_valid_pending_tether_army() -> ArmyEntity:
+	# Never pass a stale Object reference to a typed ArmyEntity parameter.
+	if not is_instance_valid(pending_tether_army):
+		return null
+	return pending_tether_army
 
 
 func toggle_lasso() -> void:
@@ -98,11 +105,12 @@ func toggle_tether() -> void:
 	if _player == null or _army_manager == null:
 		return
 
-	var has_pending := pending_tether_army != null and is_instance_valid(pending_tether_army)
+	var valid_pending_tether_army := _get_valid_pending_tether_army()
+	var has_pending := valid_pending_tether_army != null
 	# While picking the 2nd army, skip the 1st so a second T press doesn't
 	# land on the same army again.
 	var target := _army_manager.find_nearest_army(
-		_player.global_position, tether_range, pending_tether_army if has_pending else null
+		_player.global_position, tether_range, valid_pending_tether_army if has_pending else null
 	)
 	if target == null or not target.is_deployed:
 		if has_pending:

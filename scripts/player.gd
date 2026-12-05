@@ -91,6 +91,7 @@ var current_hp: float = 100.0
 var _hit_flash_timer: float = 0.0
 var _speed_boost_mult: float = 1.0
 var _speed_boost_timer: float = 0.0
+var _is_overlapping_army: bool = false
 
 
 func _ready() -> void:
@@ -128,6 +129,7 @@ func _process(delta: float) -> void:
 	_update_walk_particles(delta)
 	_update_spring(delta)
 	_update_camera(delta)
+	_update_visibility_over_army()
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer -= delta
 		if _hit_flash_timer <= 0.0 and body != null:
@@ -167,7 +169,25 @@ func refresh_tile_visual() -> void:
 	var on_black := false
 	if black_tile_check.is_valid():
 		on_black = black_tile_check.call(grid_cell) or (is_moving and black_tile_check.call(prev_grid_cell))
-	(body.material as ShaderMaterial).set_shader_parameter("outline_active", on_black)
+	(body.material as ShaderMaterial).set_shader_parameter("outline_active", on_black or _is_overlapping_army)
+
+
+func _update_visibility_over_army() -> void:
+	var overlapping := false
+	for node: Node in get_tree().get_nodes_in_group("armies"):
+		if not is_instance_valid(node) or not (node is ArmyEntity):
+			continue
+		var army := node as ArmyEntity
+		if army.is_deployed and not army.is_popping and army.get_interact_distance_to(global_position) <= 0.5:
+			overlapping = true
+			break
+
+	if overlapping == _is_overlapping_army:
+		return
+	_is_overlapping_army = overlapping
+	# Armies render above the player; lift only the player sprite while standing on one.
+	body.z_index = 6 if overlapping else 0
+	refresh_tile_visual()
 
 
 ## Converts a grid coordinate to the world pixel center of that tile.

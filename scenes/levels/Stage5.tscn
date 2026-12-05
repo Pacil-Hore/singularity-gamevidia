@@ -29,13 +29,21 @@ position = Vector2(-544, -64)
 petak_id = &"army_3"
 role_def = ExtResource("22_medic_role")
 
-[node name="NeutralZoneTop" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
-position = Vector2(128, -96)
-zone_size_tiles = Vector2i(4, 4)
+[node name="NeutralZoneTopLeft" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(-448, -192)
+zone_size_tiles = Vector2i(3, 2)
 
-[node name="NeutralZoneBottom" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
-position = Vector2(128, 96)
-zone_size_tiles = Vector2i(4, 4)
+[node name="NeutralZoneTopRight" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(448, -192)
+zone_size_tiles = Vector2i(3, 2)
+
+[node name="NeutralZoneBottomLeft" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(-448, 192)
+zone_size_tiles = Vector2i(3, 2)
+
+[node name="NeutralZoneBottomRight" parent="NeutralZones" instance=ExtResource("21_neutral_zone")]
+position = Vector2(448, 192)
+zone_size_tiles = Vector2i(3, 2)
 
 [node name="BattleManager" parent="." index="12"]
 stage_def = ExtResource("2_stage_def")

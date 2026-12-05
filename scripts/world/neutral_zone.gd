@@ -66,8 +66,11 @@ func _refresh_visuals() -> void:
 	var sz := Vector2(zone_size_tiles) * float(tile_size)
 	if zone_label != null:
 		var pct := roundi((1.0 - get_damage_multiplier()) * 100.0)
-		zone_label.text = "Neutral (-%d%% DMG)" % pct
-		zone_label.position = Vector2(-sz.x * 0.5 + 4.0, -sz.y * 0.5 + 2.0)
+		zone_label.text = "NEUTRAL -%d%%" % pct
+		zone_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		zone_label.add_theme_font_size_override("font_size", 8 if zone_size_tiles.x <= 3 else 11)
+		zone_label.position = Vector2(-sz.x * 0.5 + 2.0, -sz.y * 0.5 + 2.0)
+		zone_label.size = Vector2(maxf(1.0, sz.x - 4.0), 12.0)
 	queue_redraw()
 
 

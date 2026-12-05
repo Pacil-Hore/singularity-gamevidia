@@ -368,7 +368,7 @@ func _on_tutorial_stages_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
 		RunState.open_tutorial_list_on_title = true
-	get_tree().change_scene_to_file(title_screen_scene)
+	await SceneTransition.change_scene_to_file(title_screen_scene)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -961,30 +961,30 @@ func _on_next_stage_pressed() -> void:
 		if DataRegistry != null:
 			for s: StageDef in DataRegistry.get_ordered_stages():
 				if not s.is_tutorial and s.stage_index == RunState.current_stage_index and not s.scene_path.is_empty():
-					get_tree().change_scene_to_file(s.scene_path)
+					await SceneTransition.change_scene_to_file(s.scene_path)
 					return
-	get_tree().reload_current_scene()
+	await SceneTransition.reload_current_scene()
 
 
 func _on_retry_pressed() -> void:
 	if RunState != null and battle_manager != null and battle_manager.current_phase == BattleManager.Phase.VICTORY:
 		if stage_def_override != null and stage_def_override.is_tutorial:
-			get_tree().reload_current_scene()
+			await SceneTransition.reload_current_scene()
 			return
 		RunState.reset_run()
 		if DataRegistry != null:
 			var first := DataRegistry.get_stage(&"stage_01")
 			if first != null and not first.scene_path.is_empty():
-				get_tree().change_scene_to_file(first.scene_path)
+				await SceneTransition.change_scene_to_file(first.scene_path)
 				return
-	get_tree().reload_current_scene()
+	await SceneTransition.reload_current_scene()
 
 
 func _on_title_screen_pressed() -> void:
 	if RunState != null:
 		RunState.reset_run()
 	if not title_screen_scene.is_empty():
-		get_tree().change_scene_to_file(title_screen_scene)
+		await SceneTransition.change_scene_to_file(title_screen_scene)
 
 
 func _on_buff_purchase_requested(buff: BuffDef, confirmed_overwrite: bool = false) -> void:
