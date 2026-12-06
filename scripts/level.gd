@@ -1790,7 +1790,7 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		var require_pattern: bool = stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
 		var offers: Array[BuffDef] = buff_manager.roll_offers(_petaks, 3, require_pattern)
 		if not offers.is_empty():
-			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
+			hud.show_wave_clear_then_shop(offers, ink_manager.ink if ink_manager != null else 0)
 	elif new_phase == BattleManager.Phase.VICTORY:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
 		var active_stage := _resolve_active_stage()

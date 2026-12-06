@@ -101,6 +101,16 @@ var _roulette_stage_index: int = 1
 var _roulette_base_pos: Vector2 = Vector2.ZERO
 var _roulette_badge: PanelContainer = null
 var _roulette_badge_label: Label = null
+var _wave_clear_overlay: Control = null
+var _wave_clear_dim: ColorRect = null
+var _wave_clear_band: Control = null
+var _wave_clear_strip: ColorRect = null
+var _wave_clear_top_line: ColorRect = null
+var _wave_clear_bot_line: ColorRect = null
+var _wave_clear_text_wrap: Control = null
+var _wave_clear_title: Label = null
+var _wave_clear_tween: Tween = null
+var _wave_clear_transition_active: bool = false
 var objective_list: ObjectiveList
 
 const WORLD2_PANEL_BG: Color = Color("#1A1114")
@@ -257,6 +267,8 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if recycle_confirm_panel.visible:
 		close_army_modals()
+	elif _wave_clear_transition_active:
+		return
 	elif buff_shop_view.is_overwrite_open():
 		buff_shop_view.cancel_overwrite()
 	elif buff_shop_view.visible:
@@ -444,13 +456,18 @@ func reset_wave_start_hold() -> void:
 func is_blocking_modal_open() -> bool:
 	var roulette_open: bool = _roulette_panel != null and _roulette_panel.visible
 	return (
-		roulette_open
+		_wave_clear_transition_active
+		or roulette_open
 		or _dialogue_panel.visible
 		or buff_shop_view.is_any_open()
 		or pause_panel.visible
 		or end_screen_panel.visible
 		or recycle_confirm_panel.visible
 	)
+
+
+func is_wave_clear_transition_active() -> bool:
+	return _wave_clear_transition_active
 
 
 func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
@@ -462,7 +479,8 @@ func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visib
 func _sync_wave_intel_modal_visibility() -> void:
 	var roulette_open: bool = _roulette_panel != null and _roulette_panel.visible
 	var blocked: bool = (
-		roulette_open
+		_wave_clear_transition_active
+		or roulette_open
 		or _dialogue_panel.visible
 		or buff_shop_view.is_any_open()
 		or end_screen_panel.visible
@@ -1166,9 +1184,186 @@ func _fit_end_screen_to_content() -> void:
 
 
 func show_buff_shop(offers: Array[BuffDef], current_ink: int) -> void:
+	_cancel_wave_clear_transition()
 	buff_shop_view.open_offers(offers, current_ink)
 	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
+
+
+func show_wave_clear_then_shop(offers: Array[BuffDef], current_ink: int) -> void:
+	_cancel_wave_clear_transition()
+	_ensure_wave_clear_overlay()
+	_wave_clear_transition_active = true
+	_sync_wave_intel_modal_visibility()
+	modal_opened.emit()
+
+	var vp := get_viewport().get_visible_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		vp = Vector2(480.0, 270.0)
+	var band_h := 52.0
+	var band_y := (vp.y - band_h) * 0.5
+
+	_wave_clear_overlay.visible = true
+	_wave_clear_dim.color = Color(0.02, 0.02, 0.04, 0.0)
+	_wave_clear_band.position = Vector2(0.0, band_y)
+	_wave_clear_band.size = Vector2(vp.x, band_h)
+	_wave_clear_strip.position = Vector2.ZERO
+	_wave_clear_strip.size = Vector2(vp.x, band_h)
+	_wave_clear_strip.pivot_offset = Vector2(vp.x * 0.5, band_h * 0.5)
+	_wave_clear_strip.scale = Vector2(1.0, 0.0)
+
+	_apply_wave_clear_theme()
+
+	_wave_clear_top_line.position = Vector2(0.0, 0.0)
+	_wave_clear_top_line.size = Vector2(0.0, 2.0)
+	_wave_clear_bot_line.position = Vector2(vp.x, band_h - 2.0)
+	_wave_clear_bot_line.size = Vector2(0.0, 2.0)
+
+	_wave_clear_text_wrap.size = Vector2(vp.x, band_h)
+	_wave_clear_text_wrap.position = Vector2(-vp.x * 0.65, 0.0)
+	_wave_clear_text_wrap.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	_wave_clear_text_wrap.pivot_offset = Vector2(vp.x * 0.5, band_h * 0.5)
+	_wave_clear_text_wrap.scale = Vector2(1.08, 0.94)
+
+	_wave_clear_tween = create_tween()
+	# 1) Darken backdrop + snap open banner band & wipe accent lines
+	_wave_clear_tween.set_parallel(true)
+	_wave_clear_tween.tween_property(_wave_clear_dim, "color:a", 0.58, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_wave_clear_tween.tween_property(_wave_clear_strip, "scale:y", 1.0, 0.24).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_wave_clear_tween.tween_property(_wave_clear_top_line, "size:x", vp.x, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_wave_clear_tween.tween_property(_wave_clear_bot_line, "position:x", 0.0, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_wave_clear_tween.tween_property(_wave_clear_bot_line, "size:x", vp.x, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	# 2) Slide "WAVE CLEARED" in from left with snappy overshoot settle
+	_wave_clear_tween.tween_property(_wave_clear_text_wrap, "position:x", -4.0, 0.30).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	_wave_clear_tween.tween_property(_wave_clear_text_wrap, "modulate:a", 1.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_wave_clear_tween.tween_property(_wave_clear_text_wrap, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	# 3) Hold with subtle CapCut-style kinetic drift
+	_wave_clear_tween.set_parallel(false)
+	_wave_clear_tween.tween_property(_wave_clear_text_wrap, "position:x", 4.0, 0.80).set_trans(Tween.TRANS_LINEAR)
+	_wave_clear_tween.tween_callback(func() -> void:
+		_play_wave_clear_exit(offers, current_ink, vp, band_h)
+	)
+
+
+func _play_wave_clear_exit(offers: Array[BuffDef], current_ink: int, vp: Vector2, _band_h: float) -> void:
+	if not _wave_clear_transition_active:
+		return
+	_wave_clear_tween = create_tween()
+	_wave_clear_tween.set_parallel(true)
+	_wave_clear_tween.tween_property(_wave_clear_text_wrap, "position:x", vp.x * 0.65, 0.20).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+	_wave_clear_tween.tween_property(_wave_clear_text_wrap, "modulate:a", 0.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_wave_clear_tween.tween_property(_wave_clear_strip, "scale:y", 0.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN).set_delay(0.02)
+	_wave_clear_tween.tween_property(_wave_clear_top_line, "position:x", vp.x, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN).set_delay(0.02)
+	_wave_clear_tween.tween_property(_wave_clear_bot_line, "size:x", 0.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN).set_delay(0.02)
+	_wave_clear_tween.tween_property(_wave_clear_dim, "color:a", 0.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).set_delay(0.02)
+
+	_wave_clear_tween.set_parallel(false)
+	_wave_clear_tween.tween_callback(func() -> void:
+		_wave_clear_transition_active = false
+		if _wave_clear_overlay != null:
+			_wave_clear_overlay.visible = false
+		var latest_ink: int = current_ink
+		if get_parent() != null and get_parent().get("ink_manager") != null:
+			latest_ink = int(get_parent().get("ink_manager").get("ink"))
+		buff_shop_view.open_offers(offers, latest_ink)
+		var shop_sz := buff_shop_view.size if buff_shop_view.size != Vector2.ZERO else buff_shop_view.get_combined_minimum_size()
+		buff_shop_view.pivot_offset = shop_sz * 0.5
+		buff_shop_view.scale = Vector2(0.92, 0.92)
+		var shop_tw := create_tween()
+		shop_tw.tween_property(buff_shop_view, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_sync_wave_intel_modal_visibility()
+	)
+
+
+func _ensure_wave_clear_overlay() -> void:
+	if _wave_clear_overlay != null:
+		return
+	_wave_clear_overlay = Control.new()
+	_wave_clear_overlay.name = "WaveClearOverlay"
+	_wave_clear_overlay.visible = false
+	_wave_clear_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_wave_clear_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_wave_clear_overlay)
+	if buff_shop_view != null:
+		move_child(_wave_clear_overlay, buff_shop_view.get_index())
+
+	_wave_clear_dim = ColorRect.new()
+	_wave_clear_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_wave_clear_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_clear_overlay.add_child(_wave_clear_dim)
+
+	_wave_clear_band = Control.new()
+	_wave_clear_band.clip_contents = true
+	_wave_clear_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_clear_overlay.add_child(_wave_clear_band)
+
+	_wave_clear_strip = ColorRect.new()
+	_wave_clear_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_clear_band.add_child(_wave_clear_strip)
+
+	_wave_clear_top_line = ColorRect.new()
+	_wave_clear_top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_clear_band.add_child(_wave_clear_top_line)
+
+	_wave_clear_bot_line = ColorRect.new()
+	_wave_clear_bot_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_clear_band.add_child(_wave_clear_bot_line)
+
+	_wave_clear_text_wrap = Control.new()
+	_wave_clear_text_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_clear_band.add_child(_wave_clear_text_wrap)
+
+	var vbox := VBoxContainer.new()
+	vbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 0)
+	_wave_clear_text_wrap.add_child(vbox)
+
+	_wave_clear_title = Label.new()
+	_wave_clear_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wave_clear_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_wave_clear_title.add_theme_font_size_override("font_size", 26)
+	_wave_clear_title.add_theme_constant_override("shadow_offset_x", 2)
+	_wave_clear_title.add_theme_constant_override("shadow_offset_y", 2)
+	_wave_clear_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_wave_clear_title)
+
+
+func _apply_wave_clear_theme() -> void:
+	if _active_world_theme == 3:
+		_wave_clear_strip.color = Color(0.02, 0.02, 0.03, 0.94)
+		_wave_clear_top_line.color = WORLD3_GOLD
+		_wave_clear_bot_line.color = WORLD3_GOLD
+		_wave_clear_title.text = "W@VE COLL@PSED"
+		_wave_clear_title.add_theme_color_override("font_color", WORLD3_GOLD)
+		_wave_clear_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+	elif _is_world2_theme:
+		_wave_clear_strip.color = Color(0.10, 0.067, 0.078, 0.94)
+		_wave_clear_top_line.color = WORLD2_HIGHLIGHT
+		_wave_clear_bot_line.color = WORLD2_HIGHLIGHT
+		_wave_clear_title.text = "W@VE CL3ARED"
+		_wave_clear_title.add_theme_color_override("font_color", WORLD2_TEXT)
+		_wave_clear_title.add_theme_color_override("font_shadow_color", Color("#470E1A"))
+	else:
+		_wave_clear_strip.color = Color(0.06, 0.06, 0.08, 0.90)
+		_wave_clear_top_line.color = Color(0.97, 0.955, 0.915, 0.95)
+		_wave_clear_bot_line.color = Color(0.97, 0.955, 0.915, 0.95)
+		_wave_clear_title.text = "WAVE CLEARED"
+		_wave_clear_title.add_theme_color_override("font_color", Color(0.97, 0.955, 0.915, 1.0))
+		_wave_clear_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+
+
+func _cancel_wave_clear_transition() -> void:
+	if _wave_clear_tween != null and _wave_clear_tween.is_valid():
+		_wave_clear_tween.kill()
+	_wave_clear_tween = null
+	_wave_clear_transition_active = false
+	if _wave_clear_overlay != null:
+		_wave_clear_overlay.visible = false
+	if buff_shop_view != null:
+		buff_shop_view.scale = Vector2.ONE
 
 
 func show_buff_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
@@ -1176,6 +1371,7 @@ func show_buff_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 
 
 func close_buff_shop() -> void:
+	_cancel_wave_clear_transition()
 	buff_shop_view.close_shop()
 	_sync_wave_intel_modal_visibility()
 
