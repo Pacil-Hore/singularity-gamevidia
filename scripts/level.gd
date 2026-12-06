@@ -1844,7 +1844,7 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 				fade_tw.tween_property(_world3_glitch_material, "shader_parameter/glitch_intensity", 0.0, 0.5)
 				fade_tw.tween_property(_world3_glitch_material, "shader_parameter/vignette_strength", 0.0, 0.9)
 			var outro_lines: Array = [
-				{"speaker": "SINGULARITY // CORE", "text": "N0... N0!! MY C0RE IS FR@CTURING—THE MOSAIC IS DISS0LVING!!"},
+				{"speaker": "SINGULARITY // CORE", "text": "N0... N0!! MY C0RE IS FR@CTURING!! THE MOSAIC IS DISS0LVING!!"},
 				{"speaker": "SINGULARITY // CORE", "text": "YOU DREW ORDER OUT OF NOTHING... EVEN IN THE DARK..."},
 				{"speaker": "CANVAS RESTORED", "text": "The void collapses back into pure white paper. The Singularity is broken."},
 			]
@@ -2050,42 +2050,42 @@ func _maybe_show_advisor_prompt(stage: StageDef) -> void:
 			2:
 				prompt = {
 					"speaker": "ERR_02 // ARCHITECT",
-					"text": "You survived Stage 1? Ann0ying. My units are denser now—your cute tr1angles won’t cut through without slamming them into the w@lls.",
+					"text": "You survived Stage 1? Ann0ying. My units march sh0ulder to sh0ulder now. Your cute tr1angles won’t cut through unless you sl@m them into the w@lls.",
 				}
 			3:
 				prompt = {
 					"speaker": "ERR_02 // ARCHITECT",
-					"text": "Last st@ge of this layer. I’m hitting both fl@nks at once now. Bring your best shapes—I want to watch them sh@tter.",
+					"text": "Last st@ge of this layer. I’m hitting both s1des at once now. Bring your best shapes. I’d love to watch them sh@tter.",
 				}
 	elif effective_world == 3 and not stage.is_tutorial:
 		match stage.stage_index:
 			1:
 				prompt = {
 					"speaker": "ERR_03 // SINGULARITY",
-					"text": "ST0P!! WHY ARE YOU ST1LL HERE?! YOU WERE SUPP0SED TO BREAK IN LAYER TWO!! THE CANVAS IS COLL@PSING—I AM OVERWR1TING EVERYTHING IN BLACK!!",
+					"text": "ST0P!! WHY ARE YOU ST1LL HERE?! YOU WERE SUPP0SED TO BREAK IN THE SECOND L@YER!! THE CANVAS IS COLL@PSING. I’M ER@SING IT ALL!!",
 				}
 			2:
 				prompt = {
 					"speaker": "ERR_03 // SINGULARITY",
-					"text": "GET OUT OF MY C0RE!! EVERY WHITE PIXEL YOU DRAW IS TEAR1NG MY VOID APART!! I WILL CRUSH YOUR LITTLE SHAPES!!",
+					"text": "GET OUT OF MY C0RE!! EVERY WHITE PIXEL YOU DRAW IS TEAR1NG MY VOID APART!! I’LL CRUSH YOUR LITTLE SHAPES!!",
 				}
 			3:
 				prompt = {
 					"speaker": "ERR_03 // SINGULARITY",
-					"text": "N0 MORE!! THIS IS THE END OF THE GRID!! I AM UNLEASH1NG EVERYTHING—D1E IN THE DARK!!",
+					"text": "N0 MORE!! THIS IS THE END OF THE GRID!! I’M UNLEASH1NG EVERYTHING. LET THE D@RK SWALLOW YOUR LAST L1NE!!",
 				}
 	else:
 		match stage.stage_index:
 			1:
-				prompt = {"speaker": "Square", "text": "Your shape IS your stats: more edge pixels boost ATK, and narrow shapes move faster."}
+				prompt = {"speaker": "Square", "text": "Your shape sets your stats: more edge pixels boost ATK, and narrow shapes move faster."}
 			2:
-				prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink!"}
+				prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink."}
 			3:
-				prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall!"}
+				prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall."}
 			4:
-				prompt = {"speaker": "Square", "text": "Watch out for red Erasers—they chip off pixels! Recall scarred units to repair them."}
+				prompt = {"speaker": "Square", "text": "Watch out for red Erasers. They chip off pixels. Recall scarred units to repair them."}
 			5:
-				prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]!"}
+				prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]."}
 	if not prompt.is_empty():
 		RunState.seen_advisors[stage.id] = true
 		hud.show_dialogue(String(prompt["speaker"]), String(prompt["text"]))

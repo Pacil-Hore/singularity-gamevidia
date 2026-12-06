@@ -12,14 +12,14 @@ signal shop_closed
 
 const WORLD2_TAUNTS: Array[String] = [
 	"Go ahead, buy m0re Ink. You’re going to bleed it anyway.",
-	"Taking handouts from a br0ken system? Desperate.",
-	"Bigger shapes won’t s@ve you when both flanks collapse.",
+	"Taking handouts from a br0ken system? Desperate, aren’t you?",
+	"Bigger shapes won’t s@ve you when both s1des collapse.",
 ]
 
 const WORLD3_TAUNTS: Array[String] = [
-	"ST0P BUYING!! YOU ARE CORRUPT1NG MY ARCH1TECTURE!!",
-	"N0 MORE CRUTCHES!! I WILL ER@SE YOUR WHITE PIXELS!!",
-	"THE VOID IS EAT1NG THE SHOP—HURRY UP AND PER1SH!!",
+	"ST0P BUYING!! YOU’RE CORRUPT1NG MY ARCH1TECTURE!!",
+	"N0 MORE CRUTCHES!! I’LL ER@SE YOUR WHITE PIXELS!!",
+	"THE VOID IS EAT1NG THE SHOP!! HURRY UP AND PER1SH ALREADY!!",
 ]
 
 var _offers: Array[BuffDef] = []
@@ -84,7 +84,7 @@ func set_world2_theme(enabled: bool) -> void:
 	if not _world2_theme:
 		return
 	if title_label != null:
-		title_label.text = "W@ve Cl3ared — P1ck Your Cr@tch"
+		title_label.text = "W@ve Cl3ared - P1ck Your Crutch"
 	if skip_button != null:
 		skip_button.text = "Sk1p (If You D@re)"
 	if _overwrite_confirm != null:

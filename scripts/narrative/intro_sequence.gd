@@ -16,8 +16,8 @@ extends Control
 
 var _lines: Array[Dictionary] = [
 	{"speaker": "Being of Light", "text": "Oh? You're awake."},
-	{"speaker": "Being of Light", "text": "The world grew cluttered... over-built, tangled in noise."},
-	{"speaker": "Being of Light", "text": "Tell me, little one... Do you wish to be born, and bring reality back to its primitives?", "choice": true},
+	{"speaker": "Being of Light", "text": "The world grew cluttered, tangled in noise."},
+	{"speaker": "Being of Light", "text": "Tell me, little one... do you wish to be born and bring reality back to its origin?", "choice": true},
 ]
 var _line_idx: int = 0
 var _awaiting_choice: bool = false
@@ -37,16 +37,14 @@ func _ready() -> void:
 		_lines = [
 			{
 				"speaker": "ERR_02 // ARCHITECT",
-				"text": "One fluke v1ctory and you th1nk you broke the cycle? Cute. Welcome to the r3cursive layer—let’s see how your little p1xels handle real pr3ssure.",
-				"choice": true,
+				"text": "One fluke v1ctory and you th1nk you’ve w0n? Cute. Welcome to the next layer. Let’s see how your little p1xels handle real pr3ssure.",
 			},
 		]
 	elif RunState != null and RunState.current_world_index == 3:
 		_lines = [
 			{
 				"speaker": "ERR_03 // SINGULARITY",
-				"text": "ST0P!! WHY ARE YOU ST1LL HERE?! THE CANVAS IS COLL@PSING—I AM OVERWR1TING EVERYTHING IN BLACK!!",
-				"choice": true,
+				"text": "ST0P!! WHY ARE YOU ST1LL HERE?! THE CANVAS IS COLL@PSING. I’M ER@SING EVERYTHING!!",
 			},
 		]
 	_show_line(0)
@@ -100,7 +98,7 @@ func _on_no_pressed() -> void:
 	choice_row.visible = false
 	continue_hint.visible = true
 	speaker_label.text = "Being of Light"
-	body_label.text = "Then the canvas shall wait in the dark... Tell me whenever you are ready."
+	body_label.text = "Then the canvas will wait in the dark. Tell me when you are ready."
 	_line_idx = _lines.size() - 2
 
 
@@ -111,8 +109,11 @@ func _on_yes_pressed() -> void:
 	_awaiting_choice = false
 	choice_row.visible = false
 	continue_hint.visible = false
-	speaker_label.text = "Being of Light"
-	body_label.text = "Very well! Let there be something."
+	# World 2/3 intros are villain lines with no choice: keep the villain on screen
+	# instead of answering with the Being of Light.
+	if RunState == null or RunState.current_world_index < 2:
+		speaker_label.text = "Being of Light"
+		body_label.text = "Very well. Then let the first line be drawn."
 
 	flash_rect.visible = true
 	var tw := create_tween()
