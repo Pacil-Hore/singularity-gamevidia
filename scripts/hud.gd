@@ -25,12 +25,12 @@ var is_spell_zone_active: Callable
 
 @export var ink_prefix: String = "Ink: "
 
-@onready var mode_switcher: ModeSwitcher = $TopLeftBar/TopRow/ModeSwitcher
-@onready var ink_badge: PanelContainer = $TopLeftBar/InkBadge
-@onready var ink_label: Label = $TopLeftBar/InkBadge/InkLabel
-@onready var hp_badge: PanelContainer = $TopLeftBar/TopRow/HPBadge
-@onready var hp_heart_icon: TextureRect = $TopLeftBar/TopRow/HPBadge/HBox/HeartIcon
-@onready var hp_label: Label = $TopLeftBar/TopRow/HPBadge/HBox/HPLabel
+@onready var mode_switcher: ModeSwitcher = $TopLeftBar/ModeSwitcher
+@onready var ink_badge: PanelContainer = $TopRightBar/InkBadge
+@onready var ink_label: Label = $TopRightBar/InkBadge/InkLabel
+@onready var hp_badge: PanelContainer = $TopRightBar/HPBadge
+@onready var hp_heart_icon: TextureRect = $TopRightBar/HPBadge/HBox/HeartIcon
+@onready var hp_label: Label = $TopRightBar/HPBadge/HBox/HPLabel
 @onready var wave_label: Label = $TopCenterBar/WaveBadge/WaveBannerContent/WaveLabel
 @onready var wave_badge: PanelContainer = $TopCenterBar/WaveBadge
 @onready var wave_progress_bar: ProgressBar = $TopCenterBar/WaveBadge/WaveBannerContent/WaveProgressBar
@@ -147,11 +147,10 @@ func _ready() -> void:
 	_build_objective_list()
 	if hp_heart_icon != null:
 		hp_heart_icon.texture = _build_heart_texture()
-	if hp_badge != null:
-		hp_badge.resized.connect(_sync_toggle_height)
-		call_deferred("_sync_toggle_height")
 	if mode_switcher != null:
 		mode_switcher.mode_selected.connect(func(mode_index: int) -> void: mode_selected.emit(mode_index))
+		mode_switcher.slider_resized.connect(_sync_top_badge_heights)
+		call_deferred("_sync_top_badge_heights")
 	end_next_button.pressed.connect(func() -> void: next_stage_pressed.emit())
 	end_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
 	end_tutorial_stages_button.pressed.connect(func() -> void: tutorial_stages_pressed.emit())
@@ -284,15 +283,19 @@ func set_mode(mode_index: int, is_slowed: bool = false) -> void:
 		mode_switcher.set_mode(mode_index, is_slowed)
 
 
-## L-07: checklist under the ink badge, same badge style.
+## L-07: checklist under the top-left HUD, same badge style.
 func _build_objective_list() -> void:
-	var ink_badge := get_node_or_null("TopLeftBar/InkBadge") as Control
-	if ink_badge == null:
+	var top_left_bar := get_node_or_null("TopLeftBar") as Control
+	if top_left_bar == null:
 		return
 	objective_list = ObjectiveList.new()
-	objective_list.add_theme_stylebox_override("panel", ink_badge.get_theme_stylebox("panel"))
-	ink_badge.get_parent().add_child(objective_list)
-	ink_badge.get_parent().move_child(objective_list, ink_badge.get_index() + 1)
+	if active_buffs_badge != null:
+		objective_list.add_theme_stylebox_override("panel", active_buffs_badge.get_theme_stylebox("panel"))
+	elif ink_badge != null:
+		objective_list.add_theme_stylebox_override("panel", ink_badge.get_theme_stylebox("panel"))
+	top_left_bar.add_child(objective_list)
+	if mode_switcher != null and mode_switcher.get_parent() == top_left_bar:
+		top_left_bar.move_child(objective_list, mode_switcher.get_index() + 1)
 
 
 func set_objectives(items: Array) -> void:
@@ -308,9 +311,16 @@ func set_player_hp(current_hp: float, max_hp: float) -> void:
 	hp_label.text = "%d/%d" % [ceili(current_hp), roundi(max_hp)]
 
 
-func _sync_toggle_height() -> void:
-	if mode_switcher != null and hp_badge != null and hp_badge.size.y > 0.0:
-		mode_switcher.set_slider_min_height(hp_badge.size.y)
+func _sync_top_badge_heights() -> void:
+	if mode_switcher == null:
+		return
+	var target_height := mode_switcher.get_slider_panel_height()
+	if target_height <= 0.0:
+		return
+	if hp_badge != null:
+		hp_badge.custom_minimum_size.y = target_height
+	if ink_badge != null:
+		ink_badge.custom_minimum_size.y = target_height
 
 
 func _build_heart_texture() -> ImageTexture:
@@ -346,27 +356,27 @@ func set_wave_ui(
 		return
 	if world_index == 2:
 		if can_start:
-			wave_label.text = "W2 • St@ge %d/%d — Pr3p W@ve %d/%d  |  H0ld [Ent3r]" % [stage_index, stage_count, current_wave, total_waves]
+			wave_label.text = "St@ge %d/%d — Pr3p W@ve %d/%d  |  H0ld [Ent3r]" % [stage_index, stage_count, current_wave, total_waves]
 		else:
 			if phase_name == "Battle":
-				wave_label.text = "W2 • St@ge %d/%d — W@ve %d/%d // SURV1VE" % [stage_index, stage_count, current_wave, total_waves]
+				wave_label.text = "St@ge %d/%d — W@ve %d/%d // SURV1VE" % [stage_index, stage_count, current_wave, total_waves]
 			else:
-				wave_label.text = "W2 • St@ge %d/%d — %s W@ve %d/%d" % [stage_index, stage_count, phase_name, current_wave, total_waves]
+				wave_label.text = "St@ge %d/%d — %s W@ve %d/%d" % [stage_index, stage_count, phase_name, current_wave, total_waves]
 			reset_wave_start_hold()
 		_set_world2_prep_jitter(can_start)
 		return
 	if world_index == 3:
 		if can_start:
-			wave_label.text = "W3 • ST@GE %d/%d — PR3P W@VE %d/%d  |  H0LD [ENT3R]" % [stage_index, stage_count, current_wave, total_waves]
+			wave_label.text = "ST@GE %d/%d — PR3P W@VE %d/%d  |  H0LD [ENT3R]" % [stage_index, stage_count, current_wave, total_waves]
 		else:
 			if phase_name == "Battle":
-				wave_label.text = "W3 • ST@GE %d/%d — W@VE %d/%d // COLL@PSE" % [stage_index, stage_count, current_wave, total_waves]
+				wave_label.text = "ST@GE %d/%d — W@VE %d/%d // COLL@PSE" % [stage_index, stage_count, current_wave, total_waves]
 			else:
-				wave_label.text = "W3 • ST@GE %d/%d — %s W@VE %d/%d" % [stage_index, stage_count, phase_name.to_upper(), current_wave, total_waves]
+				wave_label.text = "ST@GE %d/%d — %s W@VE %d/%d" % [stage_index, stage_count, phase_name.to_upper(), current_wave, total_waves]
 			reset_wave_start_hold()
 		_set_world2_prep_jitter(false)
 		return
-	var banner_prefix: String = "W%d • Stage %d/%d — " % [world_index, stage_index, stage_count]
+	var banner_prefix: String = "Stage %d/%d — " % [stage_index, stage_count]
 	if can_start:
 		wave_label.text = "%sPrep Wave %d/%d  |  Hold [Enter]" % [banner_prefix, current_wave, total_waves]
 	else:
@@ -532,6 +542,7 @@ func apply_world_theme(world_index: int) -> void:
 		wave_label.add_theme_color_override("font_color", WORLD2_TEXT)
 	if mode_switcher != null:
 		mode_switcher.set_world2_theme(true)
+	call_deferred("_sync_top_badge_heights")
 	if wave_intel_panel != null:
 		wave_intel_panel.set_world2_theme(true)
 
@@ -673,6 +684,7 @@ func _apply_world3_theme() -> void:
 		wave_label.add_theme_color_override("font_color", WORLD3_TEXT)
 	if mode_switcher != null:
 		mode_switcher.set_world3_theme(true)
+	call_deferred("_sync_top_badge_heights")
 	if wave_intel_panel != null:
 		wave_intel_panel.set_world3_theme(true)
 

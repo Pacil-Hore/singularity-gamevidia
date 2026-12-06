@@ -83,56 +83,12 @@ offset_bottom = 60.0
 mouse_filter = 2
 theme_override_constants/separation = 3
 
-[node name="TopRow" type="HBoxContainer" parent="TopLeftBar"]
-layout_mode = 2
-size_flags_horizontal = 0
-mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="ModeSwitcher" type="VBoxContainer" parent="TopLeftBar/TopRow"]
+[node name="ModeSwitcher" type="VBoxContainer" parent="TopLeftBar"]
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 mouse_filter = 2
 script = ExtResource("7_mode_switcher")
-
-[node name="HPBadge" type="PanelContainer" parent="TopLeftBar/TopRow"]
-layout_mode = 2
-size_flags_horizontal = 0
-size_flags_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
-
-[node name="HBox" type="HBoxContainer" parent="TopLeftBar/TopRow/HPBadge"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 3
-
-[node name="HeartIcon" type="TextureRect" parent="TopLeftBar/TopRow/HPBadge/HBox"]
-texture_filter = 1
-custom_minimum_size = Vector2(7, 6)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-stretch_mode = 3
-
-[node name="HPLabel" type="Label" parent="TopLeftBar/TopRow/HPBadge/HBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
-theme_override_font_sizes/font_size = 11
-text = "100/100"
-
-[node name="InkBadge" type="PanelContainer" parent="TopLeftBar"]
-layout_mode = 2
-size_flags_horizontal = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
-
-[node name="InkLabel" type="Label" parent="TopLeftBar/InkBadge"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
-theme_override_font_sizes/font_size = 12
-text = "Ink: 12"
 
 [node name="ActiveBuffsBadge" type="PanelContainer" parent="TopLeftBar"]
 visible = false
@@ -147,6 +103,58 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.12, 0.32, 0.55, 1)
 theme_override_font_sizes/font_size = 10
 text = "Buffs:"
+
+[node name="TopRightBar" type="HBoxContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -120.0
+offset_top = 6.0
+offset_right = -8.0
+offset_bottom = 24.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 2
+
+[node name="InkBadge" type="PanelContainer" parent="TopRightBar"]
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="InkLabel" type="Label" parent="TopRightBar/InkBadge"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.08, 0.08, 0.1, 1)
+theme_override_font_sizes/font_size = 11
+text = "Ink: 12"
+vertical_alignment = 1
+
+[node name="HPBadge" type="PanelContainer" parent="TopRightBar"]
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_badge")
+
+[node name="HBox" type="HBoxContainer" parent="TopRightBar/HPBadge"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="HeartIcon" type="TextureRect" parent="TopRightBar/HPBadge/HBox"]
+texture_filter = 1
+custom_minimum_size = Vector2(7, 6)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+stretch_mode = 3
+
+[node name="HPLabel" type="Label" parent="TopRightBar/HPBadge/HBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.12, 0.12, 1)
+theme_override_font_sizes/font_size = 11
+text = "100/100"
+vertical_alignment = 1
 
 [node name="TopCenterBar" type="VBoxContainer" parent="."]
 anchors_preset = 5
@@ -211,14 +219,18 @@ autowrap_mode = 3
 [node name="StatPreviewPanel" type="PanelContainer" parent="."]
 visible = false
 script = ExtResource("2_stat_preview")
-anchors_preset = 1
+custom_minimum_size = Vector2(160, 0)
+anchors_preset = 3
 anchor_left = 1.0
+anchor_top = 1.0
 anchor_right = 1.0
+anchor_bottom = 1.0
 offset_left = -168.0
-offset_top = 6.0
+offset_top = -8.0
 offset_right = -8.0
-offset_bottom = 148.0
+offset_bottom = -8.0
 grow_horizontal = 0
+grow_vertical = 0
 mouse_filter = 1
 theme_override_styles/panel = SubResource("StyleBoxFlat_paper_panel")
 

@@ -4,6 +4,7 @@ extends VBoxContainer
 ## highlight slider, mouse click support, and [key] badges underneath.
 
 signal mode_selected(mode_index: int)
+signal slider_resized
 
 const MODE_NAMES: PackedStringArray = ["Walk", "Draw", "Erase"]
 const ACTIVE_TEXT_COLOR := Color(0.97, 0.955, 0.915, 1.0)
@@ -14,6 +15,7 @@ const HINT_TEXT_COLOR := Color(0.12, 0.12, 0.15, 1.0)
 var _slider_panel: PanelContainer
 var _track_layer: Control
 var _highlight: Panel
+var _buttons_margin: MarginContainer
 var _buttons_row: HBoxContainer
 var _hints_row: HBoxContainer
 var _buttons: Array[Button] = []
@@ -73,11 +75,13 @@ func _build_ui() -> void:
 	_slider_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_slider_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_slider_panel.add_theme_stylebox_override("panel", _make_slider_panel_style())
+	_slider_panel.resized.connect(func() -> void: slider_resized.emit())
 	add_child(_slider_panel)
 
 	_track_layer = Control.new()
 	_track_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_track_layer.clip_contents = true
+	_track_layer.resized.connect(_on_buttons_sorted)
 	_slider_panel.add_child(_track_layer)
 
 	_highlight = Panel.new()
@@ -85,17 +89,25 @@ func _build_ui() -> void:
 	_highlight.add_theme_stylebox_override("panel", _make_highlight_style())
 	_track_layer.add_child(_highlight)
 
+	_buttons_margin = MarginContainer.new()
+	_buttons_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_buttons_margin.add_theme_constant_override("margin_left", 1)
+	_buttons_margin.add_theme_constant_override("margin_right", 1)
+	_buttons_margin.add_theme_constant_override("margin_top", 2)
+	_buttons_margin.add_theme_constant_override("margin_bottom", 2)
+	_slider_panel.add_child(_buttons_margin)
+
 	_buttons_row = HBoxContainer.new()
 	_buttons_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_buttons_row.add_theme_constant_override("separation", 0)
 	_buttons_row.sort_children.connect(_on_buttons_sorted)
-	_slider_panel.add_child(_buttons_row)
+	_buttons_margin.add_child(_buttons_row)
 
 	var empty_style := StyleBoxEmpty.new()
 	for i in range(MODE_NAMES.size()):
 		if i > 0:
 			var sep := ColorRect.new()
-			sep.custom_minimum_size = Vector2(1, 10)
+			sep.custom_minimum_size = Vector2(1, 12)
 			sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			sep.color = Color(0.06, 0.06, 0.08, 0.25)
 			sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -108,8 +120,8 @@ func _build_ui() -> void:
 		btn.mouse_filter = Control.MOUSE_FILTER_STOP
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(34, 10)
-		btn.add_theme_font_size_override("font_size", 10)
+		btn.custom_minimum_size = Vector2(34, 12)
+		btn.add_theme_font_size_override("font_size", 11)
 		btn.add_theme_stylebox_override("normal", empty_style)
 		btn.add_theme_stylebox_override("hover", empty_style)
 		btn.add_theme_stylebox_override("pressed", empty_style)
@@ -192,6 +204,14 @@ func set_slider_min_height(target_height: float) -> void:
 		_slider_panel.custom_minimum_size.y = target_height
 
 
+func get_slider_panel_height() -> float:
+	if not _built:
+		_build_ui()
+	if _slider_panel == null:
+		return 0.0
+	return _slider_panel.size.y if _slider_panel.size.y > 0.0 else _slider_panel.get_combined_minimum_size().y
+
+
 func set_mode(mode_index: int, _is_slowed: bool = false) -> void:
 	if not _built:
 		_build_ui()
@@ -232,37 +252,49 @@ func _on_buttons_sorted() -> void:
 	if _current_mode < 0 or _current_mode >= _buttons.size():
 		return
 	var target := _buttons[_current_mode]
-	if target.size.x <= 0.0 or target.size.y <= 0.0:
+	if target.size.x <= 0.0 or target.size.y <= 0.0 or _track_layer == null or _track_layer.size.y <= 0.0:
 		return
 	if not _has_laid_out:
 		_has_laid_out = true
-		_snap_highlight_to(target)
+		_snap_highlight_to(_current_mode)
 	elif _slide_tween == null or not _slide_tween.is_valid() or not _slide_tween.is_running():
-		_snap_highlight_to(target)
+		_snap_highlight_to(_current_mode)
 
 
 func _move_highlight(instant: bool) -> void:
 	if _highlight == null or _current_mode < 0 or _current_mode >= _buttons.size():
 		return
 	var target := _buttons[_current_mode]
-	if target.size.x <= 0.0 or target.size.y <= 0.0:
+	if target.size.x <= 0.0 or target.size.y <= 0.0 or _track_layer == null or _track_layer.size.y <= 0.0:
 		return
 	if instant:
-		_snap_highlight_to(target)
+		_snap_highlight_to(_current_mode)
 		return
+	var rect := _get_highlight_rect(_current_mode)
 	if _slide_tween != null and _slide_tween.is_valid():
 		_slide_tween.kill()
 	_slide_tween = create_tween().set_parallel(true)
 	_slide_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_slide_tween.tween_property(_highlight, "position", target.position, 0.12)
-	_slide_tween.tween_property(_highlight, "size", target.size, 0.12)
+	_slide_tween.tween_property(_highlight, "position", rect.position, 0.12)
+	_slide_tween.tween_property(_highlight, "size", rect.size, 0.12)
 
 
-func _snap_highlight_to(target: Button) -> void:
-	if _highlight == null or target == null:
+func _snap_highlight_to(mode_index: int) -> void:
+	if _highlight == null or mode_index < 0 or mode_index >= _buttons.size():
 		return
-	_highlight.position = target.position
-	_highlight.size = target.size
+	var rect := _get_highlight_rect(mode_index)
+	_highlight.position = rect.position
+	_highlight.size = rect.size
+
+
+func _get_highlight_rect(mode_index: int) -> Rect2:
+	var target := _buttons[mode_index]
+	var row_x := (_buttons_margin.position.x if _buttons_margin != null else 0.0) + (_buttons_row.position.x if _buttons_row != null else 0.0)
+	var track_w := _track_layer.size.x if _track_layer != null else target.size.x
+	var track_h := _track_layer.size.y if _track_layer != null else target.size.y
+	var x := 0.0 if mode_index == 0 else row_x + target.position.x
+	var right := track_w if mode_index == _buttons.size() - 1 else row_x + target.position.x + target.size.x
+	return Rect2(Vector2(x, 0.0), Vector2(maxf(0.0, right - x), track_h))
 
 
 func _make_slider_panel_style() -> StyleBoxFlat:
@@ -288,10 +320,10 @@ func _make_slider_panel_style() -> StyleBoxFlat:
 		style.shadow_color = Color(0.06, 0.06, 0.08, 0.78)
 		style.shadow_size = 1
 		style.shadow_offset = Vector2(1, 1)
-	style.content_margin_left = 1.0
-	style.content_margin_right = 1.0
-	style.content_margin_top = 1.0
-	style.content_margin_bottom = 1.0
+	style.content_margin_left = 0.0
+	style.content_margin_right = 0.0
+	style.content_margin_top = 0.0
+	style.content_margin_bottom = 0.0
 	return style
 
 

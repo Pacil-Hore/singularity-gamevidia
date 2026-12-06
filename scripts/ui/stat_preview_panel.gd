@@ -268,6 +268,7 @@ func show_petak(
 		deploy_hint_label.visible = true
 		deploy_hint_label.text = "Draw inside plot (1px = 1 Ink)"
 		deploy_button.visible = false
+	call_deferred("_fit_to_content")
 
 
 func show_deployed_army(
@@ -322,6 +323,18 @@ func show_deployed_army(
 		_army_actions_box.visible = can_edit
 	if _recycle_army_button != null:
 		_recycle_army_button.text = "Recycle (+%d Ink)" % recycle_refund
+	call_deferred("_fit_to_content")
+
+
+func _fit_to_content() -> void:
+	if not is_inside_tree() or not visible:
+		return
+	custom_minimum_size = Vector2(160.0, 0.0)
+	offset_left = -168.0
+	offset_right = -8.0
+	offset_top = -8.0
+	offset_bottom = -8.0
+	reset_size()
 
 
 func pop_pattern_label() -> void:
@@ -332,6 +345,7 @@ func pop_pattern_label() -> void:
 
 func _apply_subpixel_buffs(subpixel_buffs: Array, role_id: StringName = &"") -> void:
 	for child in subpixel_buffs_list.get_children():
+		subpixel_buffs_list.remove_child(child)
 		child.queue_free()
 
 	if subpixel_buffs.is_empty():
@@ -379,7 +393,9 @@ func _apply_near_miss_patterns(patterns: Array[PatternDef]) -> void:
 	if _near_miss_row == null:
 		return
 	for i in range(_near_miss_row.get_child_count() - 1, 0, -1):
-		_near_miss_row.get_child(i).queue_free()
+		var child := _near_miss_row.get_child(i)
+		_near_miss_row.remove_child(child)
+		child.queue_free()
 	if patterns.is_empty():
 		_near_miss_row.visible = false
 		return
