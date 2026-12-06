@@ -8,8 +8,9 @@ enum Mode { WALK, DRAW, ERASE }
 
 const InteractPromptScript := preload("res://scripts/interact_prompt.gd")
 const PetakPlotScene := preload("res://scenes/world/PetakPlot.tscn")
-const STAGES_PER_WORLD := 3
-const START_WAVE_HOLD_DURATION := 0.75
+const STAGES_PER_WORLD: int = 3
+const START_WAVE_HOLD_DURATION: float = 0.75
+const WORLD2_STAGE1_BONUS_INK: int = 8
 
 @export_group("Stage")
 @export var stage_def_override: StageDef
@@ -130,6 +131,8 @@ func _ready() -> void:
 		)
 		manipulation_controller.recall_requested.connect(_on_lasso_recall_requested)
 
+	var is_tutorial_stage: bool = active_stage != null and active_stage.is_tutorial
+	var effective_world_index: int = get_effective_world_index(active_stage)
 	if RunState != null:
 		RunState.stage_start_ink_snapshot = RunState.run_ink
 		RunState.stage_start_win_count_snapshot = RunState.win_count
@@ -138,10 +141,15 @@ func _ready() -> void:
 	if ink_manager != null:
 		if active_stage != null:
 			var carry: int = RunState.run_ink if RunState != null else 0
-			ink_manager.reset(carry + active_stage.starting_ink)
+			var total_starting_ink: int = carry + active_stage.starting_ink
+			if not is_tutorial_stage and RunState != null and RunState.dev_starting_ink_override > 0:
+				total_starting_ink = maxi(total_starting_ink, RunState.dev_starting_ink_override)
+			elif not is_tutorial_stage and effective_world_index >= 2 and active_stage.stage_index == 1:
+				total_starting_ink += WORLD2_STAGE1_BONUS_INK
+			ink_manager.reset(total_starting_ink)
 		hud.set_ink(ink_manager.ink)
 	if hud != null and RunState != null:
-		hud.set_world_header(_get_effective_world_index(active_stage))
+		hud.set_world_header(effective_world_index)
 
 	if player.has_signal("hp_changed"):
 		player.hp_changed.connect(func(cur: float, mx: float) -> void: hud.set_player_hp(cur, mx))
@@ -650,11 +658,42 @@ func get_uncommitted_spell_ink() -> int:
 	return _spell_ink_spent
 
 
-func _get_effective_world_index(stage: StageDef = null) -> int:
+func get_effective_world_index(stage: StageDef = null) -> int:
 	var resolved_stage: StageDef = stage if stage != null else _resolve_active_stage()
 	if resolved_stage != null and resolved_stage.is_tutorial:
 		return 1
 	return RunState.current_world_index if RunState != null else 1
+
+
+func on_slam_or_rune_kill(world_pos: Vector2) -> void:
+	if buff_manager == null or not buff_manager.has_special_buff(BuffManager.WORLD2_BUFF_SLAM_VAMPIRISM):
+		return
+	if ink_manager != null:
+		ink_manager.add(2)
+	var healed_army: bool = false
+	if army_manager != null:
+		var best_army: ArmyEntity = null
+		var best_dist: float = INF
+		var armies: Array[ArmyEntity] = army_manager.get_all_deployed_armies()
+		for army: ArmyEntity in armies:
+			if not is_instance_valid(army) or army.current_hp <= 0.0:
+				continue
+			var needs_repair: bool = (not army.scar_cells.is_empty()) or army.current_hp < army.max_hp
+			if not needs_repair:
+				continue
+			var dist: float = army.global_position.distance_to(world_pos)
+			if dist < best_dist:
+				best_dist = dist
+				best_army = army
+		if best_army != null and best_army.restore_one_damaged_pixel():
+			healed_army = true
+			if pattern_detector != null:
+				best_army.active_patterns = pattern_detector.scan_cells(best_army.army_id, best_army.local_cells)
+			var rid: StringName = best_army.role_def.id if best_army.role_def != null else &""
+			best_army.reapply_modifiers(buff_manager.get_modifiers_for_army(rid, best_army.active_patterns))
+			_refresh_stat_preview()
+	var msg: String = "+2 Ink  +1px" if healed_army else "+2 Ink (Vamp)"
+	FloatingText.spawn(self, world_pos + Vector2(0.0, -30.0), msg, Color(0.12, 0.55, 0.25, 1.0))
 
 
 func _on_player_stepped_onto(cell: Vector2i) -> void:
@@ -1058,7 +1097,7 @@ func _sync_wave_hud() -> void:
 			phase_label = "Defeat"
 	var wave_num := mini(battle_manager.current_wave_idx + 1, maxi(1, battle_manager.get_total_waves()))
 	var can_start := battle_manager.is_prep_or_inter_wave()
-	var world_index: int = _get_effective_world_index()
+	var world_index: int = get_effective_world_index()
 	var stage_index: int = RunState.current_stage_index if RunState != null else 1
 	hud.set_wave_ui(
 		phase_label,

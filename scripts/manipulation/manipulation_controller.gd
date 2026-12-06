@@ -14,6 +14,7 @@ signal recall_requested(army: ArmyEntity, petak: PetakPlot)
 ## How long the fastest recent drag speed is remembered for the fling, so
 ## releasing L just after the player stops still throws the army.
 @export_range(0.0, 1.0, 0.05, "suffix:s") var release_memory_sec: float = 0.3
+@export_range(0.0, 3.0, 0.05, "suffix:s") var lasso_cooldown_sec: float = 0.0
 
 @export_group("Tether (T)")
 @export_range(32.0, 200.0, 4.0, "suffix:px") var tether_range: float = 88.0
@@ -37,6 +38,7 @@ var _can_recall_to_petak: Callable
 var _smoothed_velocity: Vector2 = Vector2.ZERO
 var _fling_velocity: Vector2 = Vector2.ZERO
 var _hovered_army: ArmyEntity = null
+var _lasso_cooldown_remaining: float = 0.0
 
 
 func setup(
@@ -52,6 +54,8 @@ func setup(
 
 
 func _process(delta: float) -> void:
+	if _lasso_cooldown_remaining > 0.0:
+		_lasso_cooldown_remaining = maxf(0.0, _lasso_cooldown_remaining - delta)
 	if _player == null or _army_manager == null:
 		return
 
@@ -79,12 +83,29 @@ func _get_valid_pending_tether_army() -> ArmyEntity:
 	return pending_tether_army
 
 
+func get_effective_lasso_cooldown() -> float:
+	if lasso_cooldown_sec <= 0.0:
+		return 0.0
+	var world_index: int = 1
+	var parent_node: Node = get_parent()
+	if parent_node != null and parent_node.has_method("get_effective_world_index"):
+		world_index = int(parent_node.call("get_effective_world_index"))
+	elif RunState != null:
+		world_index = RunState.current_world_index
+	var cooldown_mult: float = 0.80 if world_index >= 2 else 1.0
+	return lasso_cooldown_sec * cooldown_mult
+
+
 func toggle_lasso() -> void:
 	if _player == null or _army_manager == null:
 		return
 
 	if lassoed_army != null and is_instance_valid(lassoed_army):
 		_release_lasso()
+		return
+
+	if _lasso_cooldown_remaining > 0.0:
+		FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "Lasso CD: %.1fs" % _lasso_cooldown_remaining, Color(0.45, 0.45, 0.5, 1.0))
 		return
 
 	var target := _army_manager.find_nearest_army(_player.global_position, grab_range)
@@ -195,10 +216,11 @@ func _release_lasso() -> void:
 			recall_requested.emit(army, petak)
 			return
 
-	var release_vel := (_fling_velocity * release_velocity_scale).limit_length(max_release_speed)
+	var release_vel: Vector2 = (_fling_velocity * release_velocity_scale).limit_length(max_release_speed)
 	army.glide_velocity = release_vel
 	_smoothed_velocity = Vector2.ZERO
 	_fling_velocity = Vector2.ZERO
+	_lasso_cooldown_remaining = get_effective_lasso_cooldown()
 	if EventBus != null:
 		EventBus.army_released.emit(army.army_id)
 

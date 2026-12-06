@@ -149,9 +149,12 @@ func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:
 						var push_dir := (enemy.global_position - world_pos).normalized()
 						if push_dir == Vector2.ZERO:
 							push_dir = Vector2.RIGHT
+						var enemy_pos: Vector2 = enemy.global_position
 						enemy.apply_knockback(push_dir * 240.0)
 						enemy.apply_stun(spell.duration_sec)
 						enemy.take_damage(spell.magnitude)
+						if (not is_instance_valid(enemy) or enemy.current_hp <= 0.0) and _spawn_parent != null and _spawn_parent.has_method("on_slam_or_rune_kill"):
+							_spawn_parent.call("on_slam_or_rune_kill", enemy_pos)
 			FloatingText.spawn(_spawn_parent, world_pos + Vector2(0.0, -24.0), "BLAST! -%d" % roundi(spell.magnitude), blast_col)
 
 

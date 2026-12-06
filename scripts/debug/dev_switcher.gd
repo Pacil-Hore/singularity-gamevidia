@@ -34,7 +34,8 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	if RunState != null:
-		_status_label.text = "W%d | Win:%d" % [RunState.current_world_index, RunState.win_count]
+		var dev_tag: String = " [DEV]" if RunState.dev_starting_ink_override > 0 else ""
+		_status_label.text = "W%d | Win:%d%s" % [RunState.current_world_index, RunState.win_count, dev_tag]
 
 
 func _input(event: InputEvent) -> void:
@@ -50,5 +51,6 @@ func _switch_to_world(target_world: int) -> void:
 	RunState.current_world_index = target_world
 	RunState.win_count = target_world - 1
 	RunState.current_stage_index = 1
-	RunState.run_ink = 0
+	RunState.dev_starting_ink_override = 75
+	RunState.run_ink = 75
 	get_tree().reload_current_scene()

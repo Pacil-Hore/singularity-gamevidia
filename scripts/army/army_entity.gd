@@ -10,6 +10,11 @@ signal destroyed(army: ArmyEntity)
 signal interacted(army: ArmyEntity)
 signal pixel_eroded(army: ArmyEntity, eroded_cell: Vector2i)
 
+const WORLD2_OVERCHARGE_MULT: float = 1.15
+const FRACTAL_PIXELS_PER_BURST: int = 4
+const FRACTAL_SHARD_COUNT: int = 2
+const FRACTAL_SHARD_DAMAGE: float = 12.0
+
 @export_group("Visuals & Pop")
 @export_range(0.15, 2.0, 0.05) var target_scale: float = 0.50
 @export_range(1.0, 1.5, 0.01) var pop_overshoot: float = 1.15
@@ -87,6 +92,8 @@ var _slam_hit_ids: Dictionary = {}
 var _face_overlay: Node2D
 var _face_anchor_local: Vector2 = Vector2.ZERO
 var _look_dir: Vector2 = Vector2.RIGHT
+var _visual_scale_multiplier: float = 1.0
+var _fractal_pixels_lost: int = 0
 
 
 func _ready() -> void:
@@ -122,9 +129,10 @@ func _process(delta: float) -> void:
 	_hover_time += delta
 	_lunge_offset = _lunge_offset.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * delta))
 	if visual != null:
+		var eff_scale: float = _get_effective_target_scale()
 		visual.position = Vector2(0.0, sin(_hover_time * hover_bob_speed) * hover_bob_amplitude) + _lunge_offset
 		visual.rotation = sin(_hover_time * hover_tilt_speed) * deg_to_rad(hover_tilt_angle_deg)
-		visual.scale = visual.scale.lerp(Vector2.ONE * target_scale, 1.0 - exp(-14.0 * delta))
+		visual.scale = visual.scale.lerp(Vector2.ONE * eff_scale, 1.0 - exp(-14.0 * delta))
 	if _face_overlay != null:
 		_face_overlay.queue_redraw()
 	queue_redraw()
@@ -270,9 +278,15 @@ func setup(
 	active_patterns = p_patterns.duplicate()
 	stats = p_stats.duplicate()
 
-	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
-	current_hp = clampf(p_initial_hp, 1.0, max_hp) if p_initial_hp >= 0.0 else max_hp
-	atk = maxf(1.0, float(stats.get("atk", 1)))
+	var world_mult: float = _get_world_power_multiplier()
+	_visual_scale_multiplier = maxf(0.5, float(modifiers.get("army_scale_mult", 1.0)))
+	var base_max_hp: float = maxf(1.0, float(stats.get("max_hp", 10)))
+	max_hp = maxf(1.0, base_max_hp * world_mult)
+	if p_initial_hp < 0.0 or is_equal_approx(p_initial_hp, base_max_hp):
+		current_hp = max_hp
+	else:
+		current_hp = clampf(p_initial_hp, 1.0, max_hp)
+	atk = maxf(1.0, float(stats.get("atk", 1)) * world_mult)
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
 	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
@@ -302,7 +316,8 @@ func play_deploy_pop() -> void:
 		visual.position = Vector2.ZERO
 		visual.rotation = 0.0
 	)
-	_pop_tween.tween_property(visual, "scale", Vector2.ONE * target_scale, shrink_duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	var end_scale: float = _get_effective_target_scale()
+	_pop_tween.tween_property(visual, "scale", Vector2.ONE * end_scale, shrink_duration).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	_pop_tween.finished.connect(func() -> void:
 		is_popping = false
 		is_deployed = true
@@ -526,7 +541,8 @@ func clamp_inside_arena(prev_pos: Vector2) -> void:
 
 func _resolve_arena_bounds(prev_pos: Vector2) -> void:
 	if arena_bounds.size.x > 0.0 and arena_bounds.size.y > 0.0:
-		var half := (_bounds_px * target_scale) * 0.5
+		var eff_scale: float = _get_effective_target_scale()
+		var half: Vector2 = (_bounds_px * eff_scale) * 0.5
 		var min_x := arena_bounds.position.x + half.x
 		var max_x := arena_bounds.end.x - half.x
 		var min_y := arena_bounds.position.y + half.y
@@ -567,20 +583,27 @@ func erode_one_pixel(hit_from: Vector2 = Vector2.INF) -> void:
 		scar_cells.append(lost_cell)
 	# Keep current buffs: recomputing without them would clamp HP to the unbuffed max,
 	# and the follow-up reapply_modifiers() would then add the difference back as free HP.
+	var world_mult: float = _get_world_power_multiplier()
+	_visual_scale_multiplier = maxf(0.5, float(modifiers.get("army_scale_mult", 1.0)))
 	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
-	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
+	max_hp = maxf(1.0, float(stats.get("max_hp", 10)) * world_mult)
 	current_hp = minf(current_hp, max_hp)
-	atk = maxf(1.0, float(stats.get("atk", 1)))
+	atk = maxf(1.0, float(stats.get("atk", 1)) * world_mult)
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
 	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 	_apply_visuals_and_hitbox()
 	if visual != null:
-		visual.scale = Vector2.ONE * target_scale
+		visual.scale = Vector2.ONE * _get_effective_target_scale()
 		visual.modulate = Color(0.95, 0.22, 0.22, 1.0)
 		_hit_flash_timer = 0.16
 	if get_parent() != null:
 		FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -24.0), "Pixel Eroded!", Color(0.85, 0.14, 0.14, 1.0))
+	if bool(modifiers.get("fractal_split_active", false)):
+		_fractal_pixels_lost += 1
+		while _fractal_pixels_lost >= FRACTAL_PIXELS_PER_BURST:
+			_fractal_pixels_lost -= FRACTAL_PIXELS_PER_BURST
+			_fire_fractal_ink_shards(FRACTAL_SHARD_COUNT, FRACTAL_SHARD_DAMAGE)
 	pixel_eroded.emit(self, lost_cell)
 
 
@@ -633,29 +656,109 @@ func _check_lasso_slam() -> void:
 				enemy.apply_knockback(slam_dir * bal.lasso_slam_knockback_speed)
 			else:
 				enemy.global_position += slam_dir * 18.0
+			var enemy_pos: Vector2 = enemy.global_position
 			enemy.take_damage(slam_dmg)
+			if not is_instance_valid(enemy) or enemy.current_hp <= 0.0:
+				var scene_root: Node = get_tree().current_scene if get_tree() != null else null
+				if scene_root != null and scene_root.has_method("on_slam_or_rune_kill"):
+					scene_root.call("on_slam_or_rune_kill", enemy_pos)
 			if get_parent() != null:
-				FloatingText.spawn(get_parent(), enemy.global_position + Vector2(0.0, -26.0), "Slam! -%d" % roundi(slam_dmg), Color(0.12, 0.35, 0.72, 1.0))
-			var fx := ArenaEffects.get_active(get_tree())
+				FloatingText.spawn(get_parent(), enemy_pos + Vector2(0.0, -26.0), "Slam! -%d" % roundi(slam_dmg), Color(0.12, 0.35, 0.72, 1.0))
+			var fx: ArenaEffects = ArenaEffects.get_active(get_tree())
 			if fx != null:
 				fx.add_trauma(0.28)
-				fx.spawn_burst(enemy.global_position, Color(0.12, 0.35, 0.72, 1.0), 8)
+				fx.spawn_burst(enemy_pos, Color(0.12, 0.35, 0.72, 1.0), 8)
 
 
 ## Updates stats on a live deployed army when buffs change between waves.
 func reapply_modifiers(p_modifiers: Dictionary) -> void:
-	var prev_max := maxf(1.0, max_hp)
+	var prev_max: float = maxf(1.0, max_hp)
+	var world_mult: float = _get_world_power_multiplier()
 	modifiers = p_modifiers.duplicate()
+	_visual_scale_multiplier = maxf(0.5, float(modifiers.get("army_scale_mult", 1.0)))
 	stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
-	max_hp = maxf(1.0, float(stats.get("max_hp", 10)))
-	var gained := maxf(0.0, max_hp - prev_max)
+	max_hp = maxf(1.0, float(stats.get("max_hp", 10)) * world_mult)
+	var gained: float = maxf(0.0, max_hp - prev_max)
 	current_hp = minf(max_hp, current_hp + gained)
-	atk = maxf(1.0, float(stats.get("atk", 1)))
+	atk = maxf(1.0, float(stats.get("atk", 1)) * world_mult)
 	move_speed = float(stats.get("speed", 40.0))
 	damage_reduction = float(stats.get("damage_reduction", 0.0))
 	hitbox_scale = float(stats.get("hitbox_scale", 1.0))
 	_sync_collision_shape()
 	_update_hp_bar()
+
+
+func restore_one_damaged_pixel() -> bool:
+	if current_hp <= 0.0:
+		return false
+	var world_mult: float = _get_world_power_multiplier()
+	if not scar_cells.is_empty():
+		var restored_cell: Vector2i = scar_cells.pop_back()
+		if not local_cells.has(restored_cell):
+			local_cells.append(restored_cell)
+		stats = StatCalculator.compute_stats(local_cells, role_def, null, modifiers)
+		max_hp = maxf(1.0, float(stats.get("max_hp", 10)) * world_mult)
+		var pixel_hp: float = float(stats.get("hp_per_pixel", 10.0)) * world_mult
+		current_hp = minf(max_hp, current_hp + pixel_hp)
+		atk = maxf(1.0, float(stats.get("atk", 1)) * world_mult)
+		move_speed = float(stats.get("speed", 40.0))
+		damage_reduction = float(stats.get("damage_reduction", 0.0))
+		hitbox_scale = float(stats.get("hitbox_scale", 1.0))
+		_apply_visuals_and_hitbox()
+		return true
+	if current_hp < max_hp:
+		var heal_step: float = float(stats.get("hp_per_pixel", 10.0)) * world_mult
+		heal(heal_step)
+		return true
+	return false
+
+
+func _get_world_power_multiplier() -> float:
+	var world_index: int = 1
+	var scene_root: Node = get_tree().current_scene if get_tree() != null else null
+	if scene_root != null and scene_root.has_method("get_effective_world_index"):
+		world_index = int(scene_root.call("get_effective_world_index"))
+	elif RunState != null:
+		world_index = RunState.current_world_index
+	if world_index >= 2:
+		return WORLD2_OVERCHARGE_MULT
+	return 1.0
+
+
+func _get_effective_target_scale() -> float:
+	return target_scale * _visual_scale_multiplier
+
+
+func _fire_fractal_ink_shards(shard_count: int, damage: float) -> void:
+	if get_tree() == null:
+		return
+	var targets: Array[EnemyEntity] = []
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if node is EnemyEntity:
+			var enemy: EnemyEntity = node as EnemyEntity
+			if is_instance_valid(enemy) and enemy.current_hp > 0.0:
+				targets.append(enemy)
+	if targets.is_empty():
+		return
+	targets.sort_custom(func(a: EnemyEntity, b: EnemyEntity) -> bool:
+		return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position)
+	)
+	var hits: int = mini(shard_count, targets.size())
+	var fx: ArenaEffects = ArenaEffects.get_active(get_tree())
+	for idx: int in range(hits):
+		var target_enemy: EnemyEntity = targets[idx]
+		if not is_instance_valid(target_enemy) or target_enemy.current_hp <= 0.0:
+			continue
+		var dir: Vector2 = (target_enemy.global_position - global_position).normalized()
+		if dir == Vector2.ZERO:
+			dir = Vector2.RIGHT
+		var target_pos: Vector2 = target_enemy.global_position
+		target_enemy.take_damage(damage)
+		if get_parent() != null:
+			CombatSlashVFX.spawn(get_parent(), target_pos, dir, Color(0.06, 0.06, 0.09, 0.95), 18.0)
+			FloatingText.spawn(get_parent(), target_pos + Vector2(0.0, -24.0), "Fractal! -%d" % roundi(damage), Color(0.08, 0.08, 0.12, 1.0))
+		if fx != null:
+			fx.spawn_burst(target_pos, Color(0.06, 0.06, 0.09, 1.0), 6)
 
 
 func _find_nearest_enemy() -> EnemyEntity:
@@ -719,14 +822,14 @@ func interact(_actor: Node = null) -> void:
 
 
 func get_interact_distance_to(world_pos: Vector2) -> float:
-	var half := (_bounds_px * target_scale) * 0.5
-	var local_p := to_local(world_pos)
-	var clamped := Vector2(clampf(local_p.x, -half.x, half.x), clampf(local_p.y, -half.y, half.y))
+	var half: Vector2 = (_bounds_px * _get_effective_target_scale()) * 0.5
+	var local_p: Vector2 = to_local(world_pos)
+	var clamped: Vector2 = Vector2(clampf(local_p.x, -half.x, half.x), clampf(local_p.y, -half.y, half.y))
 	return local_p.distance_to(clamped)
 
 
 func get_prompt_world_position() -> Vector2:
-	var half_h := (_bounds_px.y * target_scale) * 0.5
+	var half_h: float = (_bounds_px.y * _get_effective_target_scale()) * 0.5
 	return global_position + Vector2(0.0, -half_h - 20.0)
 
 
@@ -872,17 +975,18 @@ func _draw_spell_outline() -> void:
 func _sync_collision_shape() -> void:
 	if collision_shape == null:
 		return
-	var rect := RectangleShape2D.new()
-	rect.size = (_bounds_px * target_scale * hitbox_scale).max(Vector2(10.0, 10.0))
+	var rect: RectangleShape2D = RectangleShape2D.new()
+	rect.size = (_bounds_px * _get_effective_target_scale() * hitbox_scale).max(Vector2(10.0, 10.0))
 	collision_shape.shape = rect
 
 
 func _update_hp_bar() -> void:
 	if hp_bar_back == null or hp_bar_fill == null:
 		return
-	var ratio := clampf(current_hp / maxf(1.0, max_hp), 0.0, 1.0)
-	var half_h := (_bounds_px.y * target_scale) * 0.5
-	var bar_w := clampf(_bounds_px.x * target_scale, 22.0, 56.0)
+	var eff_scale: float = _get_effective_target_scale()
+	var ratio: float = clampf(current_hp / maxf(1.0, max_hp), 0.0, 1.0)
+	var half_h: float = (_bounds_px.y * eff_scale) * 0.5
+	var bar_w: float = clampf(_bounds_px.x * eff_scale, 22.0, 56.0)
 	hp_bar_back.size = Vector2(bar_w, 4.0)
 	hp_bar_back.position = Vector2(-bar_w * 0.5, -half_h - 10.0)
 	hp_bar_fill.size = Vector2(maxf(0.0, (bar_w - 2.0) * ratio), 2.0)
