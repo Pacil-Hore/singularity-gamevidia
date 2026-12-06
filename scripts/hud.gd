@@ -25,6 +25,7 @@ var is_spell_zone_active: Callable
 @export var ink_prefix: String = "Ink: "
 
 @onready var mode_switcher: ModeSwitcher = $TopLeftBar/TopRow/ModeSwitcher
+@onready var ink_badge: PanelContainer = $TopLeftBar/InkBadge
 @onready var ink_label: Label = $TopLeftBar/InkBadge/InkLabel
 @onready var hp_badge: PanelContainer = $TopLeftBar/TopRow/HPBadge
 @onready var hp_heart_icon: TextureRect = $TopLeftBar/TopRow/HPBadge/HBox/HeartIcon
@@ -77,7 +78,13 @@ var _world2_prep_jitter_active: bool = false
 var _world2_prep_jitter_countdown: float = 0.0
 var _world2_prep_jitter_remaining: float = 0.0
 var _world2_wave_label_base_position: Vector2 = Vector2.ZERO
+var _is_world2_theme: bool = false
 var objective_list: ObjectiveList
+
+const WORLD2_PANEL_BG: Color = Color("#1A1114")
+const WORLD2_CRIMSON: Color = Color("#C82841")
+const WORLD2_TEXT: Color = Color("#F4F1EA")
+const WORLD2_HIGHLIGHT: Color = Color("#FF4D6D")
 
 
 func _ready() -> void:
@@ -326,8 +333,11 @@ func _update_world2_prep_jitter(delta: float) -> void:
 
 
 func set_wave_start_hold_progress(ratio: float) -> void:
-	var progress := clampf(ratio, 0.0, 1.0)
+	var progress: float = clampf(ratio, 0.0, 1.0)
 	wave_progress_bar.value = progress
+	if _is_world2_theme:
+		wave_label.add_theme_color_override("font_color", WORLD2_TEXT)
+		return
 	wave_label.add_theme_color_override(
 		"font_color",
 		Color(0.9569, 0.9451, 0.9176, 1.0) if progress > 0.0 else Color(0.067, 0.067, 0.067, 1.0)
@@ -388,6 +398,61 @@ func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}, reco
 func set_world_header(world_index: int) -> void:
 	if world_label != null:
 		world_label.text = "World %d" % world_index
+
+
+func apply_world_theme(world_index: int) -> void:
+	if world_index != 2:
+		return
+	_is_world2_theme = true
+	var badge_sb: StyleBoxFlat = _make_world2_panel_style(6.0, 2.0)
+	var banner_sb: StyleBoxFlat = _make_world2_panel_style(4.0, 2.0)
+	if ink_badge != null:
+		ink_badge.add_theme_stylebox_override("panel", badge_sb)
+	if hp_badge != null:
+		hp_badge.add_theme_stylebox_override("panel", badge_sb)
+	if active_buffs_badge != null:
+		active_buffs_badge.add_theme_stylebox_override("panel", badge_sb)
+	if objective_list != null:
+		objective_list.add_theme_stylebox_override("panel", badge_sb)
+		objective_list.set_world2_theme(true)
+	if wave_badge != null:
+		wave_badge.add_theme_stylebox_override("panel", banner_sb)
+	if wave_progress_bar != null:
+		var fill_sb: StyleBoxFlat = StyleBoxFlat.new()
+		fill_sb.bg_color = WORLD2_CRIMSON
+		wave_progress_bar.add_theme_stylebox_override("fill", fill_sb)
+	if ink_label != null:
+		ink_label.add_theme_color_override("font_color", WORLD2_TEXT)
+	if hp_label != null:
+		hp_label.add_theme_color_override("font_color", WORLD2_HIGHLIGHT)
+	if active_buffs_label != null:
+		active_buffs_label.add_theme_color_override("font_color", WORLD2_HIGHLIGHT)
+	if world_label != null:
+		world_label.add_theme_color_override("font_color", WORLD2_HIGHLIGHT)
+		world_label.add_theme_color_override("font_shadow_color", Color("#111111"))
+		world_label.add_theme_constant_override("shadow_offset_x", 1)
+		world_label.add_theme_constant_override("shadow_offset_y", 1)
+	if wave_label != null:
+		wave_label.add_theme_color_override("font_color", WORLD2_TEXT)
+	if mode_switcher != null:
+		mode_switcher.set_world2_theme(true)
+	if wave_intel_panel != null:
+		wave_intel_panel.set_world2_theme(true)
+
+
+func _make_world2_panel_style(pad_h: float, pad_v: float) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	sb.bg_color = WORLD2_PANEL_BG
+	sb.border_color = WORLD2_CRIMSON
+	sb.set_border_width_all(2)
+	sb.shadow_color = Color(0.05, 0.02, 0.03, 0.92)
+	sb.shadow_size = 1
+	sb.shadow_offset = Vector2(2.0, 2.0)
+	return sb
 
 
 func show_end_screen(

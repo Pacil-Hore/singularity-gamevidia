@@ -11,9 +11,11 @@ extends Control
 @export_file("*.tscn") var basics_tutorial_scene: String = "res://scenes/levels/TutorialBasics.tscn"
 
 @onready var backdrop_canvas: Control = get_node_or_null("BackdropCanvas") as Control
+@onready var menu_panel: PanelContainer = get_node_or_null("CenterBox/Panel") as PanelContainer
 @onready var emblem_slot: Control = get_node_or_null("CenterBox/Panel/VBox/EmblemSlot") as Control
 @onready var title_label: Label = get_node_or_null("CenterBox/Panel/VBox/TitleLabel") as Label
 @onready var subtitle_label: Label = get_node_or_null("CenterBox/Panel/VBox/SubtitleLabel") as Label
+@onready var controls_label: Label = get_node_or_null("CenterBox/Panel/VBox/ControlsLabel") as Label
 @onready var play_button: Button = $CenterBox/Panel/VBox/PlayButton
 @onready var tutorial_button: Button = $CenterBox/Panel/VBox/TutorialButton
 @onready var quit_button: Button = $CenterBox/Panel/VBox/QuitButton
@@ -29,7 +31,17 @@ var _world2_distortion_remaining: float = 0.0
 var _world2_distortion_active: bool = false
 var _world2_title_base_position: Vector2 = Vector2.ZERO
 var _world2_title_base_color: Color = Color(0.05, 0.05, 0.06, 1.0)
-var _world2_ink_specks: Array[Vector2] = []
+var _world2_ink_specks: Array[Dictionary] = []
+var _world2_glitch_material: ShaderMaterial = null
+var _world2_glitch_countdown: float = 0.0
+var _world2_glitch_remaining: float = 0.0
+
+const WORLD2_INK_BLACK: Color = Color("#111111")
+const WORLD2_PANEL_BG: Color = Color("#1A1114")
+const WORLD2_CRIMSON: Color = Color("#C82841")
+const WORLD2_HIGHLIGHT: Color = Color("#FF4D6D")
+const WORLD2_HOVER_BG: Color = Color("#3A121B")
+const WORLD2_VELLUM: Color = Color("#F4F1EA")
 
 const DRIFT_SHAPES := [
 	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
@@ -65,6 +77,8 @@ func _ready() -> void:
 				play_button.text = "Continue [Win: %d]" % RunState.win_count
 			if subtitle_label != null:
 				subtitle_label.text = "Draw your army pixel by pixel.\nTether it, l@sso it, f1ght b3side it."
+			_apply_world2_menu_theme()
+			_setup_world2_glitch_overlay()
 			if title_label != null:
 				_world2_title_base_color = title_label.get_theme_color("font_color")
 			_world2_distortion_countdown = randf_range(1.5, 3.0)
@@ -84,6 +98,7 @@ func _process(delta: float) -> void:
 	_anim_t += delta
 	if RunState != null and RunState.current_world_index == 2:
 		_update_world2_distortion(delta)
+		_update_world2_glitch_overlay(delta)
 	var view_size := get_viewport_rect().size
 	if view_size.x <= 0.0 or view_size.y <= 0.0:
 		view_size = Vector2(480.0, 270.0)
@@ -120,13 +135,15 @@ func _update_world2_distortion(delta: float) -> void:
 		if title_label != null:
 			var jitter_direction: float = -1.0 if randf() < 0.5 else 1.0
 			title_label.position.x = _world2_title_base_position.x + jitter_direction * randf_range(2.0, 4.0)
-			title_label.modulate = Color(1.0, 0.82, 0.88, 1.0)
-			var flicker_color: Color = Color(0.32, 0.12, 0.17, 1.0) if randf() < 0.5 else Color(0.16, 0.07, 0.1, 1.0)
+			title_label.modulate = Color(1.0, 0.92, 0.94, 1.0)
+			var flicker_color: Color = WORLD2_HIGHLIGHT if randf() < 0.5 else WORLD2_VELLUM
 			title_label.add_theme_color_override("font_color", flicker_color)
 		for speck_index: int in range(_world2_ink_specks.size()):
-			var speck_position: Vector2 = _world2_ink_specks[speck_index]
+			var speck_entry: Dictionary = _world2_ink_specks[speck_index]
+			var speck_position: Vector2 = speck_entry["pos"]
 			speck_position += Vector2(randf_range(-4.0, 4.0), randf_range(-3.0, 3.0)) * delta
-			_world2_ink_specks[speck_index] = speck_position
+			speck_entry["pos"] = speck_position
+			_world2_ink_specks[speck_index] = speck_entry
 		return
 
 	_world2_distortion_countdown -= delta
@@ -141,8 +158,122 @@ func _update_world2_distortion(delta: float) -> void:
 	var view_size: Vector2 = get_viewport_rect().size
 	if view_size.x <= 0.0 or view_size.y <= 0.0:
 		view_size = Vector2(480.0, 270.0)
-	for speck_index: int in range(4):
-		_world2_ink_specks.append(Vector2(randf_range(0.0, view_size.x), randf_range(0.0, view_size.y)))
+	for speck_index: int in range(8):
+		var use_crimson: bool = (speck_index % 2) == 1
+		var speck_color: Color = WORLD2_CRIMSON if use_crimson else WORLD2_INK_BLACK
+		_world2_ink_specks.append({
+			"pos": Vector2(randf_range(0.0, view_size.x), randf_range(0.0, view_size.y)),
+			"size": randf_range(2.0, 3.5),
+			"color": Color(speck_color.r, speck_color.g, speck_color.b, 0.9),
+		})
+
+
+func _apply_world2_menu_theme() -> void:
+	if menu_panel != null:
+		var panel_style: StyleBoxFlat = StyleBoxFlat.new()
+		panel_style.content_margin_left = 14.0
+		panel_style.content_margin_top = 12.0
+		panel_style.content_margin_right = 14.0
+		panel_style.content_margin_bottom = 12.0
+		panel_style.bg_color = Color(WORLD2_PANEL_BG.r, WORLD2_PANEL_BG.g, WORLD2_PANEL_BG.b, 0.97)
+		panel_style.set_border_width_all(2)
+		panel_style.border_color = WORLD2_CRIMSON
+		panel_style.shadow_color = Color(0.05, 0.02, 0.03, 0.95)
+		panel_style.shadow_size = 2
+		panel_style.shadow_offset = Vector2(4.0, 4.0)
+		menu_panel.add_theme_stylebox_override("panel", panel_style)
+
+	if title_label != null:
+		title_label.add_theme_color_override("font_color", WORLD2_VELLUM)
+		title_label.add_theme_color_override("font_shadow_color", WORLD2_CRIMSON)
+		title_label.add_theme_constant_override("shadow_offset_x", 2)
+		title_label.add_theme_constant_override("shadow_offset_y", 1)
+
+	if subtitle_label != null:
+		subtitle_label.add_theme_color_override("font_color", WORLD2_HIGHLIGHT)
+		subtitle_label.add_theme_color_override("font_shadow_color", Color(0.05, 0.02, 0.03, 0.85))
+		subtitle_label.add_theme_constant_override("shadow_offset_x", 1)
+		subtitle_label.add_theme_constant_override("shadow_offset_y", 1)
+
+	if controls_label != null:
+		controls_label.add_theme_color_override("font_color", Color(WORLD2_VELLUM.r, WORLD2_VELLUM.g, WORLD2_VELLUM.b, 0.78))
+
+	var buttons: Array[Button] = [play_button, tutorial_button, quit_button]
+	for btn: Button in buttons:
+		if btn == null:
+			continue
+		var btn_normal: StyleBoxFlat = StyleBoxFlat.new()
+		btn_normal.content_margin_left = 8.0
+		btn_normal.content_margin_top = 4.0
+		btn_normal.content_margin_right = 8.0
+		btn_normal.content_margin_bottom = 4.0
+		btn_normal.bg_color = WORLD2_PANEL_BG
+		btn_normal.set_border_width_all(2)
+		btn_normal.border_color = WORLD2_CRIMSON
+		btn_normal.shadow_color = Color(0.05, 0.02, 0.03, 0.95)
+		btn_normal.shadow_size = 1
+		btn_normal.shadow_offset = Vector2(3.0, 3.0)
+
+		var btn_hover: StyleBoxFlat = btn_normal.duplicate() as StyleBoxFlat
+		btn_hover.bg_color = WORLD2_HOVER_BG
+		btn_hover.border_color = WORLD2_HIGHLIGHT
+		btn_hover.shadow_color = WORLD2_CRIMSON
+
+		var btn_pressed: StyleBoxFlat = btn_normal.duplicate() as StyleBoxFlat
+		btn_pressed.bg_color = WORLD2_CRIMSON
+		btn_pressed.border_color = WORLD2_VELLUM
+		btn_pressed.shadow_offset = Vector2(1.0, 1.0)
+
+		btn.add_theme_stylebox_override("normal", btn_normal)
+		btn.add_theme_stylebox_override("hover", btn_hover)
+		btn.add_theme_stylebox_override("focus", btn_hover)
+		btn.add_theme_stylebox_override("pressed", btn_pressed)
+		btn.add_theme_color_override("font_color", WORLD2_VELLUM)
+		btn.add_theme_color_override("font_hover_color", WORLD2_VELLUM)
+		btn.add_theme_color_override("font_focus_color", WORLD2_VELLUM)
+		btn.add_theme_color_override("font_pressed_color", WORLD2_VELLUM)
+
+
+func _setup_world2_glitch_overlay() -> void:
+	var glitch_shader: Shader = load("res://shaders/world2_red_glitch.gdshader") as Shader
+	if glitch_shader == null:
+		return
+	var glitch_layer: CanvasLayer = CanvasLayer.new()
+	glitch_layer.name = "World2GlitchLayer"
+	glitch_layer.layer = 90
+	glitch_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(glitch_layer)
+
+	var rect: ColorRect = ColorRect.new()
+	rect.name = "RedGlitchRect"
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world2_glitch_material = ShaderMaterial.new()
+	_world2_glitch_material.shader = glitch_shader
+	_world2_glitch_material.set_shader_parameter("vignette_strength", 0.25)
+	_world2_glitch_material.set_shader_parameter("scanline_alpha", 0.06)
+	_world2_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+	rect.material = _world2_glitch_material
+	glitch_layer.add_child(rect)
+	_world2_glitch_countdown = randf_range(3.0, 5.0)
+
+
+func _update_world2_glitch_overlay(delta: float) -> void:
+	if _world2_glitch_material == null:
+		return
+	if _world2_glitch_remaining > 0.0:
+		_world2_glitch_remaining -= delta
+		if _world2_glitch_remaining <= 0.0:
+			_world2_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+			_world2_glitch_countdown = randf_range(3.0, 5.0)
+		else:
+			_world2_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		return
+	_world2_glitch_countdown -= delta
+	if _world2_glitch_countdown <= 0.0:
+		_world2_glitch_remaining = 0.14
+		_world2_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		_world2_glitch_material.set_shader_parameter("glitch_intensity", 0.85)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -236,6 +367,8 @@ func _init_drifters() -> void:
 func _draw_backdrop() -> void:
 	if backdrop_canvas == null:
 		return
+	if RunState != null and RunState.current_world_index == 2:
+		_draw_world2_recursive_frames()
 	for d: Dictionary in _drifters:
 		var shape: Array = d["shape"]
 		var base_pos: Vector2 = d["pos"]
@@ -261,12 +394,45 @@ func _draw_backdrop() -> void:
 			var eye_col := Color(0.96, 0.945, 0.90, 0.95)
 			backdrop_canvas.draw_rect(Rect2(eye_origin, Vector2(1.6, 2.2)), eye_col, true)
 			backdrop_canvas.draw_rect(Rect2(eye_origin + Vector2(cs * 0.35, 0.0), Vector2(1.6, 2.2)), eye_col, true)
-	for speck_position: Vector2 in _world2_ink_specks:
+	for speck_entry: Dictionary in _world2_ink_specks:
+		var speck_position: Vector2 = speck_entry["pos"]
+		var speck_size: float = float(speck_entry["size"])
+		var speck_color: Color = speck_entry["color"]
 		backdrop_canvas.draw_rect(
-			Rect2(speck_position, Vector2(2.0, 2.0)),
-			Color(0.035, 0.035, 0.05, 0.9),
+			Rect2(speck_position, Vector2(speck_size, speck_size)),
+			speck_color,
 			true
 		)
+
+
+func _draw_world2_recursive_frames() -> void:
+	var view_size: Vector2 = get_viewport_rect().size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		view_size = Vector2(480.0, 270.0)
+	var center: Vector2 = view_size * 0.5
+	var frame_count: int = 5
+	for depth: int in range(frame_count):
+		var inset_ratio: float = 0.04 + float(depth) * 0.075
+		var frame_w: float = maxf(24.0, view_size.x * (1.0 - inset_ratio * 2.0))
+		var frame_h: float = maxf(24.0, view_size.y * (1.0 - inset_ratio * 2.0))
+		var drift_x: float = sin(_anim_t * 0.65 + float(depth) * 1.1) * float(depth + 1) * 1.1
+		var drift_y: float = cos(_anim_t * 0.55 + float(depth) * 0.9) * float(depth + 1) * 0.8
+		var skew_offset: Vector2 = Vector2(drift_x + float(depth) * 1.5, drift_y - float(depth) * 1.0)
+		var frame_rect: Rect2 = Rect2(center - Vector2(frame_w, frame_h) * 0.5 + skew_offset, Vector2(frame_w, frame_h))
+		var is_crimson: bool = (depth % 2) == 1
+		var base_col: Color = WORLD2_CRIMSON if is_crimson else WORLD2_INK_BLACK
+		var alpha: float = maxf(0.14, 0.48 - float(depth) * 0.06)
+		var line_w: float = 1.8 if depth == 0 else 1.1
+		backdrop_canvas.draw_rect(frame_rect, Color(base_col.r, base_col.g, base_col.b, alpha), false, line_w)
+
+	var ambient_speck_count: int = 12
+	for s_idx: int in range(ambient_speck_count):
+		var angle: float = float(s_idx) * 2.39996 + _anim_t * 0.08
+		var rx: float = (0.18 + 0.30 * fmod(float(s_idx) * 0.37, 1.0)) * view_size.x
+		var ry: float = (0.18 + 0.30 * fmod(float(s_idx) * 0.53, 1.0)) * view_size.y
+		var pos: Vector2 = center + Vector2(cos(angle) * rx, sin(angle) * ry)
+		var col: Color = WORLD2_CRIMSON if (s_idx % 2) == 0 else WORLD2_INK_BLACK
+		backdrop_canvas.draw_rect(Rect2(pos, Vector2(2.0, 2.0)), Color(col.r, col.g, col.b, 0.55), true)
 
 
 func _draw_emblem() -> void:

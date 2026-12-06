@@ -11,6 +11,10 @@ const PetakPlotScene := preload("res://scenes/world/PetakPlot.tscn")
 const STAGES_PER_WORLD: int = 3
 const START_WAVE_HOLD_DURATION: float = 0.75
 const WORLD2_STAGE1_BONUS_INK: int = 8
+const WORLD2_INK_BLACK: Color = Color("#111111")
+const WORLD2_CRIMSON: Color = Color("#C82841")
+const WORLD2_HIGHLIGHT: Color = Color("#FF4D6D")
+const WORLD2_FLOOR_TINT: Color = Color("#CFC3BE")
 
 @export_group("Stage")
 @export var stage_def_override: StageDef
@@ -79,6 +83,15 @@ var _tutorial_medic_last_hp: float = -1.0
 var _basics_tutorial: BasicsTutorial
 var _start_wave_hold_time: float = 0.0
 var _start_wave_waiting_for_release: bool = false
+var _world2_recursion_layer: Node2D = null
+var _world2_monolith_rects: Array[Rect2] = []
+var _world2_monolith_cells: Dictionary = {}
+var _world2_monolith_visuals: Array[Dictionary] = []
+var _world2_burned_tiles: Array[Dictionary] = []
+var _world2_fx_time: float = 0.0
+var _world2_glitch_material: ShaderMaterial = null
+var _world2_glitch_countdown: float = 0.0
+var _world2_glitch_remaining: float = 0.0
 
 
 func _ready() -> void:
@@ -113,6 +126,8 @@ func _ready() -> void:
 
 	_connect_hud()
 	_init_petaks(active_stage)
+	if get_effective_world_index(active_stage) == 2 and (active_stage == null or not active_stage.is_tutorial):
+		_build_world2_recursion_layer()
 
 	if pattern_detector != null:
 		_sync_tracked_subpixel_patterns(false)
@@ -121,8 +136,10 @@ func _ready() -> void:
 	if army_manager != null:
 		army_manager.arena_bounds = _arena_bounds
 		army_manager.solid_cell_check = func(world_pos: Vector2) -> bool:
-			var cell := draw_layer.local_to_map(draw_layer.to_local(world_pos))
-			return solid_layer.get_cell_source_id(cell) != -1
+			var cell: Vector2i = draw_layer.local_to_map(draw_layer.to_local(world_pos))
+			if solid_layer.get_cell_source_id(cell) != -1:
+				return true
+			return _is_world_pos_in_monolith(world_pos)
 
 	if manipulation_controller != null:
 		manipulation_controller.setup(
@@ -150,6 +167,7 @@ func _ready() -> void:
 		hud.set_ink(ink_manager.ink)
 	if hud != null and RunState != null:
 		hud.set_world_header(effective_world_index)
+		hud.apply_world_theme(effective_world_index)
 
 	if player.has_signal("hp_changed"):
 		player.hp_changed.connect(func(cur: float, mx: float) -> void: hud.set_player_hp(cur, mx))
@@ -208,6 +226,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_start_wave_hold(delta)
+	_update_world2_effects(delta)
 	if _get_effective_mode() != _last_effective_mode:
 		_sync_battle_slowdown()
 	_update_interact_prompt()
@@ -551,13 +570,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func can_walk(cell: Vector2i) -> bool:
 	if solid_layer.get_cell_source_id(cell) != -1:
 		return false
+	if _world2_monolith_cells.has(cell):
+		return false
 	if draw_layer.get_cell_source_id(cell) != -1:
 		return drawn_tiles_walkable
 	return true
 
 
 func can_draw(cell: Vector2i) -> bool:
-	if solid_layer.get_cell_source_id(cell) != -1 or draw_layer.get_cell_source_id(cell) != -1:
+	if solid_layer.get_cell_source_id(cell) != -1 or _world2_monolith_cells.has(cell) or draw_layer.get_cell_source_id(cell) != -1:
 		return false
 	if not restrict_drawing_to_petaks:
 		return true
@@ -768,6 +789,289 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 func _spawn_splotch(cell: Vector2i) -> void:
 	if arena_effects != null:
 		arena_effects.spawn_splotch(draw_layer.to_global(draw_layer.map_to_local(cell)))
+
+
+func _is_world_pos_in_monolith(world_pos: Vector2) -> bool:
+	for rect: Rect2 in _world2_monolith_rects:
+		if rect.has_point(world_pos):
+			return true
+	return false
+
+
+func _build_world2_recursion_layer() -> void:
+	_world2_monolith_rects.clear()
+	_world2_monolith_cells.clear()
+	_world2_monolith_visuals.clear()
+	_world2_burned_tiles.clear()
+	if _arena_bounds.size.x <= 64.0 or _arena_bounds.size.y <= 64.0:
+		return
+
+	_world2_recursion_layer = Node2D.new()
+	_world2_recursion_layer.name = "World2RecursionLayer"
+	_world2_recursion_layer.z_index = -4
+	add_child(_world2_recursion_layer)
+	_world2_recursion_layer.draw.connect(_draw_world2_recursion_frame)
+
+	var burn_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	burn_rng.seed = 202602
+	var burn_count: int = 16
+	var inner_floor: Rect2 = _arena_bounds.grow(-20.0)
+	for b_idx: int in range(burn_count):
+		var block_sz: float = 24.0 if (b_idx % 3) == 0 else 16.0
+		var bx: float = burn_rng.randf_range(inner_floor.position.x, maxf(inner_floor.position.x, inner_floor.end.x - block_sz))
+		var by: float = burn_rng.randf_range(inner_floor.position.y, maxf(inner_floor.position.y, inner_floor.end.y - block_sz))
+		var is_crimson: bool = (b_idx % 2) == 1
+		var col: Color = Color(WORLD2_CRIMSON.r, WORLD2_CRIMSON.g, WORLD2_CRIMSON.b, 0.22) if is_crimson else Color(WORLD2_INK_BLACK.r, WORLD2_INK_BLACK.g, WORLD2_INK_BLACK.b, 0.20)
+		_world2_burned_tiles.append({
+			"rect": Rect2(Vector2(bx, by), Vector2(block_sz, block_sz)),
+			"color": col,
+		})
+
+	_world2_recursion_layer.queue_redraw()
+	_setup_world2_glitch_overlay()
+
+	var tile_sz: float = float(GameConfig.TILE_SIZE)
+	var petaks_right_edge: float = _arena_bounds.position.x + 128.0
+	for petak: PetakPlot in _petaks:
+		if not is_instance_valid(petak):
+			continue
+		var p_rect: Rect2 = _get_petak_world_rect(petak)
+		if p_rect.end.x > petaks_right_edge:
+			petaks_right_edge = p_rect.end.x
+
+	var zone_left: float = petaks_right_edge + 64.0
+	var zone_right: float = _arena_bounds.end.x - 96.0
+	if zone_right - zone_left < tile_sz:
+		return
+
+	var mid_x: float = (zone_left + zone_right) * 0.5
+	var mid_y: float = _arena_bounds.position.y + _arena_bounds.size.y * 0.5
+	var pillar_size: Vector2 = Vector2(tile_sz, tile_sz * 2.0)
+	var col_offset: float = 64.0 if (zone_right - zone_left) >= 192.0 else 0.0
+	var row_offset: float = 80.0
+	var candidate_centers: Array[Vector2] = []
+	if col_offset > 0.0:
+		candidate_centers.append(Vector2(mid_x - col_offset, mid_y - row_offset))
+		candidate_centers.append(Vector2(mid_x - col_offset, mid_y + row_offset))
+		candidate_centers.append(Vector2(mid_x + col_offset, mid_y - row_offset))
+		candidate_centers.append(Vector2(mid_x + col_offset, mid_y + row_offset))
+	else:
+		candidate_centers.append(Vector2(mid_x, mid_y - row_offset))
+		candidate_centers.append(Vector2(mid_x, mid_y + row_offset))
+
+	var player_pos: Vector2 = player.global_position if player != null else Vector2.ZERO
+	for raw_center: Vector2 in candidate_centers:
+		var snapped_tl: Vector2 = Vector2(
+			floor(raw_center.x / tile_sz) * tile_sz,
+			floor((raw_center.y - pillar_size.y * 0.5) / tile_sz) * tile_sz
+		)
+		var rect: Rect2 = Rect2(snapped_tl, pillar_size)
+		if _is_monolith_rect_safe(rect, player_pos):
+			_spawn_world2_monolith(rect)
+
+
+func _get_petak_world_rect(petak: PetakPlot) -> Rect2:
+	var ts: float = float(GameConfig.TILE_SIZE)
+	var allowed: Array[Vector2i] = petak.get_allowed_local_cells()
+	if allowed.is_empty():
+		return Rect2(petak.global_position, Vector2(petak.grid_size) * ts)
+	var bounds: Rect2i = ShapeUtils.get_bounds(allowed)
+	return Rect2(petak.global_position + Vector2(bounds.position) * ts, Vector2(bounds.size) * ts)
+
+
+func _is_monolith_rect_safe(rect: Rect2, player_pos: Vector2) -> bool:
+	var safe_arena: Rect2 = _arena_bounds.grow(-52.0)
+	if not safe_arena.encloses(rect):
+		return false
+	if rect.grow(48.0).has_point(player_pos):
+		return false
+	for petak: PetakPlot in _petaks:
+		if not is_instance_valid(petak):
+			continue
+		var petak_rect: Rect2 = _get_petak_world_rect(petak)
+		if rect.grow(36.0).intersects(petak_rect):
+			return false
+	for existing_rect: Rect2 in _world2_monolith_rects:
+		if rect.grow(48.0).intersects(existing_rect):
+			return false
+	return true
+
+
+func _spawn_world2_monolith(rect: Rect2) -> void:
+	_world2_monolith_rects.append(rect)
+	var ts: float = float(GameConfig.TILE_SIZE)
+	var cols: int = maxi(1, roundi(rect.size.x / ts))
+	var rows: int = maxi(1, roundi(rect.size.y / ts))
+	for cx: int in range(cols):
+		for cy: int in range(rows):
+			var sample_world: Vector2 = rect.position + Vector2((float(cx) + 0.5) * ts, (float(cy) + 0.5) * ts)
+			var map_cell: Vector2i = draw_layer.local_to_map(draw_layer.to_local(sample_world))
+			_world2_monolith_cells[map_cell] = true
+
+	var pillar: StaticBody2D = StaticBody2D.new()
+	pillar.name = "MonolithWall_%d" % _world2_monolith_rects.size()
+	pillar.position = rect.get_center()
+	pillar.collision_layer = 1
+	pillar.collision_mask = 0
+	pillar.z_index = 2
+
+	var col_shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = rect.size
+	col_shape.shape = box
+	pillar.add_child(col_shape)
+
+	var half_size: Vector2 = rect.size * 0.5
+	var aura_rect: ColorRect = ColorRect.new()
+	aura_rect.position = -half_size - Vector2(5.0, 5.0)
+	aura_rect.size = rect.size + Vector2(10.0, 10.0)
+	aura_rect.color = Color(WORLD2_INK_BLACK.r, WORLD2_INK_BLACK.g, WORLD2_INK_BLACK.b, 0.34)
+	aura_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(aura_rect)
+
+	var outer_fill: ColorRect = ColorRect.new()
+	outer_fill.position = -half_size
+	outer_fill.size = rect.size
+	outer_fill.color = WORLD2_INK_BLACK
+	outer_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(outer_fill)
+
+	var trim_rect: ColorRect = ColorRect.new()
+	trim_rect.position = -half_size + Vector2(3.0, 3.0)
+	trim_rect.size = rect.size - Vector2(6.0, 6.0)
+	trim_rect.color = WORLD2_CRIMSON
+	trim_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(trim_rect)
+
+	var inner_core: ColorRect = ColorRect.new()
+	inner_core.position = -half_size + Vector2(5.0, 5.0)
+	inner_core.size = rect.size - Vector2(10.0, 10.0)
+	inner_core.color = WORLD2_INK_BLACK
+	inner_core.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(inner_core)
+
+	_world2_monolith_visuals.append({
+		"trim": trim_rect,
+		"aura": aura_rect,
+		"phase": float(_world2_monolith_rects.size()) * 1.1,
+	})
+
+	_world2_recursion_layer.add_child(pillar)
+
+
+func _setup_world2_glitch_overlay() -> void:
+	var glitch_shader: Shader = load("res://shaders/world2_red_glitch.gdshader") as Shader
+	if glitch_shader == null:
+		return
+	var glitch_layer: CanvasLayer = CanvasLayer.new()
+	glitch_layer.name = "World2GlitchLayer"
+	glitch_layer.layer = 90
+	glitch_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(glitch_layer)
+
+	var rect: ColorRect = ColorRect.new()
+	rect.name = "RedGlitchRect"
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world2_glitch_material = ShaderMaterial.new()
+	_world2_glitch_material.shader = glitch_shader
+	_world2_glitch_material.set_shader_parameter("vignette_strength", 0.25)
+	_world2_glitch_material.set_shader_parameter("scanline_alpha", 0.06)
+	_world2_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+	rect.material = _world2_glitch_material
+	glitch_layer.add_child(rect)
+	_world2_glitch_countdown = randf_range(3.0, 5.0)
+
+
+func _update_world2_effects(delta: float) -> void:
+	if _world2_monolith_visuals.is_empty() and _world2_glitch_material == null:
+		return
+	_world2_fx_time += delta
+	for entry: Dictionary in _world2_monolith_visuals:
+		var trim_node: ColorRect = entry["trim"] as ColorRect
+		var aura_node: ColorRect = entry["aura"] as ColorRect
+		var phase: float = float(entry["phase"])
+		var pulse: float = 0.5 + 0.5 * sin(_world2_fx_time * 3.2 + phase)
+		if is_instance_valid(trim_node):
+			trim_node.color = WORLD2_CRIMSON.lerp(WORLD2_HIGHLIGHT, pulse)
+		if is_instance_valid(aura_node):
+			aura_node.color = Color(WORLD2_INK_BLACK.r, WORLD2_INK_BLACK.g, WORLD2_INK_BLACK.b, lerpf(0.24, 0.44, pulse))
+
+	if _world2_glitch_material == null:
+		return
+	if _world2_glitch_remaining > 0.0:
+		_world2_glitch_remaining -= delta
+		if _world2_glitch_remaining <= 0.0:
+			_world2_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+			_world2_glitch_countdown = randf_range(3.0, 5.0)
+		else:
+			_world2_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		return
+	_world2_glitch_countdown -= delta
+	if _world2_glitch_countdown <= 0.0:
+		_world2_glitch_remaining = 0.14
+		_world2_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		_world2_glitch_material.set_shader_parameter("glitch_intensity", 0.85)
+
+
+func _draw_world2_recursion_frame() -> void:
+	if _world2_recursion_layer == null or _arena_bounds.size.x <= 16.0 or _arena_bounds.size.y <= 16.0:
+		return
+	_world2_recursion_layer.draw_rect(_arena_bounds, WORLD2_FLOOR_TINT, true)
+
+	var grid_col: Color = Color(0.78, 0.16, 0.25, 0.22)
+	var step: float = float(GameConfig.TILE_SIZE)
+	var gx: float = _arena_bounds.position.x + step
+	while gx < _arena_bounds.end.x:
+		_world2_recursion_layer.draw_line(
+			Vector2(gx, _arena_bounds.position.y),
+			Vector2(gx, _arena_bounds.end.y),
+			grid_col,
+			1.0
+		)
+		gx += step
+	var gy: float = _arena_bounds.position.y + step
+	while gy < _arena_bounds.end.y:
+		_world2_recursion_layer.draw_line(
+			Vector2(_arena_bounds.position.x, gy),
+			Vector2(_arena_bounds.end.x, gy),
+			grid_col,
+			1.0
+		)
+		gy += step
+
+	for tile_entry: Dictionary in _world2_burned_tiles:
+		var tile_rect: Rect2 = tile_entry["rect"]
+		var tile_col: Color = tile_entry["color"]
+		_world2_recursion_layer.draw_rect(tile_rect, tile_col, true)
+
+	var nest_count: int = 4
+	for idx: int in range(nest_count):
+		var inset: float = 16.0 + float(idx) * 22.0
+		var r: Rect2 = _arena_bounds.grow(-inset)
+		if r.size.x <= 32.0 or r.size.y <= 32.0:
+			break
+		var is_crimson: bool = (idx % 2) == 1
+		var base_col: Color = WORLD2_CRIMSON if is_crimson else WORLD2_INK_BLACK
+		var alpha: float = maxf(0.10, 0.34 - float(idx) * 0.06)
+		var width: float = 1.6 if idx == 0 else 1.0
+		_world2_recursion_layer.draw_rect(r, Color(base_col.r, base_col.g, base_col.b, alpha), false, width)
+
+	var bracket_rect: Rect2 = _arena_bounds.grow(-14.0)
+	var arm: float = 26.0
+	var bracket_col: Color = Color(WORLD2_CRIMSON.r, WORLD2_CRIMSON.g, WORLD2_CRIMSON.b, 0.72)
+	var tl: Vector2 = bracket_rect.position
+	var tr: Vector2 = Vector2(bracket_rect.end.x, bracket_rect.position.y)
+	var bl: Vector2 = Vector2(bracket_rect.position.x, bracket_rect.end.y)
+	var br: Vector2 = bracket_rect.end
+	_world2_recursion_layer.draw_line(tl, tl + Vector2(arm, 0.0), bracket_col, 2.0)
+	_world2_recursion_layer.draw_line(tl, tl + Vector2(0.0, arm), bracket_col, 2.0)
+	_world2_recursion_layer.draw_line(tr, tr + Vector2(-arm, 0.0), bracket_col, 2.0)
+	_world2_recursion_layer.draw_line(tr, tr + Vector2(0.0, arm), bracket_col, 2.0)
+	_world2_recursion_layer.draw_line(bl, bl + Vector2(arm, 0.0), bracket_col, 2.0)
+	_world2_recursion_layer.draw_line(bl, bl + Vector2(0.0, -arm), bracket_col, 2.0)
+	_world2_recursion_layer.draw_line(br, br + Vector2(-arm, 0.0), bracket_col, 2.0)
+	_world2_recursion_layer.draw_line(br, br + Vector2(0.0, -arm), bracket_col, 2.0)
 
 
 func _compute_arena_bounds() -> Rect2:

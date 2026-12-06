@@ -24,6 +24,18 @@ var _has_initial_mode: bool = false
 var _has_laid_out: bool = false
 var _built: bool = false
 var _slide_tween: Tween
+var _world2_theme: bool = false
+
+
+func set_world2_theme(enabled: bool) -> void:
+	_world2_theme = enabled
+	if not _built:
+		_build_ui()
+	if _slider_panel != null:
+		_slider_panel.add_theme_stylebox_override("panel", _make_slider_panel_style())
+	if _highlight != null:
+		_highlight.add_theme_stylebox_override("panel", _make_highlight_style())
+	_update_button_colors()
 
 
 func _ready() -> void:
@@ -180,11 +192,13 @@ func set_mode(mode_index: int, _is_slowed: bool = false) -> void:
 
 
 func _update_button_colors() -> void:
-	for i in range(_buttons.size()):
-		var btn := _buttons[i]
-		var is_active := (i == _current_mode)
-		var color := ACTIVE_TEXT_COLOR if is_active else INACTIVE_TEXT_COLOR
-		var hover_color := ACTIVE_TEXT_COLOR if is_active else HOVER_TEXT_COLOR
+	var inactive_col: Color = Color("#F4F1EA") if _world2_theme else INACTIVE_TEXT_COLOR
+	var hover_col: Color = Color("#FF4D6D") if _world2_theme else HOVER_TEXT_COLOR
+	for i: int in range(_buttons.size()):
+		var btn: Button = _buttons[i]
+		var is_active: bool = (i == _current_mode)
+		var color: Color = ACTIVE_TEXT_COLOR if is_active else inactive_col
+		var hover_color: Color = ACTIVE_TEXT_COLOR if is_active else hover_col
 		btn.add_theme_color_override("font_color", color)
 		btn.add_theme_color_override("font_focus_color", color)
 		btn.add_theme_color_override("font_hover_color", hover_color)
@@ -230,13 +244,21 @@ func _snap_highlight_to(target: Button) -> void:
 
 
 func _make_slider_panel_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.97, 0.955, 0.915, 0.95)
-	style.border_color = Color(0.06, 0.06, 0.08, 0.95)
-	style.set_border_width_all(1)
-	style.shadow_color = Color(0.06, 0.06, 0.08, 0.78)
-	style.shadow_size = 1
-	style.shadow_offset = Vector2(1, 1)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	if _world2_theme:
+		style.bg_color = Color("#1A1114")
+		style.border_color = Color("#C82841")
+		style.set_border_width_all(2)
+		style.shadow_color = Color("#080406")
+		style.shadow_size = 1
+		style.shadow_offset = Vector2(2.0, 2.0)
+	else:
+		style.bg_color = Color(0.97, 0.955, 0.915, 0.95)
+		style.border_color = Color(0.06, 0.06, 0.08, 0.95)
+		style.set_border_width_all(1)
+		style.shadow_color = Color(0.06, 0.06, 0.08, 0.78)
+		style.shadow_size = 1
+		style.shadow_offset = Vector2(1, 1)
 	style.content_margin_left = 1.0
 	style.content_margin_right = 1.0
 	style.content_margin_top = 1.0
@@ -245,8 +267,8 @@ func _make_slider_panel_style() -> StyleBoxFlat:
 
 
 func _make_highlight_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.06, 0.08, 1.0)
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = Color("#C82841") if _world2_theme else Color(0.06, 0.06, 0.08, 1.0)
 	return style
 
 

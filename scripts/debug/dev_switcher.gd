@@ -18,9 +18,22 @@ func _ready() -> void:
 	container.add_theme_constant_override("separation", 2)
 	add_child(container)
 
+	var status_badge: PanelContainer = PanelContainer.new()
+	var badge_style: StyleBoxFlat = StyleBoxFlat.new()
+	badge_style.bg_color = Color("#111111")
+	badge_style.border_color = Color("#C82841")
+	badge_style.set_border_width_all(1)
+	badge_style.content_margin_left = 4.0
+	badge_style.content_margin_right = 4.0
+	badge_style.content_margin_top = 1.0
+	badge_style.content_margin_bottom = 1.0
+	status_badge.add_theme_stylebox_override("panel", badge_style)
+	container.add_child(status_badge)
+
 	_status_label = Label.new()
 	_status_label.add_theme_font_size_override("font_size", 10)
-	container.add_child(_status_label)
+	_status_label.add_theme_color_override("font_color", Color("#F4F1EA"))
+	status_badge.add_child(_status_label)
 
 	for world_index: int in range(1, 4):
 		var button: Button = Button.new()
