@@ -188,6 +188,7 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 
 	visible = true
 	_play_cards_pop_in()
+	EventBus.sfx_requested.emit(&"shop_open")
 
 
 func _process(delta: float) -> void:
@@ -306,6 +307,7 @@ func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 	_overwrite_msg.text = prompt_fmt % new_buff.cost_ink
 	visible = false
 	_overwrite_panel.visible = true
+	EventBus.sfx_requested.emit(&"shop_overwrite")
 
 
 func cancel_overwrite() -> void:
@@ -314,6 +316,7 @@ func cancel_overwrite() -> void:
 		_overwrite_panel.visible = false
 	visible = true
 	_play_cards_pop_in()
+	EventBus.sfx_requested.emit(&"shop_open")
 
 
 func close_shop() -> void:
@@ -323,6 +326,7 @@ func close_shop() -> void:
 		_overwrite_panel.visible = false
 	_pending_overwrite_buff = null
 	if was_open:
+		EventBus.sfx_requested.emit(&"shop_close")
 		shop_closed.emit()
 
 

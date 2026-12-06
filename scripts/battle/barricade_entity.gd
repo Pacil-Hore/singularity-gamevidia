@@ -42,6 +42,7 @@ func take_damage(amount: float) -> void:
 	current_hp = maxf(0.0, current_hp - amount)
 	_update_hp_bar()
 	if current_hp <= 0.0:
+		EventBus.sfx_requested.emit(&"barricade_break")
 		queue_free()
 
 

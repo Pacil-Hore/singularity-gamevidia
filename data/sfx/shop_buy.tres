@@ -1,16 +1,12 @@
-[gd_resource type="Resource" script_class="SfxDef" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SfxDef" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+[ext_resource type="AudioStream" path="res://assets/sfx/DSGNTonl_USABLE-Magic Coin_HY_PC-003.wav" id="2_stream"]
 
 [resource]
 script = ExtResource("1_sfx")
 id = &"shop_buy"
-waveform = 1
-notes_hz = PackedFloat32Array(659.25, 880.0)
-note_length_sec = 0.08
-pitch_sweep = 1.0
-decay_per_sec = 20.0
-attack_noise = 0.0
-volume_db = -10.0
-min_interval_sec = 0.0
-placeholder = true
+stream = ExtResource("2_stream")
+pitch_jitter = 0.0
+volume_db = -8.0
+placeholder = false

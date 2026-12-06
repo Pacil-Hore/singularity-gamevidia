@@ -508,9 +508,15 @@ func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 	_active_enemies.erase(enemy)
 	if enemy != null and enemy.is_colossus:
 		_sync_colossus_jam_state()
+	var is_boss := enemy != null and (enemy.is_colossus or (enemy.enemy_def != null and enemy.enemy_def.id == &"boss_core"))
 	if was_gold_bonus:
 		gold_kills += 1
+	if is_boss:
+		EventBus.sfx_requested.emit(&"boss_defeat")
+	elif was_gold_bonus:
 		EventBus.sfx_requested.emit(&"gold_kill")
+	else:
+		EventBus.sfx_requested.emit(&"enemy_death")
 	if _ink_manager != null:
 		var reward := enemy.get_ink_reward(was_gold_bonus)
 		if reward > 0:

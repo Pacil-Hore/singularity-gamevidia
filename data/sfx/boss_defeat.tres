@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SfxDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+[ext_resource type="AudioStream" path="res://assets/sfx/DSGNMisc_HIT-Mecha Laser Pistol_HY_PC-002.wav" id="2_stream"]
+
+[resource]
+script = ExtResource("1_sfx")
+id = &"boss_defeat"
+stream = ExtResource("2_stream")
+volume_db = -6.0
+placeholder = false

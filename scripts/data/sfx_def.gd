@@ -14,6 +14,9 @@ enum Waveform { SINE, TRIANGLE, SQUARE, NOISE }
 @export_range(0.0, 2.0, 0.01) var follow_up_delay_sec: float = 0.0
 @export_range(-40.0, 6.0, 0.5) var follow_up_volume_db: float = -8.0
 @export_range(-1.0, 0.5, 0.01) var pitch_jitter: float = -1.0
+@export_range(0.25, 2.0, 0.01) var pitch_scale: float = 1.0
+@export_range(1, 8, 1) var repeat_count: int = 1
+@export_range(0.0, 0.5, 0.005) var repeat_interval_sec: float = 0.0
 
 @export var waveform: Waveform = Waveform.SINE
 ## Start pitch of each note, played in order.

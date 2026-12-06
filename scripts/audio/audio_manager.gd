@@ -20,6 +20,8 @@ var _stream_lists: Dictionary = {}  # StringName -> Array[AudioStream]
 var _stream_indices: Dictionary = {}  # StringName -> int
 var _follow_ups: Dictionary = {}  # StringName -> Dictionary
 var _pitch_jitters: Dictionary = {}  # StringName -> float
+var _pitch_scales: Dictionary = {}  # StringName -> float
+var _repeats: Dictionary = {}  # StringName -> Dictionary
 var _volume_db: Dictionary = {}  # StringName -> float
 var _last_play_msec: Dictionary = {}  # StringName -> int
 var _min_interval_msec: Dictionary = {}  # StringName -> int (per-sound override)
@@ -80,13 +82,23 @@ func _register_def(def: SfxDef) -> void:
 		}
 	if def.pitch_jitter >= 0.0:
 		_pitch_jitters[def.id] = def.pitch_jitter
+	if not is_equal_approx(def.pitch_scale, 1.0):
+		_pitch_scales[def.id] = maxf(0.1, def.pitch_scale)
+	if def.repeat_count > 1:
+		_repeats[def.id] = {
+			"count": def.repeat_count,
+			"interval": maxf(0.01, def.repeat_interval_sec),
+		}
 
 
 ## Gameplay signals -> SfxDef ids (sounds without a signal use sfx_requested).
 func _connect_events() -> void:
 	EventBus.army_deployed.connect(func(_id: StringName) -> void: play_sfx(&"deploy"))
+	EventBus.army_recycled.connect(func(_id: StringName, _refund: int) -> void: play_sfx(&"army_recycle"))
 	EventBus.army_lassoed.connect(func(_id: StringName) -> void: play_sfx(&"lasso"))
+	EventBus.army_released.connect(func(_id: StringName) -> void: play_sfx(&"lasso_release"))
 	EventBus.armies_tethered.connect(func(_a: StringName, _b: StringName) -> void: play_sfx(&"tether"))
+	EventBus.armies_untethered.connect(func(_a: StringName, _b: StringName) -> void: play_sfx(&"tether_unlink"))
 	EventBus.army_damaged.connect(func(_id: StringName, _amount: int) -> void: play_sfx(&"army_hit"))
 
 
@@ -125,8 +137,20 @@ func play_sfx(event_id: StringName) -> void:
 	_last_play_msec[event_id] = now
 
 	var jitter := float(_pitch_jitters.get(event_id, _balance.sfx_pitch_jitter))
+	var base_pitch := float(_pitch_scales.get(event_id, 1.0))
 	var vol_db := float(_volume_db.get(event_id, 0.0))
-	_play_stream_direct(stream, vol_db, jitter)
+	_play_stream_direct(stream, vol_db, jitter, base_pitch)
+
+	if _repeats.has(event_id) and get_tree() != null:
+		var rep: Dictionary = _repeats[event_id]
+		var rep_count: int = int(rep.get("count", 1))
+		var rep_interval: float = float(rep.get("interval", 0.06))
+		for idx in range(1, rep_count):
+			var delay: float = rep_interval * float(idx)
+			get_tree().create_timer(delay).timeout.connect(func() -> void:
+				if is_instance_valid(self):
+					_play_stream_direct(stream, vol_db, jitter, base_pitch)
+			)
 
 	if _follow_ups.has(event_id):
 		var fu: Dictionary = _follow_ups[event_id]
@@ -143,10 +167,11 @@ func play_sfx(event_id: StringName) -> void:
 				)
 
 
-func _play_stream_direct(stream: AudioStream, volume_db: float, jitter: float) -> void:
+func _play_stream_direct(stream: AudioStream, volume_db: float, jitter: float, base_pitch: float = 1.0) -> void:
 	var player := _pick_voice()
 	player.stream = stream
-	player.pitch_scale = 1.0 + randf_range(-jitter, jitter) if jitter > 0.0 else 1.0
+	var jitter_mult := 1.0 + randf_range(-jitter, jitter) if jitter > 0.0 else 1.0
+	player.pitch_scale = base_pitch * jitter_mult
 	player.volume_db = volume_db
 	player.play()
 

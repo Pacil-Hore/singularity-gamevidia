@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://eaoo3iwkho45"
+path="res://.godot/imported/DSGNTonl_USABLE-Magic Coin_HY_PC-003.wav-1631862fac52e24ab9cb7db7dd6a7404.sample"
+
+[deps]
+
+source_file="res://assets/sfx/DSGNTonl_USABLE-Magic Coin_HY_PC-003.wav"
+dest_files=["res://.godot/imported/DSGNTonl_USABLE-Magic Coin_HY_PC-003.wav-1631862fac52e24ab9cb7db7dd6a7404.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
