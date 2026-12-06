@@ -23,7 +23,6 @@ DataRegistry="*res://scripts/data/data_registry.gd"
 RunState="*res://scripts/run_state.gd"
 AudioManager="*res://scripts/audio/audio_manager.gd"
 SceneTransition="*res://scripts/pixel_transition.gd"
-DevSwitcher="*res://scripts/debug/dev_switcher.gd"
 
 [display]
 
