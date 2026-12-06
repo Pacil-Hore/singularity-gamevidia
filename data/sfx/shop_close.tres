@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SfxDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+[ext_resource type="AudioStream" path="res://assets/sfx/draw.wav" id="2_stream"]
+
+[resource]
+script = ExtResource("1_sfx")
+id = &"shop_close"
+stream = ExtResource("2_stream")
+pitch_jitter = 0.02
+pitch_scale = 0.78
+repeat_count = 3
+repeat_interval_sec = 0.06
+volume_db = -8.0
+placeholder = false

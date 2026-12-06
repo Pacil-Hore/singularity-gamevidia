@@ -93,6 +93,8 @@ var _speed_boost_mult: float = 1.0
 var _speed_boost_timer: float = 0.0
 var _is_overlapping_army: bool = false
 var _world3_inverted: bool = false
+var _held_horiz: Array[String] = []
+var _held_vert: Array[String] = []
 
 
 func set_world3_inverted(enabled: bool) -> void:
@@ -132,7 +134,11 @@ func _process(delta: float) -> void:
 		is_panning = false
 
 	if not controls_locked:
+		_update_held_axes()
 		_gather_input(delta)
+	else:
+		_held_horiz.clear()
+		_held_vert.clear()
 	_update_step(delta)
 	if not controls_locked:
 		_handle_held_movement()
@@ -259,9 +265,25 @@ func apply_speed_boost(bonus_ratio: float, duration_sec: float) -> void:
 	_speed_boost_timer = maxf(_speed_boost_timer, duration_sec)
 
 
+func _update_held_axes() -> void:
+	_update_axis_stack(_held_horiz, "move_left", "move_right")
+	_update_axis_stack(_held_vert, "move_up", "move_down")
+
+
+func _update_axis_stack(stack: Array[String], neg_action: String, pos_action: String) -> void:
+	for action_name: String in [neg_action, pos_action]:
+		if not Input.is_action_pressed(action_name):
+			stack.erase(action_name)
+		elif Input.is_action_just_pressed(action_name):
+			stack.erase(action_name)
+			stack.append(action_name)
+		elif not stack.has(action_name):
+			stack.append(action_name)
+
+
 func _get_held_dir() -> Vector2i:
-	var x := int(Input.is_action_pressed("move_right")) - int(Input.is_action_pressed("move_left"))
-	var y := int(Input.is_action_pressed("move_down")) - int(Input.is_action_pressed("move_up"))
+	var x: int = (DIR_ACTIONS[_held_horiz[-1]] as Vector2i).x if not _held_horiz.is_empty() else 0
+	var y: int = (DIR_ACTIONS[_held_vert[-1]] as Vector2i).y if not _held_vert.is_empty() else 0
 	return Vector2i(x, y)
 
 

@@ -151,7 +151,8 @@ func _is_step_done(step: int) -> bool:
 		Step.FINISH_WAVE:
 			return phase != BattleManager.Phase.BATTLE
 		Step.SHOP:
-			return _shop_closed or not _level.hud.buff_shop_view.visible or phase == BattleManager.Phase.BATTLE
+			var shop_open: bool = _level.hud.buff_shop_view.visible or _level.hud.is_wave_clear_transition_active()
+			return _shop_closed or not shop_open or phase == BattleManager.Phase.BATTLE
 		Step.LAST_WAVE:
 			return phase == BattleManager.Phase.VICTORY
 	return false

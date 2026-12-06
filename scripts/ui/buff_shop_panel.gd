@@ -12,14 +12,14 @@ signal shop_closed
 
 const WORLD2_TAUNTS: Array[String] = [
 	"Go ahead, buy m0re Ink. You’re going to bleed it anyway.",
-	"Taking handouts from a br0ken system? Desperate.",
-	"Bigger shapes won’t s@ve you when both flanks collapse.",
+	"Taking handouts from a br0ken system? Desperate, aren’t you?",
+	"Bigger shapes won’t s@ve you when both s1des collapse.",
 ]
 
 const WORLD3_TAUNTS: Array[String] = [
-	"ST0P BUYING!! YOU ARE CORRUPT1NG MY ARCH1TECTURE!!",
-	"N0 MORE CRUTCHES!! I WILL ER@SE YOUR WHITE PIXELS!!",
-	"THE VOID IS EAT1NG THE SHOP—HURRY UP AND PER1SH!!",
+	"ST0P BUYING!! YOU’RE CORRUPT1NG MY ARCH1TECTURE!!",
+	"N0 MORE CRUTCHES!! I’LL ER@SE YOUR WHITE PIXELS!!",
+	"THE VOID IS EAT1NG THE SHOP!! HURRY UP AND PER1SH ALREADY!!",
 ]
 
 var _offers: Array[BuffDef] = []
@@ -33,6 +33,20 @@ var _pending_overwrite_buff: BuffDef
 var _world2_theme: bool = false
 var _world3_theme: bool = false
 var _taunt_label: Label = null
+var _anim_t: float = 0.0
+var _hovered_idx: int = -1
+var _pop_y: Array[float] = [0.0, 0.0, 0.0]
+var _pop_scale: Array[float] = [1.0, 1.0, 1.0]
+var _pop_tween: Tween = null
+
+
+func get_card_panels() -> Array[Control]:
+	var out: Array[Control] = []
+	for card: Dictionary in _card_nodes:
+		var panel := card.get("panel") as Control
+		if panel != null:
+			out.append(panel)
+	return out
 
 
 func set_world3_theme(enabled: bool) -> void:
@@ -57,6 +71,9 @@ func set_world3_theme(enabled: bool) -> void:
 			_taunt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_taunt_label.add_theme_font_size_override("font_size", 10)
 			_taunt_label.add_theme_color_override("font_color", Color("#FF4D6D"))
+			_taunt_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+			_taunt_label.add_theme_constant_override("shadow_offset_x", 1)
+			_taunt_label.add_theme_constant_override("shadow_offset_y", 1)
 			vbox_node.add_child(_taunt_label)
 			if title_label != null:
 				vbox_node.move_child(_taunt_label, title_label.get_index() + 1)
@@ -67,7 +84,7 @@ func set_world2_theme(enabled: bool) -> void:
 	if not _world2_theme:
 		return
 	if title_label != null:
-		title_label.text = "W@ve Cl3ared — P1ck Your Cr@tch"
+		title_label.text = "W@ve Cl3ared - P1ck Your Crutch"
 	if skip_button != null:
 		skip_button.text = "Sk1p (If You D@re)"
 	if _overwrite_confirm != null:
@@ -83,6 +100,9 @@ func set_world2_theme(enabled: bool) -> void:
 			_taunt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_taunt_label.add_theme_font_size_override("font_size", 10)
 			_taunt_label.add_theme_color_override("font_color", Color("#FF4D6D"))
+			_taunt_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+			_taunt_label.add_theme_constant_override("shadow_offset_x", 1)
+			_taunt_label.add_theme_constant_override("shadow_offset_y", 1)
 			vbox_node.add_child(_taunt_label)
 			if title_label != null:
 				vbox_node.move_child(_taunt_label, title_label.get_index() + 1)
@@ -167,6 +187,112 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 		btn.disabled = current_ink < b.cost_ink
 
 	visible = true
+	_play_cards_pop_in()
+	EventBus.sfx_requested.emit(&"shop_open")
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_anim_t += delta
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var vp_rect := vp.get_visible_rect()
+	var vp_size := vp_rect.size
+	if vp_size.x <= 0.0 or vp_size.y <= 0.0:
+		vp_size = Vector2(480.0, 270.0)
+	var mouse := vp.get_mouse_position()
+	var vp_rel := ((mouse - vp_size * 0.5) / (vp_size * 0.5)).clamp(Vector2(-1.0, -1.0), Vector2(1.0, 1.0))
+
+	var new_hovered := -1
+	for i: int in range(_card_nodes.size()):
+		var card: Dictionary = _card_nodes[i]
+		var slot := card.get("slot") as Control
+		var panel := card.get("panel") as PanelContainer
+		if slot == null or panel == null or not slot.visible:
+			continue
+		if slot.get_global_rect().grow(2.0).has_point(mouse):
+			new_hovered = i
+			break
+
+	if new_hovered != _hovered_idx:
+		_hovered_idx = new_hovered
+		if _hovered_idx != -1 and EventBus != null:
+			EventBus.sfx_requested.emit(&"ui_hover")
+
+	var smooth := 1.0 - exp(-14.0 * delta)
+	var count := _card_nodes.size()
+	for i: int in range(count):
+		var card: Dictionary = _card_nodes[i]
+		var slot := card.get("slot") as Control
+		var panel := card.get("panel") as PanelContainer
+		if slot == null or panel == null or not slot.visible:
+			continue
+		var sz := slot.size
+		if sz.x <= 0.0 or sz.y <= 0.0:
+			sz = panel.custom_minimum_size
+		panel.size = sz
+		panel.pivot_offset = sz * 0.5
+
+		var offset_idx := float(i) - float(count - 1) * 0.5
+		var fan_rot := offset_idx * deg_to_rad(2.6)
+		var fan_y := absf(offset_idx) * 4.0
+		var bob_y := sin(_anim_t * 2.2 + float(i) * 1.4) * 1.6
+		var bob_rot := cos(_anim_t * 1.6 + float(i) * 1.1) * deg_to_rad(0.65)
+		var parallax_x := vp_rel.x * 3.0
+		var parallax_y := vp_rel.y * 2.0
+		var parallax_rot := vp_rel.x * deg_to_rad(1.1)
+
+		var hover_lift_y := 0.0
+		var hover_push_x := 0.0
+		var hover_rot := 0.0
+		var hover_scale := 1.0
+		if i == _hovered_idx:
+			var slot_rect := slot.get_global_rect()
+			var half := (slot_rect.size * 0.5).max(Vector2(1.0, 1.0))
+			var local_rel := ((mouse - slot_rect.get_center()) / half).clamp(Vector2(-1.0, -1.0), Vector2(1.0, 1.0))
+			hover_lift_y = -10.0 + local_rel.y * 2.5
+			hover_push_x = local_rel.x * 2.5
+			hover_rot = local_rel.x * deg_to_rad(5.2)
+			hover_scale = 1.09
+			panel.z_index = 5
+		else:
+			panel.z_index = 0
+
+		var pop_y := _pop_y[i] if i < _pop_y.size() else 0.0
+		var pop_sc := _pop_scale[i] if i < _pop_scale.size() else 1.0
+		var target_pos := Vector2(hover_push_x + parallax_x, fan_y + bob_y + parallax_y + hover_lift_y + pop_y)
+		var target_rot := fan_rot + bob_rot + parallax_rot + hover_rot
+		var target_scale := Vector2.ONE * (hover_scale * pop_sc)
+
+		panel.position = panel.position.lerp(target_pos, smooth)
+		panel.rotation = lerpf(panel.rotation, target_rot, smooth)
+		panel.scale = panel.scale.lerp(target_scale, smooth)
+
+
+func _play_cards_pop_in() -> void:
+	if _pop_tween != null and _pop_tween.is_valid():
+		_pop_tween.kill()
+	_hovered_idx = -1
+	_pop_y = [68.0, 68.0, 68.0]
+	_pop_scale = [0.28, 0.28, 0.28]
+	_pop_tween = create_tween()
+	_pop_tween.set_parallel(true)
+	for i: int in range(_card_nodes.size()):
+		var card: Dictionary = _card_nodes[i]
+		var slot := card.get("slot") as Control
+		var panel := card.get("panel") as PanelContainer
+		if slot == null or panel == null or not slot.visible:
+			continue
+		var idx := i
+		var delay := float(i) * 0.075
+		panel.position = Vector2(0.0, _pop_y[idx])
+		panel.scale = Vector2.ONE * _pop_scale[idx]
+		panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+		_pop_tween.tween_method(func(v: float) -> void: _pop_y[idx] = v, 68.0, 0.0, 0.34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(delay)
+		_pop_tween.tween_method(func(v: float) -> void: _pop_scale[idx] = v, 0.28, 1.0, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).set_delay(delay)
+		_pop_tween.tween_property(panel, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).set_delay(delay)
 
 
 func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
@@ -181,6 +307,7 @@ func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 	_overwrite_msg.text = prompt_fmt % new_buff.cost_ink
 	visible = false
 	_overwrite_panel.visible = true
+	EventBus.sfx_requested.emit(&"shop_overwrite")
 
 
 func cancel_overwrite() -> void:
@@ -188,6 +315,8 @@ func cancel_overwrite() -> void:
 	if _overwrite_panel != null:
 		_overwrite_panel.visible = false
 	visible = true
+	_play_cards_pop_in()
+	EventBus.sfx_requested.emit(&"shop_open")
 
 
 func close_shop() -> void:
@@ -197,6 +326,7 @@ func close_shop() -> void:
 		_overwrite_panel.visible = false
 	_pending_overwrite_buff = null
 	if was_open:
+		EventBus.sfx_requested.emit(&"shop_close")
 		shop_closed.emit()
 
 
@@ -211,10 +341,24 @@ func refresh_affordability(current_ink: int) -> void:
 
 func _cache_cards() -> void:
 	_card_nodes.clear()
+	var cards_row := get_node_or_null("VBox/CardsRow") as HBoxContainer
 	for i in range(3):
 		var card_panel := get_node_or_null("VBox/CardsRow/Card%d" % i) as PanelContainer
 		if card_panel == null:
 			continue
+		var slot := Control.new()
+		slot.name = "CardSlot%d" % i
+		slot.custom_minimum_size = card_panel.custom_minimum_size
+		slot.mouse_filter = Control.MOUSE_FILTER_PASS
+		if cards_row != null:
+			var card_idx := card_panel.get_index()
+			cards_row.add_child(slot)
+			cards_row.move_child(slot, card_idx)
+			cards_row.remove_child(card_panel)
+			slot.add_child(card_panel)
+		card_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+		card_panel.size = slot.custom_minimum_size
+		card_panel.pivot_offset = card_panel.size * 0.5
 		var buy_btn := card_panel.get_node("VBox/BuyButton") as Button
 		var idx := i
 		buy_btn.pressed.connect(func() -> void:
@@ -222,6 +366,7 @@ func _cache_cards() -> void:
 				purchase_requested.emit(_offers[idx], false)
 		)
 		_card_nodes.append({
+			"slot": slot,
 			"panel": card_panel,
 			"name": card_panel.get_node("VBox/NameLabel"),
 			"tag": card_panel.get_node("VBox/TagLabel"),

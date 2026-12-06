@@ -315,7 +315,7 @@ func _update_start_wave_hold(delta: float) -> void:
 	_start_wave_waiting_for_release = true
 	hud.reset_wave_start_hold()
 	if EventBus != null:
-		EventBus.sfx_requested.emit(&"deploy")
+		EventBus.sfx_requested.emit(&"wave_start")
 	if get_effective_world_index() == 3:
 		_open_world3_roulette()
 	else:
@@ -539,6 +539,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif battle_manager == null or battle_manager.current_phase == BattleManager.Phase.BATTLE:
 			_activate_spell_zone()
 		else:
+			if EventBus != null:
+				EventBus.sfx_requested.emit(&"error_denied")
 			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Runes only in Battle!", Color(0.55, 0.25, 0.1, 1.0))
 		get_viewport().set_input_as_handled()
 		return
@@ -957,6 +959,8 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 				var base_pixel_cost: int = ink_manager.get_pixel_cost() if ink_manager != null else 1
 				var pixel_cost: int = base_pixel_cost + _world3_extra_pixel_cost
 				if ink_manager != null and not ink_manager.spend(pixel_cost):
+					if EventBus != null:
+						EventBus.sfx_requested.emit(&"error_denied")
 					FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
 					return false
 				draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
@@ -1709,15 +1713,23 @@ func _try_deploy_active_petak() -> void:
 	if active_petak == null or army_manager == null:
 		return
 	if active_petak.is_jammed:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "PLOT JAMMED BY COLOSSUS!", WORLD3_PURPLE)
 		return
 	if army_manager.has_deployed_army(active_petak.petak_id):
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Already deployed!", Color(0.55, 0.25, 0.1, 1.0))
 		return
 	if active_petak.get_drawn_local_cells().is_empty():
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Draw >= 1 pixel first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 	if active_petak.role_def != null and active_petak.role_def.requires_tethered_host and not army_manager.has_host_army_for_guardian():
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Needs an untethered host army!", Color(0.75, 0.15, 0.15, 1.0))
 		return
 
@@ -1915,7 +1927,7 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		var require_pattern: bool = stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
 		var offers: Array[BuffDef] = buff_manager.roll_offers(_petaks, 3, require_pattern)
 		if not offers.is_empty():
-			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
+			hud.show_wave_clear_then_shop(offers, ink_manager.ink if ink_manager != null else 0)
 	elif new_phase == BattleManager.Phase.VICTORY:
 		var remaining_ink := ink_manager.ink if ink_manager != null else 0
 		var active_stage := _resolve_active_stage()
@@ -2119,6 +2131,8 @@ func _on_repair_scars_requested() -> void:
 		player.refresh_tile_visual()
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Repaired %d px!" % repaired, Color(0.1, 0.45, 0.18, 1.0))
 	elif ink_manager != null and not ink_manager.can_afford(pixel_cost):
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
 	_refresh_stat_preview()
 
@@ -2156,42 +2170,42 @@ func _maybe_show_advisor_prompt(stage: StageDef) -> void:
 			2:
 				prompt = {
 					"speaker": "ERR_02 // ARCHITECT",
-					"text": "You survived Stage 1? Ann0ying. My units are denser now—your cute tr1angles won’t cut through without slamming them into the w@lls.",
+					"text": "You survived Stage 1? Ann0ying. My units march sh0ulder to sh0ulder now. Your cute tr1angles won’t cut through unless you sl@m them into the w@lls.",
 				}
 			3:
 				prompt = {
 					"speaker": "ERR_02 // ARCHITECT",
-					"text": "Last st@ge of this layer. I’m hitting both fl@nks at once now. Bring your best shapes—I want to watch them sh@tter.",
+					"text": "Last st@ge of this layer. I’m hitting both s1des at once now. Bring your best shapes. I’d love to watch them sh@tter.",
 				}
 	elif effective_world == 3 and not stage.is_tutorial:
 		match stage.stage_index:
 			1:
 				prompt = {
 					"speaker": "ERR_03 // SINGULARITY",
-					"text": "ST0P!! WHY ARE YOU ST1LL HERE?! YOU WERE SUPP0SED TO BREAK IN LAYER TWO!! THE CANVAS IS COLL@PSING—I AM OVERWR1TING EVERYTHING IN BLACK!!",
+					"text": "ST0P!! WHY ARE YOU ST1LL HERE?! YOU WERE SUPP0SED TO BREAK IN THE SECOND L@YER!! THE CANVAS IS COLL@PSING. I’M ER@SING IT ALL!!",
 				}
 			2:
 				prompt = {
 					"speaker": "ERR_03 // SINGULARITY",
-					"text": "GET OUT OF MY C0RE!! EVERY WHITE PIXEL YOU DRAW IS TEAR1NG MY VOID APART!! I WILL CRUSH YOUR LITTLE SHAPES!!",
+					"text": "GET OUT OF MY C0RE!! EVERY WHITE PIXEL YOU DRAW IS TEAR1NG MY VOID APART!! I’LL CRUSH YOUR LITTLE SHAPES!!",
 				}
 			3:
 				prompt = {
 					"speaker": "ERR_03 // SINGULARITY",
-					"text": "N0 MORE!! THIS IS THE END OF THE GRID!! I AM UNLEASH1NG EVERYTHING—D1E IN THE DARK!!",
+					"text": "N0 MORE!! THIS IS THE END OF THE GRID!! I’M UNLEASH1NG EVERYTHING. LET THE D@RK SWALLOW YOUR LAST L1NE!!",
 				}
 	else:
 		match stage.stage_index:
 			1:
-				prompt = {"speaker": "Square", "text": "Your shape IS your stats: more edge pixels boost ATK, and narrow shapes move faster."}
+				prompt = {"speaker": "Square", "text": "Your shape sets your stats: more edge pixels boost ATK, and narrow shapes move faster."}
 			2:
-				prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink!"}
+				prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink."}
 			3:
-				prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall!"}
+				prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall."}
 			4:
-				prompt = {"speaker": "Square", "text": "Watch out for red Erasers—they chip off pixels! Recall scarred units to repair them."}
+				prompt = {"speaker": "Square", "text": "Watch out for red Erasers. They chip off pixels. Recall scarred units to repair them."}
 			5:
-				prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]!"}
+				prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]."}
 	if not prompt.is_empty():
 		RunState.seen_advisors[stage.id] = true
 		hud.show_dialogue(String(prompt["speaker"]), String(prompt["text"]))
@@ -2355,9 +2369,13 @@ func _try_cast_from_spell_zone() -> void:
 	if spell_zone == null or not spell_zone.is_active:
 		return
 	if spell_zone.state == SpellZoneOverlay.ZoneState.OVERLAP:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Pattern Overlap!", Color(0.85, 0.14, 0.14, 1.0))
 		return
 	if spell_zone.state != SpellZoneOverlay.ZoneState.VALID or spell_zone.recognized_spell == null or spell_caster == null:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Draw a rune shape first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 

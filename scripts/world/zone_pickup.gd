@@ -37,6 +37,8 @@ func _process(delta: float) -> void:
 
 
 func _collect() -> void:
+	if EventBus != null:
+		EventBus.sfx_requested.emit(&"pickup_collect")
 	var parent := get_parent()
 	var bal: GameBalance = DataRegistry.balance if DataRegistry.balance != null else GameBalance.new()
 	match pickup_type:

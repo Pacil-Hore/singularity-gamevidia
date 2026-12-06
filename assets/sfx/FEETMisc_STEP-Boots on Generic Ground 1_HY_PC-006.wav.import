@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://hvgcl8mg2urc"
+path="res://.godot/imported/FEETMisc_STEP-Boots on Generic Ground 1_HY_PC-006.wav-bd08f2cf8f4840da0284782526d9f75d.sample"
+
+[deps]
+
+source_file="res://assets/sfx/FEETMisc_STEP-Boots on Generic Ground 1_HY_PC-006.wav"
+dest_files=["res://.godot/imported/FEETMisc_STEP-Boots on Generic Ground 1_HY_PC-006.wav-bd08f2cf8f4840da0284782526d9f75d.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
