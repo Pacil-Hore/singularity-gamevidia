@@ -186,6 +186,7 @@ func _ready() -> void:
 		if end_screen_panel.visible:
 			call_deferred("_fit_end_screen_to_content")
 	)
+	_connect_ui_button_clicks(self)
 	_sync_wave_intel_modal_visibility()
 
 
@@ -205,10 +206,18 @@ func _process(delta: float) -> void:
 	if chars_to_reveal <= 0:
 		return
 	_dialogue_char_accumulator -= float(chars_to_reveal)
-	_body_label.visible_characters = mini(
-		_body_label.visible_characters + chars_to_reveal,
+	var prev_chars: int = maxi(0, _body_label.visible_characters)
+	var next_chars: int = mini(
+		prev_chars + chars_to_reveal,
 		_body_label.get_total_character_count()
 	)
+	_body_label.visible_characters = next_chars
+	var body_text: String = _body_label.text
+	for ci in range(prev_chars, mini(next_chars, body_text.length())):
+		var ch: String = body_text.substr(ci, 1)
+		if ch != " " and ch != "\n" and ch != "\t":
+			EventBus.sfx_requested.emit(&"text_blip")
+			break
 	if not _dialogue_is_typing():
 		_dialogue_hint_label.text = "[Space / Click]"
 
@@ -1481,6 +1490,7 @@ func _display_dialogue_line(speaker: String, text: String, on_closed: Callable) 
 	_dialogue_hint_label.text = "[Space / Click] Skip"
 	_dialogue_panel.visible = true
 	_sync_wave_intel_modal_visibility()
+	EventBus.sfx_requested.emit(&"dialogue_sfx")
 	if not was_visible:
 		dialogue_opened.emit()
 
@@ -1495,6 +1505,7 @@ func _on_recycle_confirmed_pressed() -> void:
 func _close_dialogue() -> void:
 	if not _dialogue_panel.visible:
 		return
+	EventBus.sfx_requested.emit(&"dialogue_sfx")
 	if not _dialogue_queue.is_empty():
 		var next_line: Dictionary = _dialogue_queue.pop_front()
 		_speaker_label.text = String(next_line.get("speaker", ""))
@@ -1524,3 +1535,43 @@ func _set_dialogue_line_text(text: String) -> void:
 	_body_label.visible_characters = 0
 	_dialogue_char_accumulator = 0.0
 	_dialogue_hint_label.text = "[Space / Click] Skip"
+
+
+func _connect_ui_button_clicks(node: Node) -> void:
+	var overwrite_panel := get_node_or_null("BuffOverwritePanel")
+	for child in node.get_children():
+		if child is BaseButton:
+			var btn := child as BaseButton
+			var hover_cb := _on_ui_button_hovered.bind(btn)
+			if not btn.mouse_entered.is_connected(hover_cb):
+				btn.mouse_entered.connect(hover_cb)
+			if not _is_custom_click_branch(child, overwrite_panel):
+				if not btn.pressed.is_connected(_on_ui_button_pressed):
+					btn.pressed.connect(_on_ui_button_pressed)
+		if _is_custom_click_branch(child, overwrite_panel):
+			_connect_hover_only(child)
+		else:
+			_connect_ui_button_clicks(child)
+
+
+func _is_custom_click_branch(node: Node, overwrite_panel: Node) -> bool:
+	return node == buff_shop_view or node == overwrite_panel or node == wave_intel_panel
+
+
+func _connect_hover_only(node: Node) -> void:
+	for child in node.get_children():
+		if child is BaseButton:
+			var btn := child as BaseButton
+			var hover_cb := _on_ui_button_hovered.bind(btn)
+			if not btn.mouse_entered.is_connected(hover_cb):
+				btn.mouse_entered.connect(hover_cb)
+		_connect_hover_only(child)
+
+
+func _on_ui_button_pressed() -> void:
+	EventBus.sfx_requested.emit(&"ui_click")
+
+
+func _on_ui_button_hovered(btn: BaseButton) -> void:
+	if btn != null and not btn.disabled:
+		EventBus.sfx_requested.emit(&"ui_hover")

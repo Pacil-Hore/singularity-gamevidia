@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SfxDef" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+[ext_resource type="AudioStream" path="res://assets/sfx/text_blip_01.wav" id="2_s1"]
+[ext_resource type="AudioStream" path="res://assets/sfx/text_blip_02.wav" id="3_s2"]
+[ext_resource type="AudioStream" path="res://assets/sfx/text_blip_03.wav" id="4_s3"]
+
+[resource]
+script = ExtResource("1_sfx")
+id = &"text_blip"
+streams = Array[AudioStream]([ExtResource("2_s1"), ExtResource("3_s2"), ExtResource("4_s3")])
+pitch_jitter = 0.04
+volume_db = -14.0
+min_interval_sec = 0.048
+placeholder = false

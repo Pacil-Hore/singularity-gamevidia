@@ -122,6 +122,28 @@ func _ready() -> void:
 		backdrop_canvas.draw.connect(_draw_backdrop)
 	if emblem_slot != null:
 		emblem_slot.draw.connect(_draw_emblem)
+	_connect_button_clicks(self)
+
+
+func _connect_button_clicks(node: Node) -> void:
+	for child in node.get_children():
+		if child is BaseButton:
+			var btn := child as BaseButton
+			if not btn.pressed.is_connected(_on_ui_button_pressed):
+				btn.pressed.connect(_on_ui_button_pressed)
+			var hover_cb := _on_ui_button_hovered.bind(btn)
+			if not btn.mouse_entered.is_connected(hover_cb):
+				btn.mouse_entered.connect(hover_cb)
+		_connect_button_clicks(child)
+
+
+func _on_ui_button_pressed() -> void:
+	EventBus.sfx_requested.emit(&"ui_click")
+
+
+func _on_ui_button_hovered(btn: BaseButton) -> void:
+	if btn != null and not btn.disabled:
+		EventBus.sfx_requested.emit(&"ui_hover")
 
 
 func _setup_title_music() -> void:
@@ -531,6 +553,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _tutorial_list_open:
 		return
 	if event.is_action_pressed("deploy") or event.is_action_pressed("ui_accept"):
+		EventBus.sfx_requested.emit(&"ui_click")
 		_on_play_pressed()
 		get_viewport().set_input_as_handled()
 
