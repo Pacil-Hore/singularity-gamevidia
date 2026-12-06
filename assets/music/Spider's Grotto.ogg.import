@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://b2mqtrsln8rs"
+path="res://.godot/imported/Spider's Grotto.ogg-3b2e7bf8e0219ee02a7ae84d4374004b.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/music/Spider's Grotto.ogg"
+dest_files=["res://.godot/imported/Spider's Grotto.ogg-3b2e7bf8e0219ee02a7ae84d4374004b.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
