@@ -1,18 +1,11 @@
 # Builds the Godot Web export on every push to main and every pull request,
-# then (if Vercel is configured) deploys it so it can be playtested in a browser:
-#   - push to main (a merged PR) -> Vercel production URL
+# then publishes it on GitHub Pages so it can be playtested in a browser:
+#   - push to main (a merged PR) -> https://<owner>.github.io/<repo>/
 #   - pull request / other runs  -> build only; download the artifact to test locally
 # The build is always uploaded as a workflow artifact (download, unzip, serve with any static server).
 #
-# One-time setup:
-#   1. Create a Vercel project (Framework Preset: Other) WITHOUT connecting the Git repo,
-#      so Vercel does not deploy every push/PR on its own (Hobby: 100 GB transfer/month).
-#      Easiest: run `npx vercel link` once in an empty folder and read .vercel/project.json.
-#   2. Repo Settings -> Secrets and variables -> Actions -> Secrets:
-#        VERCEL_TOKEN       Vercel access token (vercel.com -> Account Settings -> Tokens)
-#        VERCEL_ORG_ID      "orgId" from .vercel/project.json
-#        VERCEL_PROJECT_ID  "projectId" from .vercel/project.json
-# Without these secrets the build still runs and uploads the artifact; deploy is skipped.
+# One-time setup: repo Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+# The Web preset is single-threaded (thread_support=false), so Pages needs no COOP/COEP headers.
 name: Web build
 
 on:
@@ -84,33 +77,29 @@ jobs:
           path: build/web
           retention-days: 14
 
-      - name: Check Vercel settings
-        id: vercel
-        env:
-          TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          ORG: ${{ secrets.VERCEL_ORG_ID }}
-          PROJECT: ${{ secrets.VERCEL_PROJECT_ID }}
-          IS_MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: |
-          if [ -z "$TOKEN" ] || [ -z "$ORG" ] || [ -z "$PROJECT" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID not set: skipping Vercel deploy (artifact still uploaded)."
-          elif [ "$IS_MAIN_PUSH" != "true" ]; then
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Only pushes to main are deployed to Vercel. Download the artifact to playtest this build."
-          else
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Upload GitHub Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
 
-      - name: Deploy to Vercel
-        if: steps.vercel.outputs.enabled == 'true'
+  deploy-pages:
+    needs: web
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: Show playtest link
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          PLAY_URL: ${{ steps.deployment.outputs.page_url }}
         run: |
-          set -euo pipefail
-          du -sh build/web
-          URL=$(npx --yes vercel@latest deploy build/web --prod --yes --token "$VERCEL_TOKEN")
-          echo "### Play in browser: ${URL}" >> "$GITHUB_STEP_SUMMARY"
-          echo "Deployed ${GITHUB_SHA::7} to Vercel production." >> "$GITHUB_STEP_SUMMARY"
+          echo "### Play in browser: ${PLAY_URL}" >> "$GITHUB_STEP_SUMMARY"
