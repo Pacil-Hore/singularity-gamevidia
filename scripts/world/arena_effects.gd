@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 		cam.zoom = cam.zoom.lerp(Vector2.ONE * target_zoom, t)
 		if _trauma > 0.0:
 			_trauma = maxf(0.0, _trauma - shake_decay * real_dt)
-			var shake := _trauma * _trauma * shake_strength
+			var shake := _trauma * _trauma * shake_strength * (1.0 if SettingsStore.screen_shake else 0.0)
 			_shake_t += real_dt * 30.0
 			cam.offset = Vector2(
 				max_shake_offset.x * shake * sin(_shake_t * 1.7),

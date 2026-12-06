@@ -13,6 +13,8 @@ const START_WAVE_HOLD_DURATION: float = 0.75
 const WORLD2_STAGE1_BONUS_INK: int = 8
 const WORLD1_PREP_MUSIC_PATH := "res://assets/music/I've Got Your Back! (Intro).ogg"
 const WORLD1_BATTLE_MUSIC_PATH := "res://assets/music/I've Got Your Back! (Main Loop).ogg"
+const WORLD1_MUSIC_VOLUME_DB := -6.0
+const TUTORIAL_MUSIC_PATH := "res://assets/music/Origins.ogg"
 const WORLD2_BATTLE_MUSIC_PATH := "res://assets/music/Battle Mage.ogg"
 const WORLD3_BATTLE_MUSIC_PATH := "res://assets/music/HaroldParanormalInstigatorTheme_Loopable.ogg"
 const GAME_OVER_MUSIC_PATH := "res://assets/music/To Suffer a Loss (Game Over).ogg"
@@ -1688,6 +1690,9 @@ func _refresh_stat_preview() -> void:
 	var role_id := active_petak.role_def.id if active_petak.role_def != null else &""
 	var mods := buff_manager.get_modifiers_for_army(role_id, found) if buff_manager != null else {}
 	var stats := StatCalculator.compute_stats(cells, active_petak.role_def, null, mods)
+	if get_effective_world_index() >= 2 and int(stats.get("pixel_count", 0)) > 0:
+		stats["max_hp"] = roundi(maxf(1.0, float(stats.get("max_hp", 0)) * ArmyEntity.WORLD2_OVERCHARGE_MULT))
+		stats["atk"] = roundi(maxf(1.0, float(stats.get("atk", 0)) * ArmyEntity.WORLD2_OVERCHARGE_MULT))
 	var needs_host := active_petak.role_def != null and active_petak.role_def.requires_tethered_host and (army_manager == null or not army_manager.has_host_army_for_guardian())
 	var near_miss_defs: Array[PatternDef] = []
 	if pattern_detector != null and DataRegistry != null:
@@ -1704,7 +1709,8 @@ func _refresh_stat_preview() -> void:
 		needs_host,
 		mods.get("active_labels", PackedStringArray()),
 		near_miss_defs,
-		mirror_draw_enabled
+		mirror_draw_enabled,
+		1 + _world3_extra_pixel_cost
 	)
 	_refresh_near_miss_overlay()
 
@@ -1793,19 +1799,16 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 
 
 func _get_world_music_path(phase: BattleManager.Phase) -> String:
+	var stage := _resolve_active_stage()
+	if stage != null and stage.is_tutorial:
+		return TUTORIAL_MUSIC_PATH
 	if phase == BattleManager.Phase.DEFEAT:
 		return GAME_OVER_MUSIC_PATH
 	if phase == BattleManager.Phase.VICTORY:
+		if stage != null and not stage.is_tutorial and get_effective_world_index(stage) == 3:
+			return WORLD3_BATTLE_MUSIC_PATH
 		return VICTORY_MUSIC_PATH
-	var stage := _resolve_active_stage()
 	if stage == null:
-		return ""
-	if stage.is_tutorial:
-		match phase:
-			BattleManager.Phase.PREP, BattleManager.Phase.INTER_WAVE:
-				return WORLD1_PREP_MUSIC_PATH
-			BattleManager.Phase.BATTLE:
-				return WORLD1_BATTLE_MUSIC_PATH
 		return ""
 	match get_effective_world_index(stage):
 		1:
@@ -1829,6 +1832,14 @@ func dev_show_world3_outro() -> void:
 
 func _sync_stage_music(phase: BattleManager.Phase) -> void:
 	var target_path := _get_world_music_path(phase)
+	if target_path == TUTORIAL_MUSIC_PATH:
+		if AudioManager != null:
+			AudioManager.play_persistent_music(TUTORIAL_MUSIC_PATH)
+		_active_world_music_index = -1
+		_active_world_music_path = target_path
+		return
+	if AudioManager != null:
+		AudioManager.stop_persistent_music()
 	if target_path.is_empty():
 		if _active_world_music_index >= 0:
 			_fade_world_music_out(_active_world_music_index)
@@ -1860,7 +1871,8 @@ func _sync_stage_music(phase: BattleManager.Phase) -> void:
 	_active_world_music_index = next_index
 	_active_world_music_path = target_path
 	var fade_in := create_tween()
-	fade_in.tween_property(next_player, "volume_db", 0.0, 0.55)
+	var target_volume_db := WORLD1_MUSIC_VOLUME_DB if target_path in [WORLD1_PREP_MUSIC_PATH, WORLD1_BATTLE_MUSIC_PATH] else 0.0
+	fade_in.tween_property(next_player, "volume_db", target_volume_db, 0.55)
 	_world_music_tweens[next_index] = fade_in
 	if previous_index >= 0 and previous_index != next_index:
 		_fade_world_music_out(previous_index)
@@ -2008,7 +2020,14 @@ func _sync_wave_hud() -> void:
 		stage_index,
 		STAGES_PER_WORLD
 	)
-	hud.update_wave_intel(battle_manager.get_current_wave_def(), wave_num, battle_manager.get_total_waves(), can_start)
+	hud.update_wave_intel(
+		battle_manager.get_current_wave_def(),
+		wave_num,
+		battle_manager.get_total_waves(),
+		can_start,
+		world_index,
+		battle_manager.get_colossus_def_for_intel(world_index)
+	)
 
 
 func _on_next_stage_pressed() -> void:
@@ -2018,6 +2037,7 @@ func _on_next_stage_pressed() -> void:
 				RunState.current_world_index += 1
 				RunState.current_stage_index = 1
 				RunState.run_ink = 0
+				RunState.intro_seen = false
 			else:
 				RunState.reset_full_cycle()
 			await SceneTransition.change_scene_to_file(title_screen_scene)
@@ -2170,7 +2190,7 @@ func _maybe_show_advisor_prompt(stage: StageDef) -> void:
 			2:
 				prompt = {
 					"speaker": "ERR_02 // ARCHITECT",
-					"text": "You survived Stage 1? Ann0ying. My units march sh0ulder to sh0ulder now. Your cute tr1angles won’t cut through unless you sl@m them into the w@lls.",
+					"text": "You survived Stage 1? Ann0ying. My units march sh0ulder to sh0ulder now. Your little shapes won't cut through unless you sl@m them straight into my l1ne.",
 				}
 			3:
 				prompt = {
@@ -2291,6 +2311,7 @@ func _activate_spell_zone() -> void:
 	_spell_ink_spent = 0
 	_mouse_rune_painting = -1
 	spell_zone.activate(player.grid_cell, draw_layer)
+	EventBus.sfx_requested.emit(&"rune_grid_open")
 	_sync_battle_slowdown()
 	_sync_rune_bar_highlight()
 
@@ -2304,6 +2325,7 @@ func _cancel_spell_zone(show_msg: bool = false) -> void:
 		ink_manager.add(refunded)
 	if spell_zone != null and spell_zone.is_active:
 		spell_zone.deactivate()
+		EventBus.sfx_requested.emit(&"rune_grid_close")
 		_sync_battle_slowdown()
 		_sync_rune_bar_highlight()
 		if show_msg and player != null:
@@ -2386,6 +2408,7 @@ func _try_cast_from_spell_zone() -> void:
 		_mouse_rune_painting = -1
 		_spell_ink_spent = 0
 		spell_zone.deactivate()
+		EventBus.sfx_requested.emit(&"rune_grid_close")
 		_sync_battle_slowdown()
 		_sync_rune_bar_highlight()
 

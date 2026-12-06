@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://dwxlhe42earaq"
+path="res://.godot/imported/FEETMisc_STEP-Boots on Metal_HY_PC-005.wav-4f7a2c4b2af6edd99abb6e4dda86dd5c.sample"
+
+[deps]
+
+source_file="res://assets/sfx/FEETMisc_STEP-Boots on Metal_HY_PC-005.wav"
+dest_files=["res://.godot/imported/FEETMisc_STEP-Boots on Metal_HY_PC-005.wav-4f7a2c4b2af6edd99abb6e4dda86dd5c.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

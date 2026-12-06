@@ -19,6 +19,7 @@ extends Control
 @onready var controls_label: Label = get_node_or_null("CenterBox/Panel/VBox/ControlsLabel") as Label
 @onready var play_button: Button = $CenterBox/Panel/VBox/PlayButton
 @onready var tutorial_button: Button = $CenterBox/Panel/VBox/TutorialButton
+@onready var settings_button: Button = get_node_or_null("CenterBox/Panel/VBox/SettingsButton") as Button
 @onready var quit_button: Button = $CenterBox/Panel/VBox/QuitButton
 @onready var tutorial_panel: PanelContainer = $CenterBox/TutorialPanel
 @onready var tutorial_stage_button: Button = $CenterBox/TutorialPanel/VBox/TutorialStageButton
@@ -27,6 +28,7 @@ extends Control
 @onready var tutorial_back_button: Button = $CenterBox/TutorialPanel/VBox/BackButton
 
 var _tutorial_list_open: bool = false
+var _settings_panel: SettingsPanel = null
 var _world2_distortion_countdown: float = 0.0
 var _world2_distortion_remaining: float = 0.0
 var _world2_distortion_active: bool = false
@@ -80,6 +82,8 @@ func _ready() -> void:
 		play_button.pressed.connect(_on_play_pressed)
 	if tutorial_button != null:
 		tutorial_button.pressed.connect(_on_basics_tutorial_pressed)
+	if settings_button != null:
+		settings_button.pressed.connect(_open_settings)
 	if tutorial_stage_button != null:
 		tutorial_stage_button.pressed.connect(_on_tutorial_stage_pressed)
 	if tutorial_tactics_button != null:
@@ -123,6 +127,12 @@ func _ready() -> void:
 	if emblem_slot != null:
 		emblem_slot.draw.connect(_draw_emblem)
 	_connect_button_clicks(self)
+	var center_box := get_node_or_null("CenterBox") as Control
+	if center_box != null:
+		_settings_panel = SettingsPanel.new()
+		_settings_panel.name = "SettingsPanel"
+		_settings_panel.closed.connect(_close_settings)
+		center_box.add_child(_settings_panel)
 
 
 func _connect_button_clicks(node: Node) -> void:
@@ -152,6 +162,11 @@ func _setup_title_music() -> void:
 		music_path = "res://assets/music/Spider's Grotto.ogg"
 	elif RunState != null and RunState.current_world_index == 3:
 		music_path = "res://assets/music/Altered Paths.ogg"
+	if music_path == "res://assets/music/Origins.ogg" and AudioManager != null:
+		AudioManager.play_persistent_music(music_path)
+		return
+	if AudioManager != null:
+		AudioManager.stop_persistent_music()
 	var music := load(music_path) as AudioStreamOggVorbis
 	if music == null:
 		push_warning("Title screen music could not be loaded: %s" % music_path)
@@ -272,7 +287,7 @@ func _apply_world2_menu_theme() -> void:
 	if controls_label != null:
 		controls_label.add_theme_color_override("font_color", Color(WORLD2_VELLUM.r, WORLD2_VELLUM.g, WORLD2_VELLUM.b, 0.78))
 
-	var buttons: Array[Button] = [play_button, tutorial_button, quit_button]
+	var buttons: Array[Button] = [play_button, tutorial_button, settings_button, quit_button]
 	for btn: Button in buttons:
 		if btn == null:
 			continue
@@ -338,7 +353,7 @@ func _apply_world3_menu_theme() -> void:
 	if controls_label != null:
 		controls_label.add_theme_color_override("font_color", Color(WORLD3_WHITE.r, WORLD3_WHITE.g, WORLD3_WHITE.b, 0.72))
 
-	var buttons: Array[Button] = [play_button, tutorial_button, quit_button]
+	var buttons: Array[Button] = [play_button, tutorial_button, settings_button, quit_button]
 	for btn: Button in buttons:
 		if btn == null:
 			continue
@@ -541,6 +556,11 @@ func _update_world2_glitch_overlay(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _settings_panel != null and _settings_panel.visible:
+		if event.is_action_pressed("ui_cancel"):
+			_close_settings()
+			get_viewport().set_input_as_handled()
+		return
 	if _tutorial_list_open and event.is_action_pressed("ui_cancel"):
 		_close_tutorial_list()
 		get_viewport().set_input_as_handled()
@@ -603,6 +623,22 @@ func _on_tutorial_medic_pressed() -> void:
 		RunState.reset_run()
 	if not third_tutorial_scene.is_empty():
 		await SceneTransition.change_scene_to_file(third_tutorial_scene)
+
+
+func _open_settings() -> void:
+	if _settings_panel == null:
+		return
+	if menu_panel != null:
+		menu_panel.visible = false
+	var w_idx: int = RunState.current_world_index if RunState != null else 1
+	_settings_panel.open(w_idx)
+
+
+func _close_settings() -> void:
+	if _settings_panel != null:
+		_settings_panel.visible = false
+	if menu_panel != null:
+		menu_panel.visible = true
 
 
 func _on_quit_pressed() -> void:
@@ -765,7 +801,6 @@ func _draw_emblem() -> void:
 	var center: Vector2 = emblem_slot.size * 0.5
 	var ink: Color = WORLD3_GOLD if is_world3 else Color(0.06, 0.06, 0.08, 1.0)
 	var accent: Color = WORLD3_PURPLE if is_world3 else Color(0.18, 0.35, 0.65, 0.85)
-	var inner_spark: Color = WORLD3_VOID_BG if is_world3 else Color(0.97, 0.955, 0.915, 1.0)
 	var pulse: float = 1.0 + 0.14 * sin(_anim_t * 3.2)
 
 	# Orbiting dashed/segmented ring
@@ -781,7 +816,6 @@ func _draw_emblem() -> void:
 		var op: Vector2 = center + Vector2.from_angle(oa) * r
 		emblem_slot.draw_rect(Rect2(op - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), accent if j == 0 else ink, true)
 
-	# Central pulsing Singularity pixel with inner spark
+	# Central pulsing solid Singularity square
 	var sz: float = 10.0 * pulse
 	emblem_slot.draw_rect(Rect2(center - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), ink, true)
-	emblem_slot.draw_rect(Rect2(center - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), inner_spark, true)

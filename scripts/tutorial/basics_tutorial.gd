@@ -35,7 +35,7 @@ const STEPS: Array = [
 	["Hold Enter to Start Wave",
 		"Your team is ready. Hold Enter until the wave banner fills. Armies fight on their own, and you can still lasso and tether them."],
 	["Cast a rune: P, draw +, Enter",
-		"You can fight too. Press P (or right-click) to open the rune grid around you, walk to draw a plus shape (+), then press Enter to cast Heal. The bar at the bottom shows every rune."],
+		"You can fight too. Press P (or right-click) to open the rune grid around you, hold Space while walking (or click tiles) to draw a plus (+), then press Enter to cast Heal. The bar at the bottom shows every rune."],
 	["Win the wave",
 		"Now finish off the enemies."],
 	["Buy a buff, then close the shop",

@@ -49,8 +49,8 @@ Menggambar Rune sekarang dijadikan mekanik aktif utama di tengah pertempuran:
 | Fase | Input | Aksi |
 | :--- | :--- | :--- |
 | Prep / Inter-Wave | `WASD` / `Shift` | Jalan / Auto-walk |
-| Prep / Inter-Wave | `1` / `2` / `3` atau tahan `Space` | Walk / Draw / Erase pixel di petak |
-| Prep / Inter-Wave | `Enter` | Deploy army dari petak aktif |
+| Prep / Inter-Wave | `1` / `2` / `3` atau tahan `Space` | Walk / Draw / Erase pixel di plot |
+| Prep / Inter-Wave | `Enter` | Deploy army dari plot aktif |
 | Prep / Battle | `L` | Grab / lepas-lempar army dengan **Lasso Slam** |
 | Prep / Battle | `T` | Sambung / putus **Tether** antar 2 army |
 | Prep | `E` | Edit (recall) atau Recycle army terdekat |

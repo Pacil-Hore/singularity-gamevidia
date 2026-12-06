@@ -14,7 +14,7 @@ extends Resource
 @export var ability_rate: float = 0.0
 @export var requires_tethered_host: bool = false
 
-@export_group("Petak & Visuals")
+@export_group("Plot & Visuals")
 ## Default rectangular petak dimensions (used when custom_petak_cells is empty).
 @export var default_petak_size: Vector2i = Vector2i(4, 4)
 ## Optional custom/asymmetric cell mask relative to petak origin (L-04).

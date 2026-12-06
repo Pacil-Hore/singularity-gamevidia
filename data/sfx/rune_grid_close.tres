@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SfxDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/sfx_def.gd" id="1_sfx"]
+[ext_resource type="AudioStream" path="res://assets/sfx/DSGNSynth_BUFF-Failed Buff_HY_PC-005.wav" id="2_stream"]
+
+[resource]
+script = ExtResource("1_sfx")
+id = &"rune_grid_close"
+stream = ExtResource("2_stream")
+volume_db = -10.0
+placeholder = false

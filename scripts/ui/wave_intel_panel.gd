@@ -102,7 +102,14 @@ func _fit_to_content() -> void:
 	reset_size()
 
 
-func update_wave(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
+func update_wave(
+	wave_def: WaveDef,
+	wave_num: int,
+	total_waves: int,
+	visible_now: bool,
+	world_index: int = 1,
+	colossus_def: EnemyDef = null
+) -> void:
 	if not visible_now or wave_def == null or DataRegistry == null:
 		_has_data = false
 		_apply_state()
@@ -111,21 +118,25 @@ func update_wave(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now
 	for child in entries_box.get_children():
 		child.queue_free()
 
+	var mult: float = BattleManager.WORLD2_COUNT_MULTIPLIER if world_index >= 2 else 1.0
+	var scaled_counts: Array[int] = BattleManager.compute_scaled_entry_counts(wave_def.entries, mult)
+
 	var counts_by_id: Dictionary = {}
 	var gold_by_id: Dictionary = {}
 	var ordered_ids: Array[StringName] = []
-	for entry: WaveSpawnEntry in wave_def.entries:
+	for idx: int in range(wave_def.entries.size()):
+		var entry: WaveSpawnEntry = wave_def.entries[idx]
 		if entry == null or entry.enemy_id == &"":
 			continue
 		if not counts_by_id.has(entry.enemy_id):
 			counts_by_id[entry.enemy_id] = 0
 			gold_by_id[entry.enemy_id] = false
 			ordered_ids.append(entry.enemy_id)
-		counts_by_id[entry.enemy_id] = int(counts_by_id[entry.enemy_id]) + maxi(1, entry.count)
+		counts_by_id[entry.enemy_id] = int(counts_by_id[entry.enemy_id]) + scaled_counts[idx]
 		if entry.force_gold:
 			gold_by_id[entry.enemy_id] = true
 
-	if ordered_ids.is_empty():
+	if ordered_ids.is_empty() and colossus_def == null:
 		_has_data = false
 		_apply_state()
 		return
@@ -136,6 +147,11 @@ func update_wave(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now
 		if edef == null:
 			continue
 		entries_box.add_child(_build_enemy_row(edef, int(counts_by_id[eid]), bool(gold_by_id[eid])))
+
+	if colossus_def != null:
+		if colossus_def.counter_hint.is_empty():
+			colossus_def.counter_hint = "Jams plots — stand inside + hold [Shift] to purge"
+		entries_box.add_child(_build_enemy_row(colossus_def, 1, false))
 
 	_has_data = true
 	_apply_state()

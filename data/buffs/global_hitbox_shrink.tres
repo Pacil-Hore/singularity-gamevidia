@@ -6,7 +6,7 @@
 script = ExtResource("1_script")
 id = &"global_hitbox_shrink"
 display_name = "Compact Form"
-description = "Shrinks army hitboxes by 10% without losing pixels or stats."
+description = "Shrinks army hitboxes by 10% without losing pixels or stats (max 30%)."
 category = 1
 target_role_id = &""
 pattern_id = &""

@@ -256,6 +256,8 @@ func _physics_process(delta: float) -> void:
 			var dir := to_target / maxf(dist, 0.001)
 			_play_attack_lunge(dir)
 			CombatSlashVFX.spawn(get_parent(), target.global_position, dir, Color(0.08, 0.08, 0.1, 0.92), 15.0)
+			if role_def != null and role_def.id == &"striker":
+				EventBus.sfx_requested.emit(&"striker_attack")
 			target.take_damage(atk * glass_damage_multiplier)
 
 
@@ -387,6 +389,8 @@ func _perform_medic_heal_pulse() -> void:
 			continue
 		if global_position.distance_to(ally.global_position) <= radius:
 			ally.heal(heal_amount)
+			if EventBus != null:
+				EventBus.sfx_requested_unthrottled.emit(&"medic_heal")
 			healed_any = true
 
 	for node in get_tree().get_nodes_in_group("player"):
@@ -486,6 +490,7 @@ func absorb_damage_for(target_world_pos: Vector2, incoming_amount: float) -> flo
 		return 0.0
 	_last_absorbed_target_pos = target_world_pos
 	_absorb_flash_timer = 0.22
+	EventBus.sfx_requested.emit(&"guardian_absorb")
 	take_damage(absorb, false)
 	return absorb
 

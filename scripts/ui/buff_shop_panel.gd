@@ -11,7 +11,7 @@ signal shop_closed
 @onready var skip_button: Button = $VBox/SkipButton
 
 const WORLD2_TAUNTS: Array[String] = [
-	"Go ahead, buy m0re Ink. You’re going to bleed it anyway.",
+	"Go ahead, spend your Ink. You’re going to bleed it anyway.",
 	"Taking handouts from a br0ken system? Desperate, aren’t you?",
 	"Bigger shapes won’t s@ve you when both s1des collapse.",
 ]
@@ -167,6 +167,10 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 			if pat_slot != null:
 				pat_slot.setup(pdef, 18.0)
 				pat_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				if _world2_theme or _world3_theme:
+					pat_slot.set_silhouette_color(Color("#F4F1EA"))
+				else:
+					pat_slot.clear_silhouette_color()
 			desc_lbl.text = b.get_shop_effects_summary()
 		else:
 			name_lbl.visible = true
@@ -303,6 +307,10 @@ func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 		var pdef: PatternDef = DataRegistry.get_pattern(new_buff.pattern_id) if DataRegistry != null else null
 		_overwrite_slot.setup(pdef, 18.0)
 		_overwrite_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		if _world2_theme or _world3_theme:
+			_overwrite_slot.set_silhouette_color(Color("#F4F1EA"))
+		else:
+			_overwrite_slot.clear_silhouette_color()
 	var prompt_fmt: String = "Overwr1te your current p@ttern (%d Ink)?" if _world2_theme else "Replace your current buff for this pattern (%d Ink)?"
 	_overwrite_msg.text = prompt_fmt % new_buff.cost_ink
 	visible = false

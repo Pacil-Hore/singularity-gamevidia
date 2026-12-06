@@ -31,6 +31,9 @@ var _balance: GameBalance
 var _battle_slowdown_filter: AudioEffectLowPassFilter
 var _battle_slowdown_tween: Tween
 var _battle_slowdown_audio_active := false
+var _persistent_music_player: AudioStreamPlayer
+var _persistent_music_tween: Tween
+var _persistent_music_path := ""
 
 
 func _ready() -> void:
@@ -62,6 +65,8 @@ func _ready() -> void:
 		print("[Audio] placeholder SFX: ", ", ".join(placeholders))
 	_connect_events()
 	EventBus.sfx_requested.connect(play_sfx)
+	EventBus.sfx_requested_unthrottled.connect(play_sfx_unthrottled)
+	SettingsStore.load_and_apply(_balance.music_bus_volume_db, _balance.sfx_bus_volume_db)
 
 
 func _setup_battle_slowdown_filter() -> void:
@@ -90,6 +95,48 @@ func set_battle_slowdown_audio(active: bool) -> void:
 	var cutoff := 2600.0 if active else 20000.0
 	_battle_slowdown_tween.tween_property(_battle_slowdown_filter, "cutoff_hz", cutoff, 0.22)
 	_battle_slowdown_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+
+func play_persistent_music(stream_path: String, should_loop: bool = true) -> void:
+	if stream_path.is_empty():
+		return
+	if (
+		stream_path == _persistent_music_path
+		and _persistent_music_player != null
+		and _persistent_music_player.playing
+	):
+		return
+	var stream := load(stream_path) as AudioStreamOggVorbis
+	if stream == null:
+		push_warning("Persistent music could not be loaded: %s" % stream_path)
+		return
+	if _persistent_music_player == null:
+		_persistent_music_player = AudioStreamPlayer.new()
+		_persistent_music_player.name = "PersistentMusic"
+		_persistent_music_player.bus = MUSIC_BUS
+		_persistent_music_player.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_persistent_music_player)
+	if _persistent_music_tween != null and _persistent_music_tween.is_valid():
+		_persistent_music_tween.kill()
+	stream.loop = should_loop
+	_persistent_music_player.stream = stream
+	_persistent_music_player.volume_db = -32.0
+	_persistent_music_player.play()
+	_persistent_music_path = stream_path
+	_persistent_music_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_persistent_music_tween.tween_property(_persistent_music_player, "volume_db", 0.0, 0.55)
+
+
+func stop_persistent_music() -> void:
+	if _persistent_music_player == null or not _persistent_music_player.playing:
+		_persistent_music_path = ""
+		return
+	if _persistent_music_tween != null and _persistent_music_tween.is_valid():
+		_persistent_music_tween.kill()
+	_persistent_music_path = ""
+	_persistent_music_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_persistent_music_tween.tween_property(_persistent_music_player, "volume_db", -32.0, 0.4)
+	_persistent_music_tween.tween_callback(_persistent_music_player.stop)
 
 
 func _register_def(def: SfxDef) -> void:
@@ -125,7 +172,10 @@ func _register_def(def: SfxDef) -> void:
 
 ## Gameplay signals -> SfxDef ids (sounds without a signal use sfx_requested).
 func _connect_events() -> void:
+	EventBus.wave_started.connect(func(_wave_index: int) -> void: play_sfx(&"wave_start"))
+	EventBus.wave_cleared.connect(func(_wave_index: int) -> void: play_sfx(&"wave_cleared"))
 	EventBus.army_deployed.connect(func(_id: StringName) -> void: play_sfx(&"deploy"))
+	EventBus.army_recalled.connect(func(_id: StringName) -> void: play_sfx(&"army_recall"))
 	EventBus.army_recycled.connect(func(_id: StringName, _refund: int) -> void: play_sfx(&"army_recycle"))
 	EventBus.army_lassoed.connect(func(_id: StringName) -> void: play_sfx(&"lasso"))
 	EventBus.army_released.connect(func(_id: StringName) -> void: play_sfx(&"lasso_release"))
@@ -149,11 +199,19 @@ func has_sfx(event_id: StringName) -> bool:
 ## of the same id inside sfx_min_interval_sec are dropped so drag-painting
 ## stays a crisp tick instead of a buzz.
 func play_sfx(event_id: StringName) -> void:
+	_play_sfx(event_id, false)
+
+
+func play_sfx_unthrottled(event_id: StringName) -> void:
+	_play_sfx(event_id, true)
+
+
+func _play_sfx(event_id: StringName, bypass_min_interval: bool) -> void:
 	if not has_sfx(event_id):
 		return
 	var now := Time.get_ticks_msec()
 	var min_gap := int(_min_interval_msec.get(event_id, int(_balance.sfx_min_interval_sec * 1000.0)))
-	if now - int(_last_play_msec.get(event_id, -min_gap)) < min_gap:
+	if not bypass_min_interval and now - int(_last_play_msec.get(event_id, -min_gap)) < min_gap:
 		return
 	var stream: AudioStream = null
 	if _stream_lists.has(event_id):

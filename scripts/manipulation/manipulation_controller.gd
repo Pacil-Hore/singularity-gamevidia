@@ -249,7 +249,8 @@ func _release_lasso() -> void:
 			recall_requested.emit(army, petak)
 			return
 
-	var release_vel: Vector2 = (_fling_velocity * release_velocity_scale).limit_length(max_release_speed)
+	var throw_mult: float = 1.4 if _world3_hyper_lasso_active else 1.0
+	var release_vel: Vector2 = (_fling_velocity * release_velocity_scale * throw_mult).limit_length(max_release_speed * throw_mult)
 	army.glide_velocity = release_vel
 	_smoothed_velocity = Vector2.ZERO
 	_fling_velocity = Vector2.ZERO

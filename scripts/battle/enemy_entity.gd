@@ -158,6 +158,7 @@ func take_damage(amount: float) -> void:
 	var zone_mult: float = NeutralZone.get_damage_multiplier_at(get_tree(), global_position)
 	var final_damage: float = amount * glass_damage_multiplier * zone_mult
 	current_hp = maxf(0.0, current_hp - final_damage)
+	EventBus.sfx_requested.emit(&"enemy_hit")
 	_update_hp_bar()
 	if is_colossus and not _colossus_fractured and current_hp > 0.0 and current_hp <= max_hp * 0.5:
 		_colossus_fractured = true

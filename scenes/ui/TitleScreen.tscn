@@ -70,10 +70,10 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="VBox" type="VBoxContainer" parent="CenterBox/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 5
 
 [node name="EmblemSlot" type="Control" parent="CenterBox/Panel/VBox"]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 mouse_filter = 2
 
@@ -102,6 +102,12 @@ layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 12
 text = "Tutorial"
+
+[node name="SettingsButton" type="Button" parent="CenterBox/Panel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Settings"
 
 [node name="QuitButton" type="Button" parent="CenterBox/Panel/VBox"]
 layout_mode = 2

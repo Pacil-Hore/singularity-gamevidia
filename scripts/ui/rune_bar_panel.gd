@@ -44,14 +44,7 @@ func set_world3_theme(enabled: bool) -> void:
 		add_theme_stylebox_override("panel", bar_sb)
 		if _hint_label != null:
 			_hint_label.add_theme_color_override("font_color", Color("#F4F1EA"))
-		for spell_id: StringName in _cards.keys():
-			var entry: Dictionary = _cards[spell_id]
-			var card: PanelContainer = entry["card"] as PanelContainer
-			var name_lbl: Label = entry["name_lbl"] as Label
-			if card != null:
-				card.add_theme_stylebox_override("panel", _make_card_style(false, false))
-			if name_lbl != null:
-				name_lbl.add_theme_color_override("font_color", Color("#F4F1EA"))
+		_refresh_rune_icons()
 
 
 func set_world2_theme(enabled: bool) -> void:
@@ -73,14 +66,52 @@ func set_world2_theme(enabled: bool) -> void:
 		add_theme_stylebox_override("panel", bar_sb)
 		if _hint_label != null:
 			_hint_label.add_theme_color_override("font_color", Color("#FF4D6D"))
-		for spell_id: StringName in _cards.keys():
-			var entry: Dictionary = _cards[spell_id]
-			var card: PanelContainer = entry["card"] as PanelContainer
-			var name_lbl: Label = entry["name_lbl"] as Label
-			if card != null:
-				card.add_theme_stylebox_override("panel", _make_card_style(false, false))
-			if name_lbl != null:
-				name_lbl.add_theme_color_override("font_color", Color("#F4F1EA"))
+		_refresh_rune_icons()
+
+
+func _refresh_rune_icons() -> void:
+	var is_dark: bool = _world2_theme or _world3_theme
+	var name_col: Color = Color("#F4F1EA") if is_dark else Color(0.06, 0.06, 0.08, 1.0)
+	for spell_id: StringName in _cards.keys():
+		var entry: Dictionary = _cards[spell_id]
+		var card: PanelContainer = entry["card"] as PanelContainer
+		var name_lbl: Label = entry["name_lbl"] as Label
+		var icon_rect: TextureRect = entry.get("icon_rect") as TextureRect
+		var pdef: PatternDef = entry.get("pdef") as PatternDef
+		var icon_frame: PanelContainer = entry.get("icon_frame") as PanelContainer
+		if card != null:
+			card.add_theme_stylebox_override("panel", _make_card_style(false, false))
+		if name_lbl != null:
+			name_lbl.add_theme_color_override("font_color", name_col)
+		if icon_rect != null and pdef != null:
+			icon_rect.texture = _build_rune_grid_texture(pdef)
+		if icon_frame != null and entry.has("tint"):
+			icon_frame.add_theme_stylebox_override("panel", _make_icon_frame_style(entry["tint"] as Color))
+
+
+func _build_rune_grid_texture(pdef: PatternDef) -> ImageTexture:
+	const CELL_PX := 3
+	const GAP_PX := 1
+	var norm: Array[Vector2i] = PatternDef._normalize_cells(pdef.tile_mask)
+	var bounds := pdef.get_bounds_size()
+	var cols: int = maxi(3, bounds.x)
+	var rows: int = maxi(3, bounds.y)
+	var step := CELL_PX + GAP_PX
+	var img_w: int = cols * step - GAP_PX
+	var img_h: int = rows * step - GAP_PX
+	var img := Image.create_empty(img_w, img_h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	var is_dark: bool = _world2_theme or _world3_theme
+	var fill_col := Color("#F4F1EA") if is_dark else Color(0.06, 0.06, 0.08, 1.0)
+	var empty_col := Color(0.9569, 0.9451, 0.9176, 0.16) if is_dark else Color(0.06, 0.06, 0.08, 0.16)
+
+	for gy in range(rows):
+		for gx in range(cols):
+			img.fill_rect(Rect2i(gx * step, gy * step, CELL_PX, CELL_PX), empty_col)
+	for c: Vector2i in norm:
+		img.fill_rect(Rect2i(c.x * step, c.y * step, CELL_PX, CELL_PX), fill_col)
+	return ImageTexture.create_from_image(img)
 
 
 func _ready() -> void:
@@ -106,7 +137,7 @@ func _build_ui() -> void:
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.add_theme_font_size_override("font_size", 9)
 	_hint_label.add_theme_color_override("font_color", Color(0.18, 0.24, 0.36, 1.0))
-	_hint_label.text = "[P / RMB] Open Rune Grid  ->  Draw (WASD / Click)  ->  [Enter] Cast"
+	_hint_label.text = "[P / RMB] Rune Grid  ->  Hold Space / Click to Draw  ->  [Enter] Cast"
 	root_vbox.add_child(_hint_label)
 
 	var row := HBoxContainer.new()
@@ -134,17 +165,18 @@ func _build_ui() -> void:
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 
-		var slot := PatternSpriteSlot.new()
-		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		if pdef != null:
-			slot.setup(pdef, 12.0)
+		var icon_rect := TextureRect.new()
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon_rect.custom_minimum_size = Vector2(11, 11)
+		icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		# Frame the rune icon in its spell colour, matching the outline it leaves on armies (B-17).
 		var icon_frame := PanelContainer.new()
 		icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		icon_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		icon_frame.add_theme_stylebox_override("panel", _make_icon_frame_style(spell.tint_color))
-		icon_frame.add_child(slot)
+		icon_frame.add_child(icon_rect)
 		cv.add_child(icon_frame)
 
 		var tv := VBoxContainer.new()
@@ -170,7 +202,12 @@ func _build_ui() -> void:
 			"card": card,
 			"cd_lbl": cd_lbl,
 			"name_lbl": name_lbl,
+			"icon_rect": icon_rect,
+			"pdef": pdef,
+			"icon_frame": icon_frame,
+			"tint": spell.tint_color,
 		}
+	_refresh_rune_icons()
 
 
 func update_state(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_id: StringName = &"") -> void:
@@ -276,7 +313,8 @@ func _make_card_style(is_matched: bool, on_cd: bool) -> StyleBoxFlat:
 
 func _make_icon_frame_style(tint: Color) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color(tint.r, tint.g, tint.b, 0.12)
+	var fill_alpha: float = 0.18 if (_world2_theme or _world3_theme) else 0.12
+	st.bg_color = Color(tint.r, tint.g, tint.b, fill_alpha)
 	st.border_color = tint
 	st.set_border_width_all(2)
 	st.set_content_margin_all(2.0)

@@ -199,6 +199,10 @@ func _is_buff_compatible(buff: BuffDef, petaks: Array[PetakPlot]) -> bool:
 		var max_slow := DataRegistry.balance.max_enemy_slow_ratio if DataRegistry != null and DataRegistry.balance != null else 0.30
 		if get_enemy_slow_ratio() >= max_slow:
 			return false
+	if buff.stat_target == BuffDef.StatTarget.HITBOX_SHRINK:
+		var max_shrink := buff.hard_cap if buff.hard_cap > 0.0 else 0.30
+		if get_hitbox_shrink_ratio() >= max_shrink:
+			return false
 	return true
 
 
@@ -304,5 +308,17 @@ func get_enemy_slow_ratio() -> float:
 	for entry: Dictionary in global_buffs:
 		var b := entry.get("buff") as BuffDef
 		if b != null and b.stat_target == BuffDef.StatTarget.ENEMY_SLOW:
+			total += b.value
+	return minf(cap, total)
+
+
+func get_hitbox_shrink_ratio() -> float:
+	var cap := 0.30
+	var total := 0.0
+	for entry: Dictionary in global_buffs:
+		var b := entry.get("buff") as BuffDef
+		if b != null and b.stat_target == BuffDef.StatTarget.HITBOX_SHRINK:
+			if b.hard_cap > 0.0:
+				cap = b.hard_cap
 			total += b.value
 	return minf(cap, total)
