@@ -66,6 +66,7 @@ func _ready() -> void:
 
 func toggle_collapsed() -> void:
 	set_collapsed(not _collapsed)
+	EventBus.sfx_requested.emit(&"wave_intel_toggle")
 
 
 func set_collapsed(collapsed: bool) -> void:

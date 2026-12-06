@@ -2,6 +2,7 @@ extends Control
 ## 30-45s Being of Light awakening & Big Bang palette inversion sequence leading into Stage 1 (N-04, V-04).
 
 @export_file("*.tscn") var next_stage_scene: String = "res://scenes/levels/Stage1.tscn"
+@export_range(10.0, 120.0, 1.0) var dialogue_chars_per_second: float = 42.0
 
 @onready var cosmic_canvas: Control = $CosmicCanvas
 @onready var dialogue_panel: PanelContainer = $DialoguePanel
@@ -24,6 +25,7 @@ var _awaiting_choice: bool = false
 var _transitioning: bool = false
 var _anim_t: float = 0.0
 var _invert_progress: float = 0.0
+var _char_accumulator: float = 0.0
 
 
 func _ready() -> void:
@@ -31,7 +33,13 @@ func _ready() -> void:
 	flash_rect.color = Color(1.0, 1.0, 1.0, 0.0)
 	yes_button.pressed.connect(_on_yes_pressed)
 	no_button.pressed.connect(_on_no_pressed)
-	skip_button.pressed.connect(_finish_intro)
+	for btn: BaseButton in [yes_button, no_button, skip_button]:
+		if btn != null:
+			btn.mouse_entered.connect(_on_button_hovered.bind(btn))
+	skip_button.pressed.connect(func() -> void:
+		EventBus.sfx_requested.emit(&"dialogue_sfx")
+		_finish_intro()
+	)
 	cosmic_canvas.draw.connect(_draw_cosmos)
 	if RunState != null and RunState.current_world_index == 2:
 		_lines = [
@@ -53,6 +61,25 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_anim_t += delta
 	cosmic_canvas.queue_redraw()
+	if not _is_typing():
+		return
+	_char_accumulator += delta * dialogue_chars_per_second
+	var chars_to_reveal := int(_char_accumulator)
+	if chars_to_reveal <= 0:
+		return
+	_char_accumulator -= float(chars_to_reveal)
+	var prev_chars: int = maxi(0, body_label.visible_characters)
+	var next_chars: int = mini(
+		prev_chars + chars_to_reveal,
+		body_label.get_total_character_count()
+	)
+	body_label.visible_characters = next_chars
+	var text_str: String = body_label.text
+	for ci in range(prev_chars, mini(next_chars, text_str.length())):
+		var ch: String = text_str.substr(ci, 1)
+		if ch != " " and ch != "\n" and ch != "\t":
+			EventBus.sfx_requested.emit(&"text_blip")
+			break
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -66,6 +93,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	)
 	if advance:
 		get_viewport().set_input_as_handled()
+		if _is_typing():
+			_reveal_line()
+			return
 		_advance_dialogue()
 
 
@@ -76,15 +106,16 @@ func _show_line(idx: int) -> void:
 		return
 	var entry := _lines[idx]
 	speaker_label.text = String(entry.get("speaker", "Being of Light"))
-	body_label.text = String(entry.get("text", ""))
+	_set_body_text(String(entry.get("text", "")))
 	_awaiting_choice = bool(entry.get("choice", false))
 	choice_row.visible = _awaiting_choice
 	continue_hint.visible = not _awaiting_choice
-	if _awaiting_choice:
+	if _awaiting_choice and yes_button.focus_mode != Control.FOCUS_NONE:
 		yes_button.grab_focus()
 
 
 func _advance_dialogue() -> void:
+	EventBus.sfx_requested.emit(&"dialogue_sfx")
 	if _line_idx + 1 < _lines.size():
 		_show_line(_line_idx + 1)
 	else:
@@ -94,17 +125,19 @@ func _advance_dialogue() -> void:
 func _on_no_pressed() -> void:
 	if _transitioning:
 		return
+	EventBus.sfx_requested.emit(&"dialogue_sfx")
 	_awaiting_choice = false
 	choice_row.visible = false
 	continue_hint.visible = true
 	speaker_label.text = "Being of Light"
-	body_label.text = "Then the canvas will wait in the dark. Tell me when you are ready."
+	_set_body_text("Then the canvas will wait in the dark. Tell me when you are ready.")
 	_line_idx = _lines.size() - 2
 
 
 func _on_yes_pressed() -> void:
 	if _transitioning:
 		return
+	EventBus.sfx_requested.emit(&"dialogue_sfx")
 	_transitioning = true
 	_awaiting_choice = false
 	choice_row.visible = false
@@ -113,7 +146,7 @@ func _on_yes_pressed() -> void:
 	# instead of answering with the Being of Light.
 	if RunState == null or RunState.current_world_index < 2:
 		speaker_label.text = "Being of Light"
-		body_label.text = "Very well. Then let the first line be drawn."
+		_set_body_text("Very well. Then let the first line be drawn.")
 
 	flash_rect.visible = true
 	var tw := create_tween()
@@ -127,6 +160,30 @@ func _on_yes_pressed() -> void:
 	tw.tween_property(flash_rect, "color:a", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_interval(0.35)
 	tw.tween_callback(_finish_intro)
+
+
+func _set_body_text(text: String) -> void:
+	body_label.text = text
+	body_label.visible_characters = 0
+	_char_accumulator = 0.0
+
+
+func _is_typing() -> bool:
+	return (
+		dialogue_panel.visible
+		and body_label.visible_characters >= 0
+		and body_label.visible_characters < body_label.get_total_character_count()
+	)
+
+
+func _reveal_line() -> void:
+	body_label.visible_characters = body_label.get_total_character_count()
+	_char_accumulator = 0.0
+
+
+func _on_button_hovered(btn: BaseButton) -> void:
+	if btn != null and not btn.disabled:
+		EventBus.sfx_requested.emit(&"ui_hover")
 
 
 func _finish_intro() -> void:
