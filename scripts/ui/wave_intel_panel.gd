@@ -10,6 +10,30 @@ var _has_data: bool = false
 var _suppressed: bool = false
 var _collapsed: bool = false
 var _world2_theme: bool = false
+var _world3_theme: bool = false
+
+
+func set_world3_theme(enabled: bool) -> void:
+	_world3_theme = enabled
+	_world2_theme = false
+	if _world3_theme:
+		var panel_sb: StyleBoxFlat = StyleBoxFlat.new()
+		panel_sb.content_margin_left = 7.0
+		panel_sb.content_margin_top = 5.0
+		panel_sb.content_margin_right = 7.0
+		panel_sb.content_margin_bottom = 5.0
+		panel_sb.bg_color = Color("#050508")
+		panel_sb.border_color = Color("#F4F1EA")
+		panel_sb.set_border_width_all(1)
+		panel_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.9)
+		panel_sb.shadow_size = 1
+		panel_sb.shadow_offset = Vector2(2.0, 2.0)
+		add_theme_stylebox_override("panel", panel_sb)
+		if title_label != null:
+			title_label.add_theme_color_override("font_color", Color("#F4F1EA"))
+		if toggle_button != null:
+			toggle_button.add_theme_color_override("font_color", Color("#F4F1EA"))
+			toggle_button.add_theme_color_override("font_hover_color", Color("#FFD166"))
 
 
 func set_world2_theme(enabled: bool) -> void:
@@ -138,8 +162,9 @@ func _build_enemy_row(edef: EnemyDef, count: int, has_gold: bool) -> HBoxContain
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	head.text = "%s x%d%s" % [edef.display_name, count, "  *Gold 2x" if has_gold else ""]
 	head.add_theme_font_size_override("font_size", 10)
-	var default_head_col: Color = Color("#F4F1EA") if _world2_theme else Color(0.08, 0.08, 0.1, 1.0)
-	var gold_head_col: Color = Color(0.98, 0.80, 0.22, 1.0) if _world2_theme else Color(0.68, 0.48, 0.04, 1.0)
+	var is_dark: bool = _world2_theme or _world3_theme
+	var default_head_col: Color = Color("#F4F1EA") if is_dark else Color(0.08, 0.08, 0.1, 1.0)
+	var gold_head_col: Color = Color("#FFD166") if _world3_theme else (Color(0.98, 0.80, 0.22, 1.0) if _world2_theme else Color(0.68, 0.48, 0.04, 1.0))
 	head.add_theme_color_override("font_color", gold_head_col if has_gold else default_head_col)
 	text_col.add_child(head)
 
@@ -150,7 +175,7 @@ func _build_enemy_row(edef: EnemyDef, count: int, has_gold: bool) -> HBoxContain
 		hint.text = edef.counter_hint
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		hint.add_theme_font_size_override("font_size", 9)
-		var hint_col: Color = Color(0.9569, 0.9451, 0.9176, 0.72) if _world2_theme else Color(0.28, 0.28, 0.32, 1.0)
+		var hint_col: Color = Color(0.9569, 0.9451, 0.9176, 0.72) if is_dark else Color(0.28, 0.28, 0.32, 1.0)
 		hint.add_theme_color_override("font_color", hint_col)
 		text_col.add_child(hint)
 

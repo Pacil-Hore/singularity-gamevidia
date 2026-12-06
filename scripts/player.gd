@@ -92,6 +92,16 @@ var _hit_flash_timer: float = 0.0
 var _speed_boost_mult: float = 1.0
 var _speed_boost_timer: float = 0.0
 var _is_overlapping_army: bool = false
+var _world3_inverted: bool = false
+
+
+func set_world3_inverted(enabled: bool) -> void:
+	_world3_inverted = enabled
+	var base_col: Color = Color("#F4F1EA") if _world3_inverted else Color.BLACK
+	if body != null:
+		body.modulate = base_col
+	if walk_particles != null:
+		walk_particles.color = base_col
 
 
 func _ready() -> void:
@@ -133,7 +143,7 @@ func _process(delta: float) -> void:
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer -= delta
 		if _hit_flash_timer <= 0.0 and body != null:
-			body.modulate = Color.BLACK
+			body.modulate = Color("#F4F1EA") if _world3_inverted else Color.BLACK
 	if _speed_boost_timer > 0.0:
 		_speed_boost_timer -= delta
 		if _speed_boost_timer <= 0.0:
@@ -240,7 +250,7 @@ func reset_hp() -> void:
 		max_hp = float(DataRegistry.balance.player_max_hp)
 	current_hp = max_hp
 	if body != null:
-		body.modulate = Color.BLACK
+		body.modulate = Color("#F4F1EA") if _world3_inverted else Color.BLACK
 	hp_changed.emit(current_hp, max_hp)
 
 

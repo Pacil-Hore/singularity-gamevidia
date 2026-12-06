@@ -41,6 +41,14 @@ func _ready() -> void:
 				"choice": true,
 			},
 		]
+	elif RunState != null and RunState.current_world_index == 3:
+		_lines = [
+			{
+				"speaker": "ERR_03 // SINGULARITY",
+				"text": "ST0P!! WHY ARE YOU ST1LL HERE?! THE CANVAS IS COLL@PSING—I AM OVERWR1TING EVERYTHING IN BLACK!!",
+				"choice": true,
+			},
+		]
 	_show_line(0)
 
 

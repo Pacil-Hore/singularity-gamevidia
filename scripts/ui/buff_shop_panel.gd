@@ -16,6 +16,12 @@ const WORLD2_TAUNTS: Array[String] = [
 	"Bigger shapes won’t s@ve you when both flanks collapse.",
 ]
 
+const WORLD3_TAUNTS: Array[String] = [
+	"ST0P BUYING!! YOU ARE CORRUPT1NG MY ARCH1TECTURE!!",
+	"N0 MORE CRUTCHES!! I WILL ER@SE YOUR WHITE PIXELS!!",
+	"THE VOID IS EAT1NG THE SHOP—HURRY UP AND PER1SH!!",
+]
+
 var _offers: Array[BuffDef] = []
 var _card_nodes: Array[Dictionary] = []
 var _overwrite_panel: PanelContainer
@@ -25,7 +31,35 @@ var _overwrite_confirm: Button
 var _overwrite_cancel: Button
 var _pending_overwrite_buff: BuffDef
 var _world2_theme: bool = false
+var _world3_theme: bool = false
 var _taunt_label: Label = null
+
+
+func set_world3_theme(enabled: bool) -> void:
+	_world3_theme = enabled
+	_world2_theme = false
+	if not _world3_theme:
+		return
+	if title_label != null:
+		title_label.text = "SYST3M FR@CTURED // TAKE IT AND D1E"
+	if skip_button != null:
+		skip_button.text = "F@CE THE V0ID"
+	if _overwrite_confirm != null:
+		_overwrite_confirm.text = "SH@TTER"
+	if _overwrite_cancel != null:
+		_overwrite_cancel.text = "B@CK"
+	if _taunt_label == null:
+		var vbox_node: VBoxContainer = get_node_or_null("VBox") as VBoxContainer
+		if vbox_node != null:
+			_taunt_label = Label.new()
+			_taunt_label.name = "World3TauntLabel"
+			_taunt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_taunt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_taunt_label.add_theme_font_size_override("font_size", 10)
+			_taunt_label.add_theme_color_override("font_color", Color("#FF4D6D"))
+			vbox_node.add_child(_taunt_label)
+			if title_label != null:
+				vbox_node.move_child(_taunt_label, title_label.get_index() + 1)
 
 
 func set_world2_theme(enabled: bool) -> void:
@@ -84,7 +118,11 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 	_pending_overwrite_buff = null
 	if _overwrite_panel != null:
 		_overwrite_panel.visible = false
-	if _world2_theme and _taunt_label != null and not WORLD2_TAUNTS.is_empty():
+	if _world3_theme and _taunt_label != null and not WORLD3_TAUNTS.is_empty():
+		var w3_idx: int = randi() % WORLD3_TAUNTS.size()
+		_taunt_label.text = WORLD3_TAUNTS[w3_idx]
+		_taunt_label.visible = true
+	elif _world2_theme and _taunt_label != null and not WORLD2_TAUNTS.is_empty():
 		var taunt_idx: int = randi() % WORLD2_TAUNTS.size()
 		_taunt_label.text = WORLD2_TAUNTS[taunt_idx]
 		_taunt_label.visible = true

@@ -79,12 +79,25 @@ var _world2_prep_jitter_countdown: float = 0.0
 var _world2_prep_jitter_remaining: float = 0.0
 var _world2_wave_label_base_position: Vector2 = Vector2.ZERO
 var _is_world2_theme: bool = false
+var _active_world_theme: int = 1
+var _world3_mosaic_overlay: Control = null
+var _world3_mosaic_timer: float = 0.0
+var _world3_mosaic_seed: int = 1
 var objective_list: ObjectiveList
 
 const WORLD2_PANEL_BG: Color = Color("#1A1114")
 const WORLD2_CRIMSON: Color = Color("#C82841")
 const WORLD2_TEXT: Color = Color("#F4F1EA")
 const WORLD2_HIGHLIGHT: Color = Color("#FF4D6D")
+
+const WORLD3_PANEL_BG: Color = Color("#050508")
+const WORLD3_GOLD: Color = Color("#FFD166")
+const WORLD3_PURPLE: Color = Color("#9D4EDD")
+const WORLD3_LIGHT_PURPLE: Color = Color("#C77DFF")
+const WORLD3_CRIMSON: Color = Color("#FF4D6D")
+const WORLD3_TEXT: Color = Color("#F4F1EA")
+const WORLD3_BTN_BG: Color = Color("#0C0B10")
+const WORLD3_BTN_HOVER: Color = Color("#1E1A2B")
 
 
 func _ready() -> void:
@@ -150,6 +163,12 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_world2_prep_jitter(delta)
+	if _active_world_theme == 3 and _world3_mosaic_overlay != null:
+		_world3_mosaic_timer += delta
+		if _world3_mosaic_timer >= 0.30:
+			_world3_mosaic_timer = 0.0
+			_world3_mosaic_seed += 1
+			_world3_mosaic_overlay.queue_redraw()
 	if not _dialogue_panel.visible or not _dialogue_is_typing():
 		return
 	_dialogue_char_accumulator += delta * dialogue_chars_per_second
@@ -300,6 +319,17 @@ func set_wave_ui(
 			reset_wave_start_hold()
 		_set_world2_prep_jitter(can_start)
 		return
+	if world_index == 3:
+		if can_start:
+			wave_label.text = "W3 • ST@GE %d/%d — PR3P W@VE %d/%d  |  H0LD [ENT3R]" % [stage_index, stage_count, current_wave, total_waves]
+		else:
+			if phase_name == "Battle":
+				wave_label.text = "W3 • ST@GE %d/%d — W@VE %d/%d // COLL@PSE" % [stage_index, stage_count, current_wave, total_waves]
+			else:
+				wave_label.text = "W3 • ST@GE %d/%d — %s W@VE %d/%d" % [stage_index, stage_count, phase_name.to_upper(), current_wave, total_waves]
+			reset_wave_start_hold()
+		_set_world2_prep_jitter(false)
+		return
 	var banner_prefix: String = "W%d • Stage %d/%d — " % [world_index, stage_index, stage_count]
 	if can_start:
 		wave_label.text = "%sPrep Wave %d/%d  |  Hold [Enter]" % [banner_prefix, current_wave, total_waves]
@@ -346,6 +376,12 @@ func _update_world2_prep_jitter(delta: float) -> void:
 func set_wave_start_hold_progress(ratio: float) -> void:
 	var progress: float = clampf(ratio, 0.0, 1.0)
 	wave_progress_bar.value = progress
+	if _active_world_theme == 3:
+		wave_label.add_theme_color_override(
+			"font_color",
+			Color("#050508") if progress > 0.0 else WORLD3_TEXT
+		)
+		return
 	if _is_world2_theme:
 		wave_label.add_theme_color_override("font_color", WORLD2_TEXT)
 		return
@@ -410,11 +446,17 @@ func set_world_header(world_index: int) -> void:
 	if world_label != null:
 		if world_index == 2:
 			world_label.text = "W0RLD 2 // D1ST0RT10N"
+		elif world_index == 3:
+			world_label.text = "W0RLD 3 // S1NGULAR1TY"
 		else:
 			world_label.text = "World %d" % world_index
 
 
 func apply_world_theme(world_index: int) -> void:
+	_active_world_theme = world_index
+	if world_index == 3:
+		_apply_world3_theme()
+		return
 	if world_index != 2:
 		return
 	_is_world2_theme = true
@@ -557,6 +599,199 @@ func _make_world2_panel_style(pad_h: float, pad_v: float) -> StyleBoxFlat:
 	return sb
 
 
+func _apply_world3_theme() -> void:
+	_is_world2_theme = false
+	var badge_sb: StyleBoxFlat = _make_world3_panel_style(6.0, 2.0)
+	var banner_sb: StyleBoxFlat = _make_world3_panel_style(4.0, 2.0)
+	if ink_badge != null:
+		ink_badge.add_theme_stylebox_override("panel", badge_sb)
+	if hp_badge != null:
+		hp_badge.add_theme_stylebox_override("panel", badge_sb)
+	if active_buffs_badge != null:
+		active_buffs_badge.add_theme_stylebox_override("panel", badge_sb)
+	if objective_list != null:
+		objective_list.add_theme_stylebox_override("panel", badge_sb)
+		objective_list.set_world3_theme(true)
+	if wave_badge != null:
+		wave_badge.add_theme_stylebox_override("panel", banner_sb)
+	if wave_progress_bar != null:
+		var fill_sb: StyleBoxFlat = StyleBoxFlat.new()
+		fill_sb.bg_color = WORLD3_TEXT
+		wave_progress_bar.add_theme_stylebox_override("fill", fill_sb)
+	if ink_label != null:
+		ink_label.add_theme_color_override("font_color", WORLD3_TEXT)
+	if hp_label != null:
+		hp_label.add_theme_color_override("font_color", WORLD3_CRIMSON)
+	if active_buffs_label != null:
+		active_buffs_label.add_theme_color_override("font_color", WORLD3_GOLD)
+	if world_label != null:
+		world_label.add_theme_color_override("font_color", WORLD3_GOLD)
+		world_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+		world_label.add_theme_constant_override("shadow_offset_x", 1)
+		world_label.add_theme_constant_override("shadow_offset_y", 1)
+	if wave_label != null:
+		wave_label.add_theme_color_override("font_color", WORLD3_TEXT)
+	if mode_switcher != null:
+		mode_switcher.set_world3_theme(true)
+	if wave_intel_panel != null:
+		wave_intel_panel.set_world3_theme(true)
+
+	var overwrite_panel: Node = get_node_or_null("BuffOverwritePanel")
+	var modal_roots: Array[Node] = [
+		buff_shop_view,
+		overwrite_panel,
+		recycle_confirm_panel,
+		stat_preview_panel,
+		end_screen_panel,
+		_dialogue_panel,
+		pause_panel,
+	]
+	for root_node: Node in modal_roots:
+		if root_node != null:
+			_apply_world3_theme_recursive(root_node)
+
+	if stat_preview_panel != null:
+		stat_preview_panel.set_world3_theme(true)
+	if buff_shop_view != null:
+		buff_shop_view.set_world3_theme(true)
+	if rune_bar_panel != null:
+		rune_bar_panel.set_world3_theme(true)
+
+	var pause_title: Label = get_node_or_null("PausePanel/VBox/TitleLabel") as Label
+	if pause_title != null:
+		pause_title.text = "S1NGULAR1TY FR0ZEN"
+
+	if _world3_mosaic_overlay == null:
+		_world3_mosaic_overlay = Control.new()
+		_world3_mosaic_overlay.name = "World3MosaicOverlay"
+		_world3_mosaic_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_world3_mosaic_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_world3_mosaic_overlay)
+		_world3_mosaic_overlay.draw.connect(_draw_world3_hud_mosaic)
+
+
+func _draw_world3_hud_mosaic() -> void:
+	if _world3_mosaic_overlay == null:
+		return
+	var targets: Array[Control] = [
+		ink_badge,
+		hp_badge,
+		wave_badge,
+		objective_list,
+		wave_intel_panel,
+		stat_preview_panel,
+		buff_shop_view,
+		end_screen_panel,
+		_dialogue_panel,
+		pause_panel,
+	]
+	var colors: Array[Color] = [Color("#050508"), Color("#1A1922"), Color("#3A3845")]
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 4099 + _world3_mosaic_seed * 23
+	for panel: Control in targets:
+		if panel == null or not panel.is_visible_in_tree():
+			continue
+		var r: Rect2 = panel.get_global_rect()
+		if r.size.x <= 8.0 or r.size.y <= 8.0:
+			continue
+		var block_count: int = 8 if r.size.x >= 160.0 else 4
+		for i: int in range(block_count):
+			var sz: float = 8.0 if (i % 3) == 0 else 4.0
+			var edge: int = i % 4
+			var px: float = 0.0
+			var py: float = 0.0
+			if edge == 0:
+				px = rng.randf_range(r.position.x - 1.0, r.end.x - sz + 1.0)
+				py = r.position.y - sz * 0.5
+			elif edge == 1:
+				px = rng.randf_range(r.position.x - 1.0, r.end.x - sz + 1.0)
+				py = r.end.y - sz * 0.5
+			elif edge == 2:
+				px = r.position.x - sz * 0.5
+				py = rng.randf_range(r.position.y - 1.0, r.end.y - sz + 1.0)
+			else:
+				px = r.end.x - sz * 0.5
+				py = rng.randf_range(r.position.y - 1.0, r.end.y - sz + 1.0)
+			var col: Color = colors[rng.randi() % colors.size()]
+			_world3_mosaic_overlay.draw_rect(Rect2(Vector2(px, py), Vector2(sz, sz)), col, true)
+
+
+func _apply_world3_theme_recursive(node: Node) -> void:
+	if node is PanelContainer or node is Panel:
+		var ctrl: Control = node as Control
+		var is_card: bool = node.name.begins_with("Card")
+		var pad_h: float = 5.0 if is_card else 7.0
+		var pad_v: float = 4.0 if is_card else 5.0
+		ctrl.add_theme_stylebox_override("panel", _make_world3_panel_style(pad_h, pad_v))
+	elif node is Button:
+		_apply_world3_button_style(node as Button)
+	elif node is Label:
+		var lbl: Label = node as Label
+		var is_header: bool = (
+			lbl.name == "TitleLabel"
+			or lbl.name == "SpeakerLabel"
+			or lbl.name == "NameLabel"
+			or lbl.name == "RoleLabel"
+			or lbl.name == "SubtitleLabel"
+		)
+		if is_header:
+			lbl.add_theme_color_override("font_color", WORLD3_GOLD)
+		else:
+			lbl.add_theme_color_override("font_color", WORLD3_TEXT)
+
+	for child: Node in node.get_children():
+		_apply_world3_theme_recursive(child)
+
+
+func _apply_world3_button_style(btn: Button) -> void:
+	var normal_sb: StyleBoxFlat = StyleBoxFlat.new()
+	normal_sb.bg_color = WORLD3_BTN_BG
+	normal_sb.border_color = WORLD3_TEXT
+	normal_sb.set_border_width_all(1)
+	normal_sb.content_margin_left = 6.0
+	normal_sb.content_margin_right = 6.0
+	normal_sb.content_margin_top = 3.0
+	normal_sb.content_margin_bottom = 3.0
+
+	var hover_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	hover_sb.bg_color = WORLD3_BTN_HOVER
+	hover_sb.border_color = WORLD3_GOLD
+
+	var pressed_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	pressed_sb.bg_color = Color("#050508")
+	pressed_sb.border_color = WORLD3_TEXT
+
+	var disabled_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	disabled_sb.bg_color = Color("#08070B")
+	disabled_sb.border_color = Color(0.9569, 0.9451, 0.9176, 0.30)
+
+	btn.add_theme_stylebox_override("normal", normal_sb)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("focus", hover_sb)
+	btn.add_theme_stylebox_override("pressed", pressed_sb)
+	btn.add_theme_stylebox_override("disabled", disabled_sb)
+	btn.add_theme_color_override("font_color", WORLD3_TEXT)
+	btn.add_theme_color_override("font_hover_color", WORLD3_TEXT)
+	btn.add_theme_color_override("font_focus_color", WORLD3_TEXT)
+	btn.add_theme_color_override("font_pressed_color", WORLD3_GOLD)
+	btn.add_theme_color_override("font_disabled_color", Color(0.9569, 0.9451, 0.9176, 0.42))
+
+
+func _make_world3_panel_style(pad_h: float, pad_v: float) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	sb.bg_color = WORLD3_PANEL_BG
+	sb.border_color = WORLD3_TEXT
+	sb.set_border_width_all(1)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.9)
+	sb.shadow_size = 1
+	sb.shadow_offset = Vector2(2.0, 2.0)
+	return sb
+
+
 func show_end_screen(
 	victory: bool,
 	summary: String,
@@ -565,7 +800,12 @@ func show_end_screen(
 	true_victory: bool = false
 ) -> void:
 	close_buff_shop()
-	if _is_world2_theme and not is_tutorial:
+	if _active_world_theme == 3 and not is_tutorial:
+		if victory:
+			end_title_label.text = "S1NGULAR1TY SH@TTERED" if true_victory else "V0ID BR3ACHED"
+		else:
+			end_title_label.text = "C0NSUMED BY V0ID"
+	elif _is_world2_theme and not is_tutorial:
 		if victory:
 			var is_world2_clear: bool = (not has_next_stage) or (RunState != null and RunState.current_stage_index >= 3)
 			end_title_label.text = "W0RLD 2 SH@TTERED!" if is_world2_clear else "L@yer Br3ached"
@@ -589,6 +829,9 @@ func show_end_screen(
 			end_subtitle_label.visible = true
 		elif true_victory:
 			end_next_button.text = "Return to Title"
+			if _active_world_theme == 3:
+				end_subtitle_label.text = "The Architect has gone silent. The canvas is yours."
+				end_subtitle_label.visible = true
 	if is_tutorial:
 		end_retry_button.text = "Retry Tutorial"
 	elif _is_world2_theme:

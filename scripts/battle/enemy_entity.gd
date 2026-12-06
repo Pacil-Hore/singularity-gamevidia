@@ -251,7 +251,18 @@ func _apply_def() -> void:
 
 	if name_label != null:
 		name_label.text = ("* " if is_gold else "") + enemy_def.display_name
+		if _is_world3_void_mode():
+			name_label.add_theme_color_override("font_color", Color("#FF4D6D"))
 	_update_hp_bar()
+
+
+func _is_world3_void_mode() -> bool:
+	var scene_root: Node = get_tree().current_scene if get_tree() != null else null
+	if scene_root != null and scene_root.has_method("get_effective_world_index"):
+		return int(scene_root.call("get_effective_world_index")) == 3
+	if RunState != null:
+		return RunState.current_world_index == 3
+	return false
 
 
 func _get_base_modulate() -> Color:
@@ -343,9 +354,17 @@ func _bake_enemy_texture() -> Texture2D:
 	for c: Vector2i in cells:
 		cell_set[c] = true
 
-	var fill_col := enemy_def.visual_color
-	var seam_col := fill_col.lightened(0.2)
-	var border_col := fill_col.darkened(0.55)
+	var fill_col: Color = enemy_def.visual_color
+	if _is_world3_void_mode():
+		var boosted: Color = Color(
+			clampf(fill_col.r * 1.35, 0.0, 1.0),
+			clampf(fill_col.g * 1.35, 0.0, 1.0),
+			clampf(fill_col.b * 1.35, 0.0, 1.0),
+			fill_col.a
+		)
+		fill_col = boosted.lerp(Color("#FF4D6D"), 0.45)
+	var seam_col: Color = fill_col.lightened(0.2)
+	var border_col: Color = fill_col.darkened(0.45) if _is_world3_void_mode() else fill_col.darkened(0.55)
 	border_col.a = 1.0
 
 	var center_local := Vector2(bounds.position) + Vector2(bounds.size) * 0.5

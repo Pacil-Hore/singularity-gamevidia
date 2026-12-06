@@ -76,6 +76,18 @@ var _scar_local_set: Dictionary = {}
 var recalled_current_hp: float = -1.0
 var recalled_pixel_count: int = 0
 var _reference_layer: TileMapLayer
+var _world3_dark_mode: bool = false
+
+
+func set_world3_dark_mode(enabled: bool) -> void:
+	_world3_dark_mode = enabled
+	if _world3_dark_mode:
+		idle_border_color = Color(0.96, 0.95, 0.92, 0.72)
+		active_border_color = Color("#FFFFFF")
+		idle_fill_color = Color(0.96, 0.95, 0.92, 0.05)
+		active_fill_color = Color(0.96, 0.95, 0.92, 0.14)
+		protected_fill_color = Color(1.0, 0.30, 0.42, 0.32)
+	_refresh_visuals()
 
 
 func _ready() -> void:
@@ -355,7 +367,11 @@ func _refresh_visuals() -> void:
 			else:
 				title_text = String(petak_id)
 		title_label.text = title_text
-		title_label.modulate = active_border_color if is_active else idle_border_color
+		if _world3_dark_mode:
+			title_label.add_theme_color_override("font_color", Color("#F4F1EA"))
+			title_label.modulate = Color("#FFFFFF") if is_active else Color(0.96, 0.95, 0.92, 0.82)
+		else:
+			title_label.modulate = active_border_color if is_active else idle_border_color
 	queue_redraw()
 
 
@@ -376,7 +392,8 @@ func _draw() -> void:
 			draw_line(rect.position + Vector2(ts - 4, 4), rect.position + Vector2(4, ts - 4), protected_fill_color * 1.4, 1.5)
 		else:
 			draw_rect(rect, fill_col, true)
-			draw_rect(rect, Color(0.12, 0.12, 0.15, 0.11), false, 1.0)
+			var cell_grid_col: Color = Color(0.96, 0.95, 0.92, 0.32) if _world3_dark_mode else Color(0.12, 0.12, 0.15, 0.11)
+			draw_rect(rect, cell_grid_col, false, 1.0)
 			if _scar_local_set.has(c):
 				var scar_col := Color(0.82, 0.14, 0.14, 0.85)
 				draw_rect(rect.grow(-3.0), Color(0.82, 0.14, 0.14, 0.18), true)

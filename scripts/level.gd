@@ -16,6 +16,13 @@ const WORLD2_CRIMSON: Color = Color("#C82841")
 const WORLD2_HIGHLIGHT: Color = Color("#FF4D6D")
 const WORLD2_FLOOR_TINT: Color = Color("#CFC3BE")
 
+const WORLD3_VOID_BG: Color = Color("#050508")
+const WORLD3_FLOOR_BG: Color = Color("#050508")
+const WORLD3_WHITE: Color = Color("#F4F1EA")
+const WORLD3_CRIMSON: Color = Color("#FF4D6D")
+const WORLD3_PURPLE: Color = Color("#9D4EDD")
+const WORLD3_GOLD: Color = Color("#FFD166")
+
 @export_group("Stage")
 @export var stage_def_override: StageDef
 @export_file("*.tscn") var title_screen_scene: String = "res://scenes/ui/TitleScreen.tscn"
@@ -92,6 +99,14 @@ var _world2_fx_time: float = 0.0
 var _world2_glitch_material: ShaderMaterial = null
 var _world2_glitch_countdown: float = 0.0
 var _world2_glitch_remaining: float = 0.0
+var _world3_void_layer: Node2D = null
+var _world3_monolith_visuals: Array[Dictionary] = []
+var _world3_mosaic_tiles: Array[Dictionary] = []
+var _world3_micro_particles: Array[Dictionary] = []
+var _world3_fx_time: float = 0.0
+var _world3_glitch_material: ShaderMaterial = null
+var _world3_glitch_countdown: float = 0.0
+var _world3_glitch_remaining: float = 0.0
 
 
 func _ready() -> void:
@@ -126,8 +141,11 @@ func _ready() -> void:
 
 	_connect_hud()
 	_init_petaks(active_stage)
-	if get_effective_world_index(active_stage) == 2 and (active_stage == null or not active_stage.is_tutorial):
+	var ready_world_index: int = get_effective_world_index(active_stage)
+	if ready_world_index == 2 and (active_stage == null or not active_stage.is_tutorial):
 		_build_world2_recursion_layer()
+	elif ready_world_index == 3 and (active_stage == null or not active_stage.is_tutorial):
+		_build_world3_void_layer()
 
 	if pattern_detector != null:
 		_sync_tracked_subpixel_patterns(false)
@@ -227,6 +245,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_update_start_wave_hold(delta)
 	_update_world2_effects(delta)
+	_update_world3_effects(delta)
 	if _get_effective_mode() != _last_effective_mode:
 		_sync_battle_slowdown()
 	_update_interact_prompt()
@@ -307,7 +326,9 @@ func _update_objectives() -> void:
 			items.append({"text": "Enemies left: %d" % enemies_left, "note": true})
 		hud.set_objectives(items if phase != BattleManager.Phase.VICTORY and phase != BattleManager.Phase.DEFEAT else [])
 		return
-	var is_world2: bool = get_effective_world_index() == 2
+	var effective_world: int = get_effective_world_index()
+	var is_world2: bool = effective_world == 2
+	var is_world3: bool = effective_world == 3
 	match phase:
 		BattleManager.Phase.PREP:
 			var has_army: bool = army_manager != null and not army_manager.get_all_deployed_armies().is_empty()
@@ -316,17 +337,24 @@ func _update_objectives() -> void:
 				if is_instance_valid(petak) and not petak.get_drawn_local_cells().is_empty():
 					has_drawn = true
 					break
-			items.append({"text": "Dr@w an army in a pl0t" if is_world2 else "Draw an army in a plot", "done": has_drawn})
-			items.append({"text": "Depl0y it: Ent3r in the pl0t" if is_world2 else "Deploy it: Enter in the plot", "done": has_army})
+			var draw_txt: String = "DR@W WHITE PIXELS IN THE V0ID" if is_world3 else ("Dr@w an army in a pl0t" if is_world2 else "Draw an army in a plot")
+			var deploy_txt: String = "DEPL0Y: ENT3R IN THE PL0T" if is_world3 else ("Depl0y it: Ent3r in the pl0t" if is_world2 else "Deploy it: Enter in the plot")
+			var start_txt: String = "H0LD ENT3R TO START W@VE" if is_world3 else ("H0ld Ent3r to St@rt W@ve" if is_world2 else "Hold Enter to Start Wave")
+			items.append({"text": draw_txt, "done": has_drawn})
+			items.append({"text": deploy_txt, "done": has_army})
 			if battle_manager != null:
-				items.append({"text": "H0ld Ent3r to St@rt W@ve" if is_world2 else "Hold Enter to Start Wave", "done": false})
+				items.append({"text": start_txt, "done": false})
 		BattleManager.Phase.BATTLE:
 			var left: int = battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
-			items.append({"text": ("D3feat the sw@rm (%d left)" if is_world2 else "Defeat the wave (%d left)") % left, "done": false})
-			items.append({"text": "L l@sso, T t3ther, P run3 grid" if is_world2 else "L lasso, T tether, P rune grid", "note": true})
+			var defeat_fmt: String = "ER@SE THE SW@RM (%d LEFT)" if is_world3 else ("D3feat the sw@rm (%d left)" if is_world2 else "Defeat the wave (%d left)")
+			var controls_txt: String = "L L@SSO, T T3THER, P RUN3 GRID" if is_world3 else ("L l@sso, T t3ther, P run3 grid" if is_world2 else "L lasso, T tether, P rune grid")
+			items.append({"text": defeat_fmt % left, "done": false})
+			items.append({"text": controls_txt, "note": true})
 		BattleManager.Phase.INTER_WAVE:
-			items.append({"text": "F1x or redepl0y your broken units" if is_world2 else "Fix or redeploy your armies", "note": true})
-			items.append({"text": ("H0ld Ent3r to St@rt W@ve (%d/%d)" if is_world2 else "Hold Enter to Start Wave (%d/%d)") % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
+			var fix_txt: String = "REBU1LD YOUR WHITE SHAPES" if is_world3 else ("F1x or redepl0y your broken units" if is_world2 else "Fix or redeploy your armies")
+			var next_fmt: String = "H0LD ENT3R TO START W@VE (%d/%d)" if is_world3 else ("H0ld Ent3r to St@rt W@ve (%d/%d)" if is_world2 else "Hold Enter to Start Wave (%d/%d)")
+			items.append({"text": fix_txt, "note": true})
+			items.append({"text": next_fmt % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
 	hud.set_objectives(items)
 
 
@@ -1075,6 +1103,257 @@ func _draw_world2_recursion_frame() -> void:
 	_world2_recursion_layer.draw_line(br, br + Vector2(0.0, -arm), bracket_col, 2.0)
 
 
+func _build_world3_void_layer() -> void:
+	_world2_monolith_rects.clear()
+	_world2_monolith_cells.clear()
+	_world3_monolith_visuals.clear()
+	_world3_mosaic_tiles.clear()
+	_world3_micro_particles.clear()
+	if _arena_bounds.size.x <= 64.0 or _arena_bounds.size.y <= 64.0:
+		return
+
+	var bg_rect: ColorRect = get_node_or_null("Background") as ColorRect
+	if bg_rect != null:
+		bg_rect.color = WORLD3_VOID_BG
+	if draw_layer != null:
+		draw_layer.modulate = WORLD3_WHITE
+	if splotch_particles != null:
+		splotch_particles.color = WORLD3_WHITE
+	if ambient_particles != null:
+		ambient_particles.color = Color(WORLD3_PURPLE.r, WORLD3_PURPLE.g, WORLD3_PURPLE.b, 0.72)
+	if player != null and player.has_method("set_world3_inverted"):
+		player.call("set_world3_inverted", true)
+	for petak: PetakPlot in _petaks:
+		if is_instance_valid(petak) and petak.has_method("set_world3_dark_mode"):
+			petak.set_world3_dark_mode(true)
+
+	_world3_void_layer = Node2D.new()
+	_world3_void_layer.name = "World3VoidLayer"
+	_world3_void_layer.z_index = -4
+	add_child(_world3_void_layer)
+	_world3_void_layer.draw.connect(_draw_world3_void_floor)
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 30303
+	var center: Vector2 = _arena_bounds.get_center()
+	var max_dist: float = _arena_bounds.size.length() * 0.5
+	var mosaic_count: int = 120
+	for m_idx: int in range(mosaic_count):
+		var angle: float = rng.randf_range(0.0, TAU)
+		var radial_bias: float = pow(rng.randf(), 1.65)
+		var dist: float = radial_bias * max_dist * 0.92
+		var cell_sz: float = 12.0 if (m_idx % 3) == 0 else 8.0
+		var raw_pos: Vector2 = center + Vector2(cos(angle) * dist * 1.15, sin(angle) * dist * 0.75)
+		var snapped_pos: Vector2 = Vector2(floor(raw_pos.x / cell_sz) * cell_sz, floor(raw_pos.y / cell_sz) * cell_sz)
+		var tile_rect: Rect2 = Rect2(snapped_pos, Vector2(cell_sz, cell_sz))
+		if not _arena_bounds.encloses(tile_rect):
+			continue
+		var shade_roll: int = m_idx % 4
+		var tile_col: Color = Color("#1A1922")
+		if shade_roll == 0:
+			tile_col = Color("#0C0B10")
+		elif shade_roll == 2:
+			tile_col = Color("#2C2A36")
+		elif shade_roll == 3:
+			tile_col = Color(0.96, 0.95, 0.92, 0.14)
+		_world3_mosaic_tiles.append({
+			"rect": tile_rect,
+			"color": tile_col,
+		})
+
+	var speck_count: int = 36
+	for p_idx: int in range(speck_count):
+		var px: float = rng.randf_range(_arena_bounds.position.x + 24.0, _arena_bounds.end.x - 24.0)
+		var py: float = rng.randf_range(_arena_bounds.position.y + 24.0, _arena_bounds.end.y - 24.0)
+		var is_gold: bool = (p_idx % 2) == 0
+		_world3_micro_particles.append({
+			"base": Vector2(px, py),
+			"size": 2.0 if is_gold else 1.5,
+			"color": WORLD3_GOLD if is_gold else WORLD3_PURPLE,
+			"phase": rng.randf_range(0.0, TAU),
+			"speed": rng.randf_range(0.6, 1.5),
+		})
+
+	_world3_void_layer.queue_redraw()
+	_setup_world3_glitch_overlay()
+
+	var tile_sz: float = float(GameConfig.TILE_SIZE)
+	var petaks_right_edge: float = _arena_bounds.position.x + 128.0
+	for petak: PetakPlot in _petaks:
+		if not is_instance_valid(petak):
+			continue
+		var p_rect: Rect2 = _get_petak_world_rect(petak)
+		if p_rect.end.x > petaks_right_edge:
+			petaks_right_edge = p_rect.end.x
+
+	var zone_left: float = petaks_right_edge + 64.0
+	var zone_right: float = _arena_bounds.end.x - 96.0
+	if zone_right - zone_left < tile_sz:
+		return
+
+	var mid_x: float = (zone_left + zone_right) * 0.5
+	var mid_y: float = _arena_bounds.position.y + _arena_bounds.size.y * 0.5
+	var pillar_size: Vector2 = Vector2(tile_sz, tile_sz * 2.0)
+	var row_offset: float = 84.0
+	var candidate_centers: Array[Vector2] = [
+		Vector2(mid_x, mid_y - row_offset),
+		Vector2(mid_x, mid_y + row_offset),
+	]
+	var player_pos: Vector2 = player.global_position if player != null else Vector2.ZERO
+	for raw_center: Vector2 in candidate_centers:
+		var snapped_tl: Vector2 = Vector2(
+			floor(raw_center.x / tile_sz) * tile_sz,
+			floor((raw_center.y - pillar_size.y * 0.5) / tile_sz) * tile_sz
+		)
+		var rect: Rect2 = Rect2(snapped_tl, pillar_size)
+		if _is_monolith_rect_safe(rect, player_pos):
+			_spawn_world3_monolith(rect)
+
+
+func _spawn_world3_monolith(rect: Rect2) -> void:
+	_world2_monolith_rects.append(rect)
+	var ts: float = float(GameConfig.TILE_SIZE)
+	var cols: int = maxi(1, roundi(rect.size.x / ts))
+	var rows: int = maxi(1, roundi(rect.size.y / ts))
+	for cx: int in range(cols):
+		for cy: int in range(rows):
+			var sample_world: Vector2 = rect.position + Vector2((float(cx) + 0.5) * ts, (float(cy) + 0.5) * ts)
+			var map_cell: Vector2i = draw_layer.local_to_map(draw_layer.to_local(sample_world))
+			_world2_monolith_cells[map_cell] = true
+
+	var pillar: StaticBody2D = StaticBody2D.new()
+	pillar.name = "VoidMonolith_%d" % _world2_monolith_rects.size()
+	pillar.position = rect.get_center()
+	pillar.collision_layer = 1
+	pillar.collision_mask = 0
+	pillar.z_index = 2
+
+	var col_shape: CollisionShape2D = CollisionShape2D.new()
+	var box: RectangleShape2D = RectangleShape2D.new()
+	box.size = rect.size
+	col_shape.shape = box
+	pillar.add_child(col_shape)
+
+	var half_size: Vector2 = rect.size * 0.5
+	var glow_rect: ColorRect = ColorRect.new()
+	glow_rect.position = -half_size - Vector2(6.0, 6.0)
+	glow_rect.size = rect.size + Vector2(12.0, 12.0)
+	glow_rect.color = Color(WORLD3_PURPLE.r, WORLD3_PURPLE.g, WORLD3_PURPLE.b, 0.40)
+	glow_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(glow_rect)
+
+	var outer_white: ColorRect = ColorRect.new()
+	outer_white.position = -half_size
+	outer_white.size = rect.size
+	outer_white.color = WORLD3_WHITE
+	outer_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(outer_white)
+
+	var gold_border: ColorRect = ColorRect.new()
+	gold_border.position = -half_size + Vector2(3.0, 3.0)
+	gold_border.size = rect.size - Vector2(6.0, 6.0)
+	gold_border.color = WORLD3_GOLD
+	gold_border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(gold_border)
+
+	var inner_white: ColorRect = ColorRect.new()
+	inner_white.position = -half_size + Vector2(5.0, 5.0)
+	inner_white.size = rect.size - Vector2(10.0, 10.0)
+	inner_white.color = WORLD3_WHITE
+	inner_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pillar.add_child(inner_white)
+
+	_world3_monolith_visuals.append({
+		"glow": glow_rect,
+		"trim": gold_border,
+		"phase": float(_world2_monolith_rects.size()) * 1.4,
+	})
+	_world3_void_layer.add_child(pillar)
+
+
+func _setup_world3_glitch_overlay() -> void:
+	var glitch_shader: Shader = load("res://shaders/world3_void_glitch.gdshader") as Shader
+	if glitch_shader == null:
+		return
+	var glitch_layer: CanvasLayer = CanvasLayer.new()
+	glitch_layer.name = "World3GlitchLayer"
+	glitch_layer.layer = 90
+	glitch_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(glitch_layer)
+
+	var rect: ColorRect = ColorRect.new()
+	rect.name = "VoidGlitchRect"
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world3_glitch_material = ShaderMaterial.new()
+	_world3_glitch_material.shader = glitch_shader
+	_world3_glitch_material.set_shader_parameter("vignette_strength", 0.22)
+	_world3_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+	rect.material = _world3_glitch_material
+	glitch_layer.add_child(rect)
+	_world3_glitch_countdown = randf_range(3.0, 5.0)
+
+
+func _update_world3_effects(delta: float) -> void:
+	if _world3_void_layer == null:
+		return
+	_world3_fx_time += delta
+	_world3_void_layer.queue_redraw()
+	for entry: Dictionary in _world3_monolith_visuals:
+		var glow_node: ColorRect = entry["glow"] as ColorRect
+		var phase: float = float(entry["phase"])
+		var pulse: float = 0.5 + 0.5 * sin(_world3_fx_time * 2.6 + phase)
+		if is_instance_valid(glow_node):
+			glow_node.color = Color(WORLD3_PURPLE.r, WORLD3_PURPLE.g, WORLD3_PURPLE.b, lerpf(0.22, 0.45, pulse))
+
+	if _world3_glitch_material == null:
+		return
+	if _world3_glitch_remaining > 0.0:
+		_world3_glitch_remaining -= delta
+		if _world3_glitch_remaining <= 0.0:
+			_world3_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+			_world3_glitch_countdown = randf_range(3.0, 5.0)
+		else:
+			_world3_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		return
+	_world3_glitch_countdown -= delta
+	if _world3_glitch_countdown <= 0.0:
+		_world3_glitch_remaining = 0.15
+		_world3_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		_world3_glitch_material.set_shader_parameter("glitch_intensity", 0.90)
+
+
+func _draw_world3_void_floor() -> void:
+	if _world3_void_layer == null or _arena_bounds.size.x <= 16.0 or _arena_bounds.size.y <= 16.0:
+		return
+	_world3_void_layer.draw_rect(_arena_bounds, WORLD3_FLOOR_BG, true)
+
+	for tile_entry: Dictionary in _world3_mosaic_tiles:
+		var tile_rect: Rect2 = tile_entry["rect"]
+		var tile_col: Color = tile_entry["color"]
+		_world3_void_layer.draw_rect(tile_rect, tile_col, true)
+
+	for speck: Dictionary in _world3_micro_particles:
+		var base_p: Vector2 = speck["base"]
+		var phase: float = float(speck["phase"])
+		var spd: float = float(speck["speed"])
+		var sz: float = float(speck["size"])
+		var col: Color = speck["color"]
+		var drift: Vector2 = Vector2(cos(_world3_fx_time * spd + phase) * 5.0, sin(_world3_fx_time * spd * 0.8 + phase) * 4.0)
+		var alpha: float = 0.35 + 0.55 * (0.5 + 0.5 * sin(_world3_fx_time * 2.2 + phase))
+		_world3_void_layer.draw_rect(Rect2(base_p + drift, Vector2(sz, sz)), Color(col.r, col.g, col.b, alpha), true)
+
+	var perimeter_col: Color = Color(WORLD3_WHITE.r, WORLD3_WHITE.g, WORLD3_WHITE.b, 0.72)
+	_world3_void_layer.draw_rect(_arena_bounds.grow(-8.0), perimeter_col, false, 1.5)
+
+	var center: Vector2 = _arena_bounds.get_center()
+	var outer_r: float = 42.0 + sin(_world3_fx_time * 2.0) * 2.0
+	var inner_r: float = 24.0
+	var ring_alpha: float = 0.45 + 0.30 * (0.5 + 0.5 * sin(_world3_fx_time * 2.4))
+	_world3_void_layer.draw_arc(center, outer_r, 0.0, TAU, 48, Color(WORLD3_GOLD.r, WORLD3_GOLD.g, WORLD3_GOLD.b, ring_alpha), 1.4, true)
+	_world3_void_layer.draw_arc(center, inner_r, 0.0, TAU, 36, Color(WORLD3_PURPLE.r, WORLD3_PURPLE.g, WORLD3_PURPLE.b, 0.50), 1.2, true)
+
+
 func _compute_arena_bounds() -> Rect2:
 	var used := solid_layer.get_used_rect()
 	if used.size == Vector2i.ZERO:
@@ -1579,6 +1858,23 @@ func _maybe_show_advisor_prompt(stage: StageDef) -> void:
 				prompt = {
 					"speaker": "ERR_02 // ARCHITECT",
 					"text": "Last st@ge of this layer. I’m hitting both fl@nks at once now. Bring your best shapes—I want to watch them sh@tter.",
+				}
+	elif effective_world == 3 and not stage.is_tutorial:
+		match stage.stage_index:
+			1:
+				prompt = {
+					"speaker": "ERR_03 // SINGULARITY",
+					"text": "ST0P!! WHY ARE YOU ST1LL HERE?! YOU WERE SUPP0SED TO BREAK IN LAYER TWO!! THE CANVAS IS COLL@PSING—I AM OVERWR1TING EVERYTHING IN BLACK!!",
+				}
+			2:
+				prompt = {
+					"speaker": "ERR_03 // SINGULARITY",
+					"text": "GET OUT OF MY C0RE!! EVERY WHITE PIXEL YOU DRAW IS TEAR1NG MY VOID APART!! I WILL CRUSH YOUR LITTLE SHAPES!!",
+				}
+			3:
+				prompt = {
+					"speaker": "ERR_03 // SINGULARITY",
+					"text": "N0 MORE!! THIS IS THE END OF THE GRID!! I AM UNLEASH1NG EVERYTHING—D1E IN THE DARK!!",
 				}
 	else:
 		match stage.stage_index:

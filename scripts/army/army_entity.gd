@@ -526,13 +526,13 @@ func clear_tether() -> void:
 func refresh_role_label() -> void:
 	if role_label == null:
 		return
-	var role_short := role_def.display_name.left(1).to_upper() if role_def != null and not role_def.display_name.is_empty() else "A"
+	var role_short: String = role_def.display_name.left(1).to_upper() if role_def != null and not role_def.display_name.is_empty() else "A"
 	if is_orphaned_guardian():
 		role_label.text = "%s (%d) !" % [role_short, local_cells.size()]
-		role_label.add_theme_color_override("font_color", Color(0.75, 0.2, 0.1, 1.0))
+		role_label.add_theme_color_override("font_color", Color("#FF4D6D") if _is_world3_void_mode() else Color(0.75, 0.2, 0.1, 1.0))
 	else:
 		role_label.text = "%s (%d)" % [role_short, local_cells.size()]
-		role_label.add_theme_color_override("font_color", Color(0.08, 0.08, 0.1, 1.0))
+		role_label.add_theme_color_override("font_color", Color("#F4F1EA") if _is_world3_void_mode() else Color(0.08, 0.08, 0.1, 1.0))
 
 
 func clamp_inside_arena(prev_pos: Vector2) -> void:
@@ -713,6 +713,15 @@ func restore_one_damaged_pixel() -> bool:
 	return false
 
 
+func _is_world3_void_mode() -> bool:
+	var scene_root: Node = get_tree().current_scene if get_tree() != null else null
+	if scene_root != null and scene_root.has_method("get_effective_world_index"):
+		return int(scene_root.call("get_effective_world_index")) == 3
+	if RunState != null:
+		return RunState.current_world_index == 3
+	return false
+
+
 func _get_world_power_multiplier() -> float:
 	var world_index: int = 1
 	var scene_root: Node = get_tree().current_scene if get_tree() != null else null
@@ -862,10 +871,11 @@ func _bake_shape_texture() -> Texture2D:
 	for cell: Vector2i in local_cells:
 		cell_set[cell] = true
 
-	var fill_col := role_def.visual_tint if role_def != null else Color.BLACK
-	var seam_col := fill_col.lightened(0.24)
-	var border_col := Color(0.02, 0.02, 0.03, 1.0)
-	var rivet_col := Color(0.95, 0.94, 0.89, 0.88)
+	var is_w3: bool = _is_world3_void_mode()
+	var fill_col: Color = Color("#F4F1EA") if is_w3 else (role_def.visual_tint if role_def != null else Color.BLACK)
+	var seam_col: Color = Color(0.76, 0.75, 0.72, 1.0) if is_w3 else fill_col.lightened(0.24)
+	var border_col: Color = Color("#050508") if is_w3 else Color(0.02, 0.02, 0.03, 1.0)
+	var rivet_col: Color = Color("#050508") if is_w3 else Color(0.95, 0.94, 0.89, 0.88)
 
 	var center_local := Vector2(bounds.position) + Vector2(bounds.size) * 0.5
 	var best_anchor_dist := INF
@@ -928,17 +938,19 @@ func _draw_face_overlay() -> void:
 		return
 	if _spell_outline_timer > 0.0:
 		_draw_spell_outline()
-	var cream := Color(0.96, 0.945, 0.90, 0.96)
-	var look_off := _look_dir.normalized() * 2.5
+	var is_w3: bool = _is_world3_void_mode()
+	var cream: Color = Color("#050508") if is_w3 else Color(0.96, 0.945, 0.90, 0.96)
+	var look_off: Vector2 = _look_dir.normalized() * 2.5
 	if is_guardian_role():
 		# Protective horizontal visor bar with center notch.
-		var v_pos := _face_anchor_local + look_off * 0.5
+		var v_pos: Vector2 = _face_anchor_local + look_off * 0.5
 		_face_overlay.draw_rect(Rect2(v_pos + Vector2(-8.0, -2.5), Vector2(16.0, 4.0)), cream, true)
-		_face_overlay.draw_rect(Rect2(v_pos + Vector2(-1.5, -2.5), Vector2(3.0, 2.0)), Color(0.08, 0.08, 0.1, 1.0), true)
+		var notch_col: Color = Color("#F4F1EA") if is_w3 else Color(0.08, 0.08, 0.1, 1.0)
+		_face_overlay.draw_rect(Rect2(v_pos + Vector2(-1.5, -2.5), Vector2(3.0, 2.0)), notch_col, true)
 	elif is_medic_role():
 		# Crisp Medic '+' emblem.
-		var m_pos := _face_anchor_local
-		var med_col := Color(0.76, 0.98, 0.80, 0.98)
+		var m_pos: Vector2 = _face_anchor_local
+		var med_col: Color = Color("#050508") if is_w3 else Color(0.76, 0.98, 0.80, 0.98)
 		_face_overlay.draw_rect(Rect2(m_pos + Vector2(-2.0, -6.5), Vector2(4.0, 13.0)), med_col, true)
 		_face_overlay.draw_rect(Rect2(m_pos + Vector2(-6.5, -2.0), Vector2(13.0, 4.0)), med_col, true)
 	else:

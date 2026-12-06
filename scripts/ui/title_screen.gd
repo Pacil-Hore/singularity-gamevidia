@@ -10,6 +10,7 @@ extends Control
 ## Tutorial 1-3 list stays in the scene, hidden, until it is removed.
 @export_file("*.tscn") var basics_tutorial_scene: String = "res://scenes/levels/TutorialBasics.tscn"
 
+@onready var paper_bg: ColorRect = get_node_or_null("PaperBG") as ColorRect
 @onready var backdrop_canvas: Control = get_node_or_null("BackdropCanvas") as Control
 @onready var menu_panel: PanelContainer = get_node_or_null("CenterBox/Panel") as PanelContainer
 @onready var emblem_slot: Control = get_node_or_null("CenterBox/Panel/VBox/EmblemSlot") as Control
@@ -35,6 +36,12 @@ var _world2_ink_specks: Array[Dictionary] = []
 var _world2_glitch_material: ShaderMaterial = null
 var _world2_glitch_countdown: float = 0.0
 var _world2_glitch_remaining: float = 0.0
+var _world3_mosaic_overlay: Control = null
+var _world3_mosaic_timer: float = 0.0
+var _world3_mosaic_seed: int = 1
+var _world3_glitch_material: ShaderMaterial = null
+var _world3_glitch_countdown: float = 0.0
+var _world3_glitch_remaining: float = 0.0
 
 const WORLD2_INK_BLACK: Color = Color("#111111")
 const WORLD2_PANEL_BG: Color = Color("#1A1114")
@@ -42,6 +49,15 @@ const WORLD2_CRIMSON: Color = Color("#C82841")
 const WORLD2_HIGHLIGHT: Color = Color("#FF4D6D")
 const WORLD2_HOVER_BG: Color = Color("#3A121B")
 const WORLD2_VELLUM: Color = Color("#F4F1EA")
+
+const WORLD3_VOID_BG: Color = Color("#050508")
+const WORLD3_PANEL_BG: Color = Color("#050508")
+const WORLD3_WHITE: Color = Color("#F4F1EA")
+const WORLD3_CRIMSON: Color = Color("#FF4D6D")
+const WORLD3_PURPLE: Color = Color("#9D4EDD")
+const WORLD3_GOLD: Color = Color("#FFD166")
+const WORLD3_BTN_BG: Color = Color("#0C0B10")
+const WORLD3_BTN_HOVER: Color = Color("#1E1A2B")
 
 const DRIFT_SHAPES := [
 	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
@@ -82,6 +98,16 @@ func _ready() -> void:
 			if title_label != null:
 				_world2_title_base_color = title_label.get_theme_color("font_color")
 			_world2_distortion_countdown = randf_range(1.5, 3.0)
+		elif RunState.current_world_index == 3:
+			if paper_bg != null:
+				paper_bg.material = null
+				paper_bg.color = WORLD3_VOID_BG
+			if play_button != null:
+				play_button.text = "ENTER S1NGULAR1TY [WIN: %d]" % RunState.win_count
+			if subtitle_label != null:
+				subtitle_label.text = "THE CANVAS COLLAPSES. WHITE BECOMES VOID."
+			_apply_world3_menu_theme()
+			_setup_world3_mosaic_and_glitch()
 	if quit_button != null:
 		quit_button.pressed.connect(_on_quit_pressed)
 		if OS.has_feature("web"):
@@ -99,6 +125,8 @@ func _process(delta: float) -> void:
 	if RunState != null and RunState.current_world_index == 2:
 		_update_world2_distortion(delta)
 		_update_world2_glitch_overlay(delta)
+	elif RunState != null and RunState.current_world_index == 3:
+		_update_world3_mosaic_and_glitch(delta)
 	var view_size := get_viewport_rect().size
 	if view_size.x <= 0.0 or view_size.y <= 0.0:
 		view_size = Vector2(480.0, 270.0)
@@ -234,6 +262,156 @@ func _apply_world2_menu_theme() -> void:
 		btn.add_theme_color_override("font_pressed_color", WORLD2_VELLUM)
 
 
+func _apply_world3_menu_theme() -> void:
+	if menu_panel != null:
+		var panel_style: StyleBoxFlat = StyleBoxFlat.new()
+		panel_style.content_margin_left = 14.0
+		panel_style.content_margin_top = 12.0
+		panel_style.content_margin_right = 14.0
+		panel_style.content_margin_bottom = 12.0
+		panel_style.bg_color = WORLD3_PANEL_BG
+		panel_style.set_border_width_all(1)
+		panel_style.border_color = WORLD3_WHITE
+		panel_style.shadow_color = Color(0.0, 0.0, 0.0, 0.9)
+		panel_style.shadow_size = 2
+		panel_style.shadow_offset = Vector2(4.0, 4.0)
+		menu_panel.add_theme_stylebox_override("panel", panel_style)
+
+	if title_label != null:
+		title_label.add_theme_color_override("font_color", WORLD3_WHITE)
+		title_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+		title_label.add_theme_constant_override("shadow_offset_x", 2)
+		title_label.add_theme_constant_override("shadow_offset_y", 1)
+
+	if subtitle_label != null:
+		subtitle_label.add_theme_color_override("font_color", WORLD3_GOLD)
+		subtitle_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+		subtitle_label.add_theme_constant_override("shadow_offset_x", 1)
+		subtitle_label.add_theme_constant_override("shadow_offset_y", 1)
+
+	if controls_label != null:
+		controls_label.add_theme_color_override("font_color", Color(WORLD3_WHITE.r, WORLD3_WHITE.g, WORLD3_WHITE.b, 0.72))
+
+	var buttons: Array[Button] = [play_button, tutorial_button, quit_button]
+	for btn: Button in buttons:
+		if btn == null:
+			continue
+		var btn_normal: StyleBoxFlat = StyleBoxFlat.new()
+		btn_normal.content_margin_left = 8.0
+		btn_normal.content_margin_top = 4.0
+		btn_normal.content_margin_right = 8.0
+		btn_normal.content_margin_bottom = 4.0
+		btn_normal.bg_color = WORLD3_BTN_BG
+		btn_normal.set_border_width_all(1)
+		btn_normal.border_color = WORLD3_WHITE
+		btn_normal.shadow_color = Color(0.0, 0.0, 0.0, 0.9)
+		btn_normal.shadow_size = 1
+		btn_normal.shadow_offset = Vector2(2.0, 2.0)
+
+		var btn_hover: StyleBoxFlat = btn_normal.duplicate() as StyleBoxFlat
+		btn_hover.bg_color = WORLD3_BTN_HOVER
+		btn_hover.border_color = WORLD3_GOLD
+		btn_hover.shadow_color = Color(0.0, 0.0, 0.0, 0.95)
+
+		var btn_pressed: StyleBoxFlat = btn_normal.duplicate() as StyleBoxFlat
+		btn_pressed.bg_color = WORLD3_VOID_BG
+		btn_pressed.border_color = WORLD3_WHITE
+		btn_pressed.shadow_offset = Vector2(1.0, 1.0)
+
+		btn.add_theme_stylebox_override("normal", btn_normal)
+		btn.add_theme_stylebox_override("hover", btn_hover)
+		btn.add_theme_stylebox_override("focus", btn_hover)
+		btn.add_theme_stylebox_override("pressed", btn_pressed)
+		btn.add_theme_color_override("font_color", WORLD3_WHITE)
+		btn.add_theme_color_override("font_hover_color", WORLD3_WHITE)
+		btn.add_theme_color_override("font_focus_color", WORLD3_WHITE)
+		btn.add_theme_color_override("font_pressed_color", WORLD3_GOLD)
+
+
+func _setup_world3_mosaic_and_glitch() -> void:
+	_world3_mosaic_overlay = Control.new()
+	_world3_mosaic_overlay.name = "World3MosaicOverlay"
+	_world3_mosaic_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_world3_mosaic_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_world3_mosaic_overlay)
+	_world3_mosaic_overlay.draw.connect(_draw_world3_ui_mosaic)
+
+	var glitch_shader: Shader = load("res://shaders/world3_void_glitch.gdshader") as Shader
+	if glitch_shader == null:
+		return
+	var glitch_layer: CanvasLayer = CanvasLayer.new()
+	glitch_layer.name = "World3GlitchLayer"
+	glitch_layer.layer = 90
+	glitch_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(glitch_layer)
+
+	var rect: ColorRect = ColorRect.new()
+	rect.name = "VoidGlitchRect"
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world3_glitch_material = ShaderMaterial.new()
+	_world3_glitch_material.shader = glitch_shader
+	_world3_glitch_material.set_shader_parameter("vignette_strength", 0.22)
+	_world3_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+	rect.material = _world3_glitch_material
+	glitch_layer.add_child(rect)
+	_world3_glitch_countdown = randf_range(3.0, 5.0)
+
+
+func _update_world3_mosaic_and_glitch(delta: float) -> void:
+	_world3_mosaic_timer += delta
+	if _world3_mosaic_timer >= 0.30:
+		_world3_mosaic_timer = 0.0
+		_world3_mosaic_seed += 1
+		if _world3_mosaic_overlay != null:
+			_world3_mosaic_overlay.queue_redraw()
+
+	if _world3_glitch_material == null:
+		return
+	if _world3_glitch_remaining > 0.0:
+		_world3_glitch_remaining -= delta
+		if _world3_glitch_remaining <= 0.0:
+			_world3_glitch_material.set_shader_parameter("glitch_intensity", 0.0)
+			_world3_glitch_countdown = randf_range(3.0, 5.0)
+		else:
+			_world3_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		return
+	_world3_glitch_countdown -= delta
+	if _world3_glitch_countdown <= 0.0:
+		_world3_glitch_remaining = 0.15
+		_world3_glitch_material.set_shader_parameter("glitch_seed", randf_range(0.0, 999.0))
+		_world3_glitch_material.set_shader_parameter("glitch_intensity", 0.90)
+
+
+func _draw_world3_ui_mosaic() -> void:
+	if _world3_mosaic_overlay == null or menu_panel == null or not menu_panel.visible:
+		return
+	var r: Rect2 = menu_panel.get_global_rect()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 3001 + _world3_mosaic_seed * 17
+	var colors: Array[Color] = [Color("#050508"), Color("#1A1922"), Color("#3A3845")]
+	var count: int = 18
+	for i: int in range(count):
+		var sz: float = 8.0 if (i % 3) == 0 else 4.0
+		var edge: int = i % 4
+		var px: float = 0.0
+		var py: float = 0.0
+		if edge == 0:
+			px = rng.randf_range(r.position.x - 2.0, r.end.x - sz + 2.0)
+			py = r.position.y - sz * 0.5
+		elif edge == 1:
+			px = rng.randf_range(r.position.x - 2.0, r.end.x - sz + 2.0)
+			py = r.end.y - sz * 0.5
+		elif edge == 2:
+			px = r.position.x - sz * 0.5
+			py = rng.randf_range(r.position.y - 2.0, r.end.y - sz + 2.0)
+		else:
+			px = r.end.x - sz * 0.5
+			py = rng.randf_range(r.position.y - 2.0, r.end.y - sz + 2.0)
+		var col: Color = colors[rng.randi() % colors.size()]
+		_world3_mosaic_overlay.draw_rect(Rect2(Vector2(px, py), Vector2(sz, sz)), col, true)
+
+
 func _setup_world2_glitch_overlay() -> void:
 	var glitch_shader: Shader = load("res://shaders/world2_red_glitch.gdshader") as Shader
 	if glitch_shader == null:
@@ -367,31 +545,37 @@ func _init_drifters() -> void:
 func _draw_backdrop() -> void:
 	if backdrop_canvas == null:
 		return
-	if RunState != null and RunState.current_world_index == 2:
+	var is_world3: bool = RunState != null and RunState.current_world_index == 3
+	if is_world3:
+		_draw_world3_void_backdrop()
+	elif RunState != null and RunState.current_world_index == 2:
 		_draw_world2_recursive_frames()
 	for d: Dictionary in _drifters:
 		var shape: Array = d["shape"]
 		var base_pos: Vector2 = d["pos"]
 		var phase: float = float(d["phase"])
-		var bob := sin(_anim_t * 1.8 + phase) * 3.0
+		var bob: float = sin(_anim_t * 1.8 + phase) * 3.0
 		var cs: float = float(d["cell_px"])
 		var col: Color = d["color"]
-		var draw_pos := base_pos + Vector2(0.0, bob)
+		if is_world3:
+			col = Color(WORLD3_CRIMSON.r, WORLD3_CRIMSON.g, WORLD3_CRIMSON.b, 0.72) if col.r > 0.5 else Color(WORLD3_WHITE.r, WORLD3_WHITE.g, WORLD3_WHITE.b, 0.65)
+		var draw_pos: Vector2 = base_pos + Vector2(0.0, bob)
 
 		# Soft drop shadow underneath drifting shape
-		backdrop_canvas.draw_rect(Rect2(base_pos + Vector2(-cs, cs * 1.6), Vector2(cs * 2.2, 3.0)), Color(0.06, 0.06, 0.08, 0.12), true)
+		var shadow_col: Color = Color(WORLD3_PURPLE.r, WORLD3_PURPLE.g, WORLD3_PURPLE.b, 0.18) if is_world3 else Color(0.06, 0.06, 0.08, 0.12)
+		backdrop_canvas.draw_rect(Rect2(base_pos + Vector2(-cs, cs * 1.6), Vector2(cs * 2.2, 3.0)), shadow_col, true)
 
 		for c_var in shape:
-			var c := c_var as Vector2i
-			var r := Rect2(draw_pos + Vector2(c) * cs, Vector2(cs - 0.8, cs - 0.8))
+			var c: Vector2i = c_var as Vector2i
+			var r: Rect2 = Rect2(draw_pos + Vector2(c) * cs, Vector2(cs - 0.8, cs - 0.8))
 			backdrop_canvas.draw_rect(r, col, true)
 
 		# Blinking 1-bit eyes on the first cell
-		var blink := fmod(_anim_t + phase, 4.2) < 0.14
+		var blink: bool = fmod(_anim_t + phase, 4.2) < 0.14
 		if not blink and not shape.is_empty():
-			var c0 := shape[0] as Vector2i
-			var eye_origin := draw_pos + Vector2(c0) * cs + Vector2(cs * 0.25, cs * 0.35)
-			var eye_col := Color(0.96, 0.945, 0.90, 0.95)
+			var c0: Vector2i = shape[0] as Vector2i
+			var eye_origin: Vector2 = draw_pos + Vector2(c0) * cs + Vector2(cs * 0.25, cs * 0.35)
+			var eye_col: Color = WORLD3_VOID_BG if is_world3 else Color(0.96, 0.945, 0.90, 0.95)
 			backdrop_canvas.draw_rect(Rect2(eye_origin, Vector2(1.6, 2.2)), eye_col, true)
 			backdrop_canvas.draw_rect(Rect2(eye_origin + Vector2(cs * 0.35, 0.0), Vector2(1.6, 2.2)), eye_col, true)
 	for speck_entry: Dictionary in _world2_ink_specks:
@@ -435,28 +619,82 @@ func _draw_world2_recursive_frames() -> void:
 		backdrop_canvas.draw_rect(Rect2(pos, Vector2(2.0, 2.0)), Color(col.r, col.g, col.b, 0.55), true)
 
 
+func _draw_world3_void_backdrop() -> void:
+	var view_size: Vector2 = get_viewport_rect().size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		view_size = Vector2(480.0, 270.0)
+	backdrop_canvas.draw_rect(Rect2(Vector2.ZERO, view_size), WORLD3_VOID_BG, true)
+
+	var center: Vector2 = view_size * 0.5
+	var max_radius: float = view_size.length() * 0.55
+	var ring_count: int = 5
+	for r_idx: int in range(ring_count):
+		var radius: float = 44.0 + float(r_idx) * (max_radius / float(ring_count))
+		var pulse: float = sin(_anim_t * 0.9 + float(r_idx) * 0.8) * 3.0
+		var ring_alpha: float = maxf(0.07, 0.24 - float(r_idx) * 0.035)
+		backdrop_canvas.draw_arc(
+			center,
+			radius + pulse,
+			0.0,
+			TAU,
+			48,
+			Color(WORLD3_PURPLE.r, WORLD3_PURPLE.g, WORLD3_PURPLE.b, ring_alpha),
+			1.2,
+			true
+		)
+
+	var spoke_count: int = 8
+	for s_idx: int in range(spoke_count):
+		var angle: float = _anim_t * 0.05 + float(s_idx) * (TAU / float(spoke_count))
+		var p_in: Vector2 = center + Vector2.from_angle(angle) * 48.0
+		var p_out: Vector2 = center + Vector2.from_angle(angle) * max_radius
+		backdrop_canvas.draw_line(
+			p_in,
+			p_out,
+			Color(WORLD3_PURPLE.r, WORLD3_PURPLE.g, WORLD3_PURPLE.b, 0.09),
+			1.0
+		)
+
+	var star_count: int = 28
+	for idx: int in range(star_count):
+		var orbit_r: float = 36.0 + fmod(float(idx) * 37.3, max_radius * 0.92)
+		var base_ang: float = float(idx) * 2.39996 + _anim_t * (0.04 + fmod(float(idx) * 0.013, 0.08))
+		var star_pos: Vector2 = center + Vector2(cos(base_ang) * orbit_r * 1.15, sin(base_ang) * orbit_r * 0.72)
+		var is_gold: bool = (idx % 3) != 0
+		var star_col: Color = WORLD3_GOLD if is_gold else WORLD3_CRIMSON
+		var twinkle: float = 0.45 + 0.50 * (0.5 + 0.5 * sin(_anim_t * 2.4 + float(idx)))
+		var sz: float = 2.2 if is_gold else 1.8
+		backdrop_canvas.draw_rect(
+			Rect2(star_pos, Vector2(sz, sz)),
+			Color(star_col.r, star_col.g, star_col.b, twinkle),
+			true
+		)
+
+
 func _draw_emblem() -> void:
 	if emblem_slot == null:
 		return
-	var center := emblem_slot.size * 0.5
-	var ink := Color(0.06, 0.06, 0.08, 1.0)
-	var accent := Color(0.18, 0.35, 0.65, 0.85)
-	var pulse := 1.0 + 0.14 * sin(_anim_t * 3.2)
+	var is_world3: bool = RunState != null and RunState.current_world_index == 3
+	var center: Vector2 = emblem_slot.size * 0.5
+	var ink: Color = WORLD3_GOLD if is_world3 else Color(0.06, 0.06, 0.08, 1.0)
+	var accent: Color = WORLD3_PURPLE if is_world3 else Color(0.18, 0.35, 0.65, 0.85)
+	var inner_spark: Color = WORLD3_VOID_BG if is_world3 else Color(0.97, 0.955, 0.915, 1.0)
+	var pulse: float = 1.0 + 0.14 * sin(_anim_t * 3.2)
 
 	# Orbiting dashed/segmented ring
-	var r := 15.0
-	for i in range(8):
-		var a0 := _anim_t * 0.85 + float(i) * (TAU / 8.0)
-		var a1 := a0 + (TAU / 16.0)
-		emblem_slot.draw_arc(center, r, a0, a1, 8, Color(ink.r, ink.g, ink.b, 0.45), 1.4, true)
+	var r: float = 15.0
+	for i: int in range(8):
+		var a0: float = _anim_t * 0.85 + float(i) * (TAU / 8.0)
+		var a1: float = a0 + (TAU / 16.0)
+		emblem_slot.draw_arc(center, r, a0, a1, 8, Color(ink.r, ink.g, ink.b, 0.55), 1.4, true)
 
 	# 4 orbiting primitive pixels
-	for j in range(4):
-		var oa := -_anim_t * 1.4 + float(j) * (TAU * 0.25)
-		var op := center + Vector2.from_angle(oa) * r
+	for j: int in range(4):
+		var oa: float = -_anim_t * 1.4 + float(j) * (TAU * 0.25)
+		var op: Vector2 = center + Vector2.from_angle(oa) * r
 		emblem_slot.draw_rect(Rect2(op - Vector2(2.0, 2.0), Vector2(4.0, 4.0)), accent if j == 0 else ink, true)
 
-	# Central pulsing Singularity pixel with vellum inner spark
-	var sz := 10.0 * pulse
+	# Central pulsing Singularity pixel with inner spark
+	var sz: float = 10.0 * pulse
 	emblem_slot.draw_rect(Rect2(center - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), ink, true)
-	emblem_slot.draw_rect(Rect2(center - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), Color(0.97, 0.955, 0.915, 1.0), true)
+	emblem_slot.draw_rect(Rect2(center - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), inner_spark, true)

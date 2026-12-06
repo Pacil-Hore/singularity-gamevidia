@@ -25,10 +25,24 @@ var _has_laid_out: bool = false
 var _built: bool = false
 var _slide_tween: Tween
 var _world2_theme: bool = false
+var _world3_theme: bool = false
 
 
 func set_world2_theme(enabled: bool) -> void:
 	_world2_theme = enabled
+	_world3_theme = false
+	if not _built:
+		_build_ui()
+	if _slider_panel != null:
+		_slider_panel.add_theme_stylebox_override("panel", _make_slider_panel_style())
+	if _highlight != null:
+		_highlight.add_theme_stylebox_override("panel", _make_highlight_style())
+	_update_button_colors()
+
+
+func set_world3_theme(enabled: bool) -> void:
+	_world3_theme = enabled
+	_world2_theme = false
 	if not _built:
 		_build_ui()
 	if _slider_panel != null:
@@ -192,18 +206,26 @@ func set_mode(mode_index: int, _is_slowed: bool = false) -> void:
 
 
 func _update_button_colors() -> void:
-	var inactive_col: Color = Color("#F4F1EA") if _world2_theme else INACTIVE_TEXT_COLOR
-	var hover_col: Color = Color("#FF4D6D") if _world2_theme else HOVER_TEXT_COLOR
+	var inactive_col: Color = INACTIVE_TEXT_COLOR
+	var hover_col: Color = HOVER_TEXT_COLOR
+	var active_col: Color = ACTIVE_TEXT_COLOR
+	if _world3_theme:
+		inactive_col = Color("#F4F1EA")
+		hover_col = Color("#FFD166")
+		active_col = Color("#08070C")
+	elif _world2_theme:
+		inactive_col = Color("#F4F1EA")
+		hover_col = Color("#FF4D6D")
 	for i: int in range(_buttons.size()):
 		var btn: Button = _buttons[i]
 		var is_active: bool = (i == _current_mode)
-		var color: Color = ACTIVE_TEXT_COLOR if is_active else inactive_col
-		var hover_color: Color = ACTIVE_TEXT_COLOR if is_active else hover_col
+		var color: Color = active_col if is_active else inactive_col
+		var hover_color: Color = active_col if is_active else hover_col
 		btn.add_theme_color_override("font_color", color)
 		btn.add_theme_color_override("font_focus_color", color)
 		btn.add_theme_color_override("font_hover_color", hover_color)
-		btn.add_theme_color_override("font_hover_pressed_color", ACTIVE_TEXT_COLOR)
-		btn.add_theme_color_override("font_pressed_color", ACTIVE_TEXT_COLOR)
+		btn.add_theme_color_override("font_hover_pressed_color", active_col)
+		btn.add_theme_color_override("font_pressed_color", active_col)
 
 
 func _on_buttons_sorted() -> void:
@@ -245,7 +267,14 @@ func _snap_highlight_to(target: Button) -> void:
 
 func _make_slider_panel_style() -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	if _world2_theme:
+	if _world3_theme:
+		style.bg_color = Color("#050508")
+		style.border_color = Color("#F4F1EA")
+		style.set_border_width_all(1)
+		style.shadow_color = Color(0.0, 0.0, 0.0, 0.9)
+		style.shadow_size = 1
+		style.shadow_offset = Vector2(2.0, 2.0)
+	elif _world2_theme:
 		style.bg_color = Color("#1A1114")
 		style.border_color = Color("#C82841")
 		style.set_border_width_all(2)
@@ -268,7 +297,12 @@ func _make_slider_panel_style() -> StyleBoxFlat:
 
 func _make_highlight_style() -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color("#C82841") if _world2_theme else Color(0.06, 0.06, 0.08, 1.0)
+	if _world3_theme:
+		style.bg_color = Color("#F4F1EA")
+	elif _world2_theme:
+		style.bg_color = Color("#C82841")
+	else:
+		style.bg_color = Color(0.06, 0.06, 0.08, 1.0)
 	return style
 
 
