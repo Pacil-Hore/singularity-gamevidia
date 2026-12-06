@@ -289,6 +289,17 @@ func set_wave_ui(
 ) -> void:
 	if wave_label == null:
 		return
+	if world_index == 2:
+		if can_start:
+			wave_label.text = "W2 • St@ge %d/%d — Pr3p W@ve %d/%d  |  H0ld [Ent3r]" % [stage_index, stage_count, current_wave, total_waves]
+		else:
+			if phase_name == "Battle":
+				wave_label.text = "W2 • St@ge %d/%d — W@ve %d/%d // SURV1VE" % [stage_index, stage_count, current_wave, total_waves]
+			else:
+				wave_label.text = "W2 • St@ge %d/%d — %s W@ve %d/%d" % [stage_index, stage_count, phase_name, current_wave, total_waves]
+			reset_wave_start_hold()
+		_set_world2_prep_jitter(can_start)
+		return
 	var banner_prefix: String = "W%d • Stage %d/%d — " % [world_index, stage_index, stage_count]
 	if can_start:
 		wave_label.text = "%sPrep Wave %d/%d  |  Hold [Enter]" % [banner_prefix, current_wave, total_waves]
@@ -296,7 +307,7 @@ func set_wave_ui(
 		var phase_text: String = "Wave" if phase_name == "Battle" else "%s Wave" % phase_name
 		wave_label.text = "%s%s %d/%d" % [banner_prefix, phase_text, current_wave, total_waves]
 		reset_wave_start_hold()
-	_set_world2_prep_jitter(world_index == 2 and can_start)
+	_set_world2_prep_jitter(false)
 
 
 func _set_world2_prep_jitter(enabled: bool) -> void:
@@ -397,7 +408,10 @@ func set_battle_spells_visible(is_battle: bool, cooldowns: Dictionary = {}, reco
 
 func set_world_header(world_index: int) -> void:
 	if world_label != null:
-		world_label.text = "World %d" % world_index
+		if world_index == 2:
+			world_label.text = "W0RLD 2 // D1ST0RT10N"
+		else:
+			world_label.text = "World %d" % world_index
 
 
 func apply_world_theme(world_index: int) -> void:
@@ -439,6 +453,94 @@ func apply_world_theme(world_index: int) -> void:
 	if wave_intel_panel != null:
 		wave_intel_panel.set_world2_theme(true)
 
+	var overwrite_panel: Node = get_node_or_null("BuffOverwritePanel")
+	var modal_roots: Array[Node] = [
+		buff_shop_view,
+		overwrite_panel,
+		recycle_confirm_panel,
+		stat_preview_panel,
+		end_screen_panel,
+		_dialogue_panel,
+		pause_panel,
+	]
+	for root_node: Node in modal_roots:
+		if root_node != null:
+			_apply_world2_theme_recursive(root_node)
+
+	if stat_preview_panel != null:
+		stat_preview_panel.set_world2_theme(true)
+	if buff_shop_view != null:
+		buff_shop_view.set_world2_theme(true)
+	if rune_bar_panel != null:
+		rune_bar_panel.set_world2_theme(true)
+
+	var pause_title: Label = get_node_or_null("PausePanel/VBox/TitleLabel") as Label
+	if pause_title != null:
+		pause_title.text = "FR0ZEN // PAUS3D"
+	if pause_resume_button != null:
+		pause_resume_button.text = "Resum3"
+	if pause_restart_button != null:
+		pause_restart_button.text = "R3start St@ge"
+	if pause_title_button != null:
+		pause_title_button.text = "Ab@ndon to Title"
+
+
+func _apply_world2_theme_recursive(node: Node) -> void:
+	if node is PanelContainer or node is Panel:
+		var ctrl: Control = node as Control
+		var is_card: bool = node.name.begins_with("Card")
+		var pad_h: float = 5.0 if is_card else 7.0
+		var pad_v: float = 4.0 if is_card else 5.0
+		ctrl.add_theme_stylebox_override("panel", _make_world2_panel_style(pad_h, pad_v))
+	elif node is Button:
+		_apply_world2_button_style(node as Button)
+	elif node is Label:
+		var lbl: Label = node as Label
+		var is_header: bool = (
+			lbl.name == "TitleLabel"
+			or lbl.name == "SpeakerLabel"
+			or lbl.name == "NameLabel"
+			or lbl.name == "RoleLabel"
+			or lbl.name == "SubtitleLabel"
+		)
+		lbl.add_theme_color_override("font_color", WORLD2_HIGHLIGHT if is_header else WORLD2_TEXT)
+
+	for child: Node in node.get_children():
+		_apply_world2_theme_recursive(child)
+
+
+func _apply_world2_button_style(btn: Button) -> void:
+	var normal_sb: StyleBoxFlat = StyleBoxFlat.new()
+	normal_sb.bg_color = Color("#261217")
+	normal_sb.border_color = WORLD2_CRIMSON
+	normal_sb.set_border_width_all(2)
+	normal_sb.content_margin_left = 6.0
+	normal_sb.content_margin_right = 6.0
+	normal_sb.content_margin_top = 3.0
+	normal_sb.content_margin_bottom = 3.0
+
+	var hover_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	hover_sb.bg_color = Color("#471522")
+	hover_sb.border_color = WORLD2_HIGHLIGHT
+
+	var pressed_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	pressed_sb.bg_color = Color("#14090C")
+
+	var disabled_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	disabled_sb.bg_color = Color("#181214")
+	disabled_sb.border_color = Color(0.55, 0.22, 0.28, 0.55)
+
+	btn.add_theme_stylebox_override("normal", normal_sb)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("focus", hover_sb)
+	btn.add_theme_stylebox_override("pressed", pressed_sb)
+	btn.add_theme_stylebox_override("disabled", disabled_sb)
+	btn.add_theme_color_override("font_color", WORLD2_TEXT)
+	btn.add_theme_color_override("font_hover_color", WORLD2_TEXT)
+	btn.add_theme_color_override("font_focus_color", WORLD2_TEXT)
+	btn.add_theme_color_override("font_pressed_color", WORLD2_TEXT)
+	btn.add_theme_color_override("font_disabled_color", Color(0.9569, 0.9451, 0.9176, 0.42))
+
 
 func _make_world2_panel_style(pad_h: float, pad_v: float) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -463,7 +565,14 @@ func show_end_screen(
 	true_victory: bool = false
 ) -> void:
 	close_buff_shop()
-	end_title_label.text = "TRUE VICTORY!" if true_victory else ("Victory!" if victory else "Defeat")
+	if _is_world2_theme and not is_tutorial:
+		if victory:
+			var is_world2_clear: bool = (not has_next_stage) or (RunState != null and RunState.current_stage_index >= 3)
+			end_title_label.text = "W0RLD 2 SH@TTERED!" if is_world2_clear else "L@yer Br3ached"
+		else:
+			end_title_label.text = "ER@SED"
+	else:
+		end_title_label.text = "TRUE VICTORY!" if true_victory else ("Victory!" if victory else "Defeat")
 	end_subtitle_label.visible = false
 	end_summary_label.text = summary
 	end_next_button.visible = victory and (has_next_stage or true_victory)
@@ -471,13 +580,19 @@ func show_end_screen(
 	end_tutorial_stages_button.text = "Back to Title"
 	if RunState != null and victory and not is_tutorial:
 		if RunState.current_stage_index >= 3 and RunState.current_world_index < 3:
-			end_next_button.text = "Return to Menu (Win +1)"
-			end_subtitle_label.text = "World %d Cleared!" % RunState.current_world_index
+			if _is_world2_theme:
+				end_next_button.text = "D3scend Further (Win +1)"
+				end_subtitle_label.text = "W0RLD 2 SH@TTERED!"
+			else:
+				end_next_button.text = "Return to Menu (Win +1)"
+				end_subtitle_label.text = "World %d Cleared!" % RunState.current_world_index
 			end_subtitle_label.visible = true
 		elif true_victory:
 			end_next_button.text = "Return to Title"
 	if is_tutorial:
 		end_retry_button.text = "Retry Tutorial"
+	elif _is_world2_theme:
+		end_retry_button.text = "Try Ag@in"
 	else:
 		end_retry_button.text = "Retry Stage"
 	end_screen_panel.visible = true

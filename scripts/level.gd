@@ -307,25 +307,26 @@ func _update_objectives() -> void:
 			items.append({"text": "Enemies left: %d" % enemies_left, "note": true})
 		hud.set_objectives(items if phase != BattleManager.Phase.VICTORY and phase != BattleManager.Phase.DEFEAT else [])
 		return
+	var is_world2: bool = get_effective_world_index() == 2
 	match phase:
 		BattleManager.Phase.PREP:
-			var has_army := army_manager != null and not army_manager.get_all_deployed_armies().is_empty()
-			var has_drawn := has_army
+			var has_army: bool = army_manager != null and not army_manager.get_all_deployed_armies().is_empty()
+			var has_drawn: bool = has_army
 			for petak: PetakPlot in _petaks:
 				if is_instance_valid(petak) and not petak.get_drawn_local_cells().is_empty():
 					has_drawn = true
 					break
-			items.append({"text": "Draw an army in a plot", "done": has_drawn})
-			items.append({"text": "Deploy it: Enter in the plot", "done": has_army})
+			items.append({"text": "Dr@w an army in a pl0t" if is_world2 else "Draw an army in a plot", "done": has_drawn})
+			items.append({"text": "Depl0y it: Ent3r in the pl0t" if is_world2 else "Deploy it: Enter in the plot", "done": has_army})
 			if battle_manager != null:
-				items.append({"text": "Hold Enter to Start Wave", "done": false})
+				items.append({"text": "H0ld Ent3r to St@rt W@ve" if is_world2 else "Hold Enter to Start Wave", "done": false})
 		BattleManager.Phase.BATTLE:
-			var left := battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
-			items.append({"text": "Defeat the wave (%d left)" % left, "done": false})
-			items.append({"text": "L lasso, T tether, P rune grid", "note": true})
+			var left: int = battle_manager._active_enemies.size() + battle_manager._pending_spawns.size()
+			items.append({"text": ("D3feat the sw@rm (%d left)" if is_world2 else "Defeat the wave (%d left)") % left, "done": false})
+			items.append({"text": "L l@sso, T t3ther, P run3 grid" if is_world2 else "L lasso, T tether, P rune grid", "note": true})
 		BattleManager.Phase.INTER_WAVE:
-			items.append({"text": "Fix or redeploy your armies", "note": true})
-			items.append({"text": "Hold Enter to Start Wave (%d/%d)" % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
+			items.append({"text": "F1x or redepl0y your broken units" if is_world2 else "Fix or redeploy your armies", "note": true})
+			items.append({"text": ("H0ld Ent3r to St@rt W@ve (%d/%d)" if is_world2 else "Hold Enter to Start Wave (%d/%d)") % [battle_manager.current_wave_idx + 1, battle_manager.get_total_waves()], "done": false})
 	hud.set_objectives(items)
 
 
@@ -1561,17 +1562,36 @@ func _maybe_show_advisor_prompt(stage: StageDef) -> void:
 	if RunState.seen_advisors.has(stage.id):
 		return
 	var prompt: Dictionary = {}
-	match stage.stage_index:
-		1:
-			prompt = {"speaker": "Square", "text": "Your shape IS your stats: more edge pixels boost ATK, and narrow shapes move faster."}
-		2:
-			prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink!"}
-		3:
-			prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall!"}
-		4:
-			prompt = {"speaker": "Square", "text": "Watch out for red Erasers—they chip off pixels! Recall scarred units to repair them."}
-		5:
-			prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]!"}
+	var effective_world: int = get_effective_world_index(stage)
+	if effective_world == 2 and not stage.is_tutorial:
+		match stage.stage_index:
+			1:
+				prompt = {
+					"speaker": "ERR_02 // ARCHITECT",
+					"text": "St1ll drawing pretty little squ@res? I put black m0noliths in your playground and stacked my vanguard. Try not to trip over your own t3ther.",
+				}
+			2:
+				prompt = {
+					"speaker": "ERR_02 // ARCHITECT",
+					"text": "You survived Stage 1? Ann0ying. My units are denser now—your cute tr1angles won’t cut through without slamming them into the w@lls.",
+				}
+			3:
+				prompt = {
+					"speaker": "ERR_02 // ARCHITECT",
+					"text": "Last st@ge of this layer. I’m hitting both fl@nks at once now. Bring your best shapes—I want to watch them sh@tter.",
+				}
+	else:
+		match stage.stage_index:
+			1:
+				prompt = {"speaker": "Square", "text": "Your shape IS your stats: more edge pixels boost ATK, and narrow shapes move faster."}
+			2:
+				prompt = {"speaker": "Triangle", "text": "Spot that gold shimmer? Take down Gold enemies within 15s for 2x Ink!"}
+			3:
+				prompt = {"speaker": "Circle", "text": "Unusual plot shapes call for creative patterns. Try placing a Medic behind your wall!"}
+			4:
+				prompt = {"speaker": "Square", "text": "Watch out for red Erasers—they chip off pixels! Recall scarred units to repair them."}
+			5:
+				prompt = {"speaker": "Triangle", "text": "The Core Monolith awaits. Tether a Guardian to your Striker and weave spells with [P]!"}
 	if not prompt.is_empty():
 		RunState.seen_advisors[stage.id] = true
 		hud.show_dialogue(String(prompt["speaker"]), String(prompt["text"]))

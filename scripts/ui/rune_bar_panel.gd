@@ -20,6 +20,36 @@ const SHORT_NAMES: Dictionary = {
 var _cards: Dictionary = {} # StringName (spell_id) -> Dictionary
 var _hint_label: Label
 var _built: bool = false
+var _world2_theme: bool = false
+
+
+func set_world2_theme(enabled: bool) -> void:
+	_world2_theme = enabled
+	if not _built:
+		_build_ui()
+	if _world2_theme:
+		var bar_sb: StyleBoxFlat = StyleBoxFlat.new()
+		bar_sb.content_margin_left = 6.0
+		bar_sb.content_margin_right = 6.0
+		bar_sb.content_margin_top = 3.0
+		bar_sb.content_margin_bottom = 3.0
+		bar_sb.bg_color = Color("#1A1114")
+		bar_sb.border_color = Color("#C82841")
+		bar_sb.set_border_width_all(2)
+		bar_sb.shadow_color = Color(0.05, 0.02, 0.03, 0.92)
+		bar_sb.shadow_size = 1
+		bar_sb.shadow_offset = Vector2(2.0, 2.0)
+		add_theme_stylebox_override("panel", bar_sb)
+		if _hint_label != null:
+			_hint_label.add_theme_color_override("font_color", Color("#FF4D6D"))
+		for spell_id: StringName in _cards.keys():
+			var entry: Dictionary = _cards[spell_id]
+			var card: PanelContainer = entry["card"] as PanelContainer
+			var name_lbl: Label = entry["name_lbl"] as Label
+			if card != null:
+				card.add_theme_stylebox_override("panel", _make_card_style(false, false))
+			if name_lbl != null:
+				name_lbl.add_theme_color_override("font_color", Color("#F4F1EA"))
 
 
 func _ready() -> void:
@@ -129,7 +159,20 @@ func update_state(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_
 		var on_cd := rem > 0.0
 
 		card.add_theme_stylebox_override("panel", _make_card_style(is_matched, on_cd))
-		if on_cd:
+		if _world2_theme:
+			if on_cd:
+				cd_lbl.text = "%.0fs" % ceilf(rem)
+				cd_lbl.add_theme_color_override("font_color", Color(0.85, 0.35, 0.42, 0.78))
+				name_lbl.add_theme_color_override("font_color", Color(0.9569, 0.9451, 0.9176, 0.45))
+			elif is_matched:
+				cd_lbl.text = "MATCH!"
+				cd_lbl.add_theme_color_override("font_color", Color("#FF4D6D"))
+				name_lbl.add_theme_color_override("font_color", Color("#F4F1EA"))
+			else:
+				cd_lbl.text = "Ready"
+				cd_lbl.add_theme_color_override("font_color", Color("#FF4D6D"))
+				name_lbl.add_theme_color_override("font_color", Color("#F4F1EA"))
+		elif on_cd:
 			cd_lbl.text = "%.0fs" % ceilf(rem)
 			cd_lbl.add_theme_color_override("font_color", Color(0.55, 0.28, 0.22, 1.0))
 			name_lbl.add_theme_color_override("font_color", Color(0.38, 0.38, 0.42, 1.0))
@@ -144,7 +187,7 @@ func update_state(is_battle: bool, cooldowns: Dictionary = {}, recognized_spell_
 
 
 func _make_card_style(is_matched: bool, on_cd: bool) -> StyleBoxFlat:
-	var st := StyleBoxFlat.new()
+	var st: StyleBoxFlat = StyleBoxFlat.new()
 	st.content_margin_left = 4.0
 	st.content_margin_right = 4.0
 	st.content_margin_top = 2.0
@@ -153,6 +196,17 @@ func _make_card_style(is_matched: bool, on_cd: bool) -> StyleBoxFlat:
 	st.border_width_right = 2 if is_matched else 1
 	st.border_width_top = 2 if is_matched else 1
 	st.border_width_bottom = 2 if is_matched else 1
+	if _world2_theme:
+		if is_matched:
+			st.bg_color = Color("#3A121B")
+			st.border_color = Color("#FF4D6D")
+		elif on_cd:
+			st.bg_color = Color("#120B0D")
+			st.border_color = Color(0.55, 0.18, 0.24, 0.7)
+		else:
+			st.bg_color = Color("#1A1114")
+			st.border_color = Color("#C82841")
+		return st
 	if is_matched:
 		st.bg_color = Color(0.84, 0.96, 0.86, 0.98)
 		st.border_color = Color(0.08, 0.56, 0.18, 1.0)

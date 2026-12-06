@@ -7,7 +7,14 @@ signal shop_closed
 
 @export var overwrite_panel_path: NodePath = NodePath("../BuffOverwritePanel")
 
+@onready var title_label: Label = get_node_or_null("VBox/TitleLabel") as Label
 @onready var skip_button: Button = $VBox/SkipButton
+
+const WORLD2_TAUNTS: Array[String] = [
+	"Go ahead, buy m0re Ink. You’re going to bleed it anyway.",
+	"Taking handouts from a br0ken system? Desperate.",
+	"Bigger shapes won’t s@ve you when both flanks collapse.",
+]
 
 var _offers: Array[BuffDef] = []
 var _card_nodes: Array[Dictionary] = []
@@ -17,6 +24,34 @@ var _overwrite_msg: Label
 var _overwrite_confirm: Button
 var _overwrite_cancel: Button
 var _pending_overwrite_buff: BuffDef
+var _world2_theme: bool = false
+var _taunt_label: Label = null
+
+
+func set_world2_theme(enabled: bool) -> void:
+	_world2_theme = enabled
+	if not _world2_theme:
+		return
+	if title_label != null:
+		title_label.text = "W@ve Cl3ared — P1ck Your Cr@tch"
+	if skip_button != null:
+		skip_button.text = "Sk1p (If You D@re)"
+	if _overwrite_confirm != null:
+		_overwrite_confirm.text = "C0rrupt"
+	if _overwrite_cancel != null:
+		_overwrite_cancel.text = "B@ck"
+	if _taunt_label == null:
+		var vbox_node: VBoxContainer = get_node_or_null("VBox") as VBoxContainer
+		if vbox_node != null:
+			_taunt_label = Label.new()
+			_taunt_label.name = "World2TauntLabel"
+			_taunt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_taunt_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_taunt_label.add_theme_font_size_override("font_size", 10)
+			_taunt_label.add_theme_color_override("font_color", Color("#FF4D6D"))
+			vbox_node.add_child(_taunt_label)
+			if title_label != null:
+				vbox_node.move_child(_taunt_label, title_label.get_index() + 1)
 
 
 func _ready() -> void:
@@ -49,24 +84,28 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 	_pending_overwrite_buff = null
 	if _overwrite_panel != null:
 		_overwrite_panel.visible = false
+	if _world2_theme and _taunt_label != null and not WORLD2_TAUNTS.is_empty():
+		var taunt_idx: int = randi() % WORLD2_TAUNTS.size()
+		_taunt_label.text = WORLD2_TAUNTS[taunt_idx]
+		_taunt_label.visible = true
 
-	for i in range(_card_nodes.size()):
+	for i: int in range(_card_nodes.size()):
 		var card: Dictionary = _card_nodes[i]
-		var panel := card["panel"] as PanelContainer
+		var panel: PanelContainer = card["panel"] as PanelContainer
 		if i >= _offers.size() or _offers[i] == null:
 			panel.visible = false
 			continue
 		panel.visible = true
 		var b: BuffDef = _offers[i]
-		var name_lbl := card["name"] as Label
-		var tag_lbl := card["tag"] as Label
-		var pat_slot := card.get("pattern_slot") as PatternSpriteSlot
-		var desc_lbl := card["desc"] as Label
+		var name_lbl: Label = card["name"] as Label
+		var tag_lbl: Label = card["tag"] as Label
+		var pat_slot: PatternSpriteSlot = card.get("pattern_slot") as PatternSpriteSlot
+		var desc_lbl: Label = card["desc"] as Label
 
 		if b.category == BuffDef.Category.SUBPIXEL_PATTERN:
 			name_lbl.visible = false
-			tag_lbl.text = "Subpixel Buff"
-			var pdef := DataRegistry.get_pattern(b.pattern_id) if DataRegistry != null else null
+			tag_lbl.text = "Subp1xel Hack" if _world2_theme else "Subpixel Buff"
+			var pdef: PatternDef = DataRegistry.get_pattern(b.pattern_id) if DataRegistry != null else null
 			if pat_slot != null:
 				pat_slot.setup(pdef, 18.0)
 				pat_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -75,18 +114,18 @@ func open_offers(offers: Array[BuffDef], current_ink: int) -> void:
 			name_lbl.visible = true
 			name_lbl.text = b.display_name
 			if b.category == BuffDef.Category.PETAK_EXPANSION:
-				tag_lbl.text = "Plot Expansion"
+				tag_lbl.text = "Pl0t Fractur3" if _world2_theme else "Plot Expansion"
 			elif b.category == BuffDef.Category.MULTI_WAVE and b.duration_waves > 0:
-				tag_lbl.text = "Timed Buff (%dw)" % b.duration_waves
+				tag_lbl.text = ("T1med Gl1tch (%dw)" if _world2_theme else "Timed Buff (%dw)") % b.duration_waves
 			else:
-				tag_lbl.text = "Global Buff"
+				tag_lbl.text = "Gl0bal C0rruption" if _world2_theme else "Global Buff"
 			if pat_slot != null:
 				pat_slot.clear()
 				pat_slot.visible = false
 			desc_lbl.text = b.description
 
-		var btn := card["buy"] as Button
-		btn.text = "Buy (%d Ink)" % b.cost_ink
+		var btn: Button = card["buy"] as Button
+		btn.text = ("St3al (%d Ink)" if _world2_theme else "Buy (%d Ink)") % b.cost_ink
 		btn.disabled = current_ink < b.cost_ink
 
 	visible = true
@@ -97,10 +136,11 @@ func show_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 		return
 	_pending_overwrite_buff = new_buff
 	if _overwrite_slot != null:
-		var pdef := DataRegistry.get_pattern(new_buff.pattern_id) if DataRegistry != null else null
+		var pdef: PatternDef = DataRegistry.get_pattern(new_buff.pattern_id) if DataRegistry != null else null
 		_overwrite_slot.setup(pdef, 18.0)
 		_overwrite_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_overwrite_msg.text = "Replace your current buff for this pattern (%d Ink)?" % new_buff.cost_ink
+	var prompt_fmt: String = "Overwr1te your current p@ttern (%d Ink)?" if _world2_theme else "Replace your current buff for this pattern (%d Ink)?"
+	_overwrite_msg.text = prompt_fmt % new_buff.cost_ink
 	visible = false
 	_overwrite_panel.visible = true
 

@@ -33,6 +33,14 @@ func _ready() -> void:
 	no_button.pressed.connect(_on_no_pressed)
 	skip_button.pressed.connect(_finish_intro)
 	cosmic_canvas.draw.connect(_draw_cosmos)
+	if RunState != null and RunState.current_world_index == 2:
+		_lines = [
+			{
+				"speaker": "ERR_02 // ARCHITECT",
+				"text": "One fluke v1ctory and you th1nk you broke the cycle? Cute. Welcome to the r3cursive layer—let’s see how your little p1xels handle real pr3ssure.",
+				"choice": true,
+			},
+		]
 	_show_line(0)
 
 
