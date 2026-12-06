@@ -22,6 +22,9 @@ var _min_interval_msec: Dictionary = {}  # StringName -> int (per-sound override
 var _voices: Array[AudioStreamPlayer] = []
 var _next_voice: int = 0
 var _balance: GameBalance
+var _battle_slowdown_filter: AudioEffectLowPassFilter
+var _battle_slowdown_tween: Tween
+var _battle_slowdown_audio_active := false
 
 
 func _ready() -> void:
@@ -29,6 +32,7 @@ func _ready() -> void:
 	_balance = DataRegistry.balance if DataRegistry.balance != null else GameBalance.new()
 	_ensure_bus(SFX_BUS, _balance.sfx_bus_volume_db)
 	_ensure_bus(MUSIC_BUS, _balance.music_bus_volume_db)
+	_setup_battle_slowdown_filter()
 	for i in maxi(1, _balance.sfx_voice_count):
 		var p := AudioStreamPlayer.new()
 		p.bus = SFX_BUS
@@ -50,6 +54,34 @@ func _ready() -> void:
 		print("[Audio] placeholder SFX: ", ", ".join(placeholders))
 	_connect_events()
 	EventBus.sfx_requested.connect(play_sfx)
+
+
+func _setup_battle_slowdown_filter() -> void:
+	var music_bus_index := AudioServer.get_bus_index(MUSIC_BUS)
+	if music_bus_index < 0:
+		return
+	for effect_index in AudioServer.get_bus_effect_count(music_bus_index):
+		var existing := AudioServer.get_bus_effect(music_bus_index, effect_index) as AudioEffectLowPassFilter
+		if existing != null:
+			_battle_slowdown_filter = existing
+			break
+	if _battle_slowdown_filter == null:
+		_battle_slowdown_filter = AudioEffectLowPassFilter.new()
+		AudioServer.add_bus_effect(music_bus_index, _battle_slowdown_filter, 0)
+	_battle_slowdown_filter.cutoff_hz = 20000.0
+	_battle_slowdown_filter.resonance = 0.7
+
+
+func set_battle_slowdown_audio(active: bool) -> void:
+	if _battle_slowdown_filter == null or active == _battle_slowdown_audio_active:
+		return
+	_battle_slowdown_audio_active = active
+	if _battle_slowdown_tween != null and _battle_slowdown_tween.is_valid():
+		_battle_slowdown_tween.kill()
+	_battle_slowdown_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	var cutoff := 2600.0 if active else 20000.0
+	_battle_slowdown_tween.tween_property(_battle_slowdown_filter, "cutoff_hz", cutoff, 0.22)
+	_battle_slowdown_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 
 ## Gameplay signals -> SfxDef ids (sounds without a signal use sfx_requested).

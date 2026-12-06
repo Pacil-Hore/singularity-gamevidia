@@ -11,6 +11,12 @@ const PetakPlotScene := preload("res://scenes/world/PetakPlot.tscn")
 const STAGES_PER_WORLD: int = 3
 const START_WAVE_HOLD_DURATION: float = 0.75
 const WORLD2_STAGE1_BONUS_INK: int = 8
+const WORLD1_PREP_MUSIC_PATH := "res://assets/music/I've Got Your Back! (Intro).ogg"
+const WORLD1_BATTLE_MUSIC_PATH := "res://assets/music/I've Got Your Back! (Main Loop).ogg"
+const WORLD2_BATTLE_MUSIC_PATH := "res://assets/music/Battle Mage.ogg"
+const WORLD3_BATTLE_MUSIC_PATH := "res://assets/music/HaroldParanormalInstigatorTheme_Loopable.ogg"
+const GAME_OVER_MUSIC_PATH := "res://assets/music/To Suffer a Loss (Game Over).ogg"
+const VICTORY_MUSIC_PATH := "res://assets/music/Victorious.ogg"
 const WORLD2_INK_BLACK: Color = Color("#111111")
 const WORLD2_CRIMSON: Color = Color("#C82841")
 const WORLD2_HIGHLIGHT: Color = Color("#FF4D6D")
@@ -26,6 +32,12 @@ const COLOSSUS_JAM_DURATION: float = 7.0
 const COLOSSUS_JAM_COOLDOWN: float = 5.0
 const COLOSSUS_PURGE_DURATION: float = 1.2
 const COLOSSUS_PURGE_INK_REWARD: int = 2
+
+const WORLD3_OUTRO_LINES: Array[Dictionary] = [
+	{"speaker": "SINGULARITY // CORE", "text": "N0... N0!! MY C0RE IS FR@CTURING—THE MOSAIC IS DISS0LVING!!"},
+	{"speaker": "SINGULARITY // CORE", "text": "YOU DREW ORDER OUT OF NOTHING... EVEN IN THE DARK..."},
+	{"speaker": "CANVAS RESTORED", "text": "The void collapses back into pure white paper. The Singularity is broken."},
+]
 
 @export_group("Stage")
 @export var stage_def_override: StageDef
@@ -83,6 +95,11 @@ var _known_patterns_by_petak: Dictionary = {}
 var _suppress_pop_for_petak: Dictionary = {}
 var _terrain_cells: Dictionary = {}
 var _spell_ink_spent: int = 0
+var _world_music_players: Array[AudioStreamPlayer] = []
+var _world_music_tweens: Array = [null, null]
+var _world_music_streams: Dictionary = {}
+var _active_world_music_index: int = -1
+var _active_world_music_path: String = ""
 var _last_effective_mode: Mode = Mode.WALK
 var _mouse_rune_painting: int = -1
 var _mouse_rune_last_cell: Vector2i = Vector2i.ZERO
@@ -1562,6 +1579,8 @@ func _sync_battle_slowdown() -> void:
 		battle_manager.set_battle_time_scale(slow_scale if slowed else 1.0)
 	if arena_effects != null:
 		arena_effects.set_slowmo_visual(slowed)
+	if AudioManager != null:
+		AudioManager.set_battle_slowdown_audio(slowed)
 	if hud != null:
 		hud.set_mode(effective_mode, slowed)
 
@@ -1761,7 +1780,113 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 	_refresh_stat_preview()
 
 
+func _get_world_music_path(phase: BattleManager.Phase) -> String:
+	if phase == BattleManager.Phase.DEFEAT:
+		return GAME_OVER_MUSIC_PATH
+	if phase == BattleManager.Phase.VICTORY:
+		return VICTORY_MUSIC_PATH
+	var stage := _resolve_active_stage()
+	if stage == null:
+		return ""
+	if stage.is_tutorial:
+		match phase:
+			BattleManager.Phase.PREP, BattleManager.Phase.INTER_WAVE:
+				return WORLD1_PREP_MUSIC_PATH
+			BattleManager.Phase.BATTLE:
+				return WORLD1_BATTLE_MUSIC_PATH
+		return ""
+	match get_effective_world_index(stage):
+		1:
+			match phase:
+				BattleManager.Phase.PREP, BattleManager.Phase.INTER_WAVE:
+					return WORLD1_PREP_MUSIC_PATH
+				BattleManager.Phase.BATTLE:
+					return WORLD1_BATTLE_MUSIC_PATH
+		2:
+			return WORLD2_BATTLE_MUSIC_PATH
+		3:
+			return WORLD3_BATTLE_MUSIC_PATH
+	return ""
+
+
+func dev_show_world3_outro() -> void:
+	if hud == null:
+		return
+	hud.show_dialogue_sequence(WORLD3_OUTRO_LINES.duplicate(true))
+
+
+func _sync_stage_music(phase: BattleManager.Phase) -> void:
+	var target_path := _get_world_music_path(phase)
+	if target_path.is_empty():
+		if _active_world_music_index >= 0:
+			_fade_world_music_out(_active_world_music_index)
+		_active_world_music_index = -1
+		_active_world_music_path = ""
+		return
+	if target_path == _active_world_music_path and _active_world_music_index >= 0:
+		return
+
+	var stream := _world_music_streams.get(target_path) as AudioStreamOggVorbis
+	if stream == null:
+		stream = load(target_path) as AudioStreamOggVorbis
+		if stream == null:
+			push_warning("Could not load stage music: %s" % target_path)
+			return
+		stream.loop = target_path != GAME_OVER_MUSIC_PATH and target_path != VICTORY_MUSIC_PATH
+		_world_music_streams[target_path] = stream
+
+	_ensure_world_music_players()
+	var previous_index := _active_world_music_index
+	var next_index := 0 if previous_index != 0 else 1
+	if previous_index < 0 and _world_music_players[0].playing:
+		next_index = 1
+	var next_player := _world_music_players[next_index]
+	_cancel_world_music_tween(next_index)
+	next_player.stream = stream
+	next_player.volume_db = -32.0
+	next_player.play()
+	_active_world_music_index = next_index
+	_active_world_music_path = target_path
+	var fade_in := create_tween()
+	fade_in.tween_property(next_player, "volume_db", 0.0, 0.55)
+	_world_music_tweens[next_index] = fade_in
+	if previous_index >= 0 and previous_index != next_index:
+		_fade_world_music_out(previous_index)
+
+
+func _ensure_world_music_players() -> void:
+	while _world_music_players.size() < 2:
+		var player := AudioStreamPlayer.new()
+		player.name = "WorldMusic%d" % (_world_music_players.size() + 1)
+		player.process_mode = Node.PROCESS_MODE_ALWAYS
+		player.bus = &"Music"
+		player.volume_db = -32.0
+		add_child(player)
+		_world_music_players.append(player)
+
+
+func _cancel_world_music_tween(index: int) -> void:
+	var tween := _world_music_tweens[index] as Tween
+	if tween != null and tween.is_valid():
+		tween.kill()
+	_world_music_tweens[index] = null
+
+
+func _fade_world_music_out(index: int) -> void:
+	if index < 0 or index >= _world_music_players.size():
+		return
+	var player := _world_music_players[index]
+	if not player.playing:
+		return
+	_cancel_world_music_tween(index)
+	var fade_out := create_tween()
+	fade_out.tween_property(player, "volume_db", -32.0, 0.45)
+	fade_out.tween_callback(func() -> void: player.stop())
+	_world_music_tweens[index] = fade_out
+
+
 func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
+	_sync_stage_music(new_phase)
 	_inspected_army = null
 	_refresh_stat_preview()
 	_sync_wave_hud()
@@ -1831,13 +1956,8 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 				fade_tw.set_parallel(true)
 				fade_tw.tween_property(_world3_glitch_material, "shader_parameter/glitch_intensity", 0.0, 0.5)
 				fade_tw.tween_property(_world3_glitch_material, "shader_parameter/vignette_strength", 0.0, 0.9)
-			var outro_lines: Array = [
-				{"speaker": "SINGULARITY // CORE", "text": "N0... N0!! MY C0RE IS FR@CTURING—THE MOSAIC IS DISS0LVING!!"},
-				{"speaker": "SINGULARITY // CORE", "text": "YOU DREW ORDER OUT OF NOTHING... EVEN IN THE DARK..."},
-				{"speaker": "CANVAS RESTORED", "text": "The void collapses back into pure white paper. The Singularity is broken."},
-			]
 			var true_summary: String = "ALL 3 WORLDS CONQUERED\nThe Distortion and Singularity are broken.\n" + summary
-			hud.show_dialogue_sequence(outro_lines, func() -> void:
+			hud.show_dialogue_sequence(WORLD3_OUTRO_LINES, func() -> void:
 				hud.show_end_screen(true, true_summary, false, false, true_victory)
 			)
 		else:

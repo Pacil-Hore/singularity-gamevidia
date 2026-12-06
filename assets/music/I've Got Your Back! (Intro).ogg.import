@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://q2tydw50tdu3"
+path="res://.godot/imported/I've Got Your Back! (Intro).ogg-516db948acf300db2a61b94202b83710.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/music/I've Got Your Back! (Intro).ogg"
+dest_files=["res://.godot/imported/I've Got Your Back! (Intro).ogg-516db948acf300db2a61b94202b83710.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
