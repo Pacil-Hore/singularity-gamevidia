@@ -1,12 +1,17 @@
 # Builds the Godot Web export on every push to main and every pull request,
-# then (if Netlify secrets are set) deploys it so it can be playtested in a browser:
-#   - pull request -> preview at https://pr-<number>--<site>.netlify.app (link posted on the PR)
-#   - push to main -> production site
-# The build is also uploaded as a workflow artifact (download, unzip, serve with any static server).
+# then (if Vercel is configured) deploys it so it can be playtested in a browser:
+#   - push to main (a merged PR) -> Vercel production URL
+#   - pull request / other runs  -> build only; download the artifact to test locally
+# The build is always uploaded as a workflow artifact (download, unzip, serve with any static server).
 #
-# One-time setup (repo Settings -> Secrets and variables -> Actions):
-#   NETLIFY_AUTH_TOKEN  Netlify personal access token
-#   NETLIFY_SITE_ID     Site ID of an (empty) Netlify site created for this game
+# One-time setup:
+#   1. Create a Vercel project (Framework Preset: Other) WITHOUT connecting the Git repo,
+#      so Vercel does not deploy every push/PR on its own (Hobby: 100 GB transfer/month).
+#      Easiest: run `npx vercel link` once in an empty folder and read .vercel/project.json.
+#   2. Repo Settings -> Secrets and variables -> Actions -> Secrets:
+#        VERCEL_TOKEN       Vercel access token (vercel.com -> Account Settings -> Tokens)
+#        VERCEL_ORG_ID      "orgId" from .vercel/project.json
+#        VERCEL_PROJECT_ID  "projectId" from .vercel/project.json
 # Without these secrets the build still runs and uploads the artifact; deploy is skipped.
 name: Web build
 
@@ -22,7 +27,6 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: write
 
 env:
   GODOT_VERSION: "4.7.2"
@@ -80,62 +84,33 @@ jobs:
           path: build/web
           retention-days: 14
 
-      - name: Check Netlify secrets
-        id: netlify
+      - name: Check Vercel settings
+        id: vercel
         env:
-          TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          SITE: ${{ secrets.NETLIFY_SITE_ID }}
+          TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          ORG: ${{ secrets.VERCEL_ORG_ID }}
+          PROJECT: ${{ secrets.VERCEL_PROJECT_ID }}
+          IS_MAIN_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
-          if [ -n "$TOKEN" ] && [ -n "$SITE" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
+          if [ -z "$TOKEN" ] || [ -z "$ORG" ] || [ -z "$PROJECT" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::NETLIFY_AUTH_TOKEN / NETLIFY_SITE_ID not set: skipping browser deploy (artifact still uploaded)."
+            echo "::notice::VERCEL_TOKEN / VERCEL_ORG_ID / VERCEL_PROJECT_ID not set: skipping Vercel deploy (artifact still uploaded)."
+          elif [ "$IS_MAIN_PUSH" != "true" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Only pushes to main are deployed to Vercel. Download the artifact to playtest this build."
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Deploy to Netlify
-        id: deploy
-        if: steps.netlify.outputs.enabled == 'true'
+      - name: Deploy to Vercel
+        if: steps.vercel.outputs.enabled == 'true'
         env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-          IS_PR: ${{ github.event_name == 'pull_request' }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
           set -euo pipefail
-          if [ "$IS_PR" = "true" ]; then
-            ARGS="--alias pr-${PR_NUMBER}"
-          elif [ "$IS_MAIN" = "true" ]; then
-            ARGS="--prod"
-          else
-            ARGS="--alias ${GITHUB_REF_NAME//[^a-zA-Z0-9-]/-}"
-          fi
-          npx --yes netlify-cli deploy --dir build/web --site "$NETLIFY_SITE_ID" \
-            --message "${GITHUB_SHA::7} ${GITHUB_REF_NAME}" $ARGS --json > deploy.json
-          if [ "$IS_MAIN" = "true" ] && [ "$IS_PR" != "true" ]; then
-            URL=$(jq -r '.url' deploy.json)
-          else
-            URL=$(jq -r '.deploy_url' deploy.json)
-          fi
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
-          echo "### Play in browser: $URL" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Comment playtest link on PR
-        if: steps.deploy.outputs.url != '' && github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        env:
-          PLAY_URL: ${{ steps.deploy.outputs.url }}
-        with:
-          script: |
-            const marker = '<!-- web-build-playtest -->';
-            const body = `${marker}\n🎮 **Playtest this PR in the browser:** ${process.env.PLAY_URL}\n\nBuilt from ${context.sha.slice(0, 7)}.`;
-            const { owner, repo } = context.repo;
-            const issue_number = context.issue.number;
-            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-            const old = comments.find(c => c.body && c.body.includes(marker));
-            if (old) {
-              await github.rest.issues.updateComment({ owner, repo, comment_id: old.id, body });
-            } else {
-              await github.rest.issues.createComment({ owner, repo, issue_number, body });
-            }
+          du -sh build/web
+          URL=$(npx --yes vercel@latest deploy build/web --prod --yes --token "$VERCEL_TOKEN")
+          echo "### Play in browser: ${URL}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Deployed ${GITHUB_SHA::7} to Vercel production." >> "$GITHUB_STEP_SUMMARY"
