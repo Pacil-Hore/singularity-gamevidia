@@ -13,6 +13,8 @@ const START_WAVE_HOLD_DURATION: float = 0.75
 const WORLD2_STAGE1_BONUS_INK: int = 8
 const WORLD1_PREP_MUSIC_PATH := "res://assets/music/I've Got Your Back! (Intro).ogg"
 const WORLD1_BATTLE_MUSIC_PATH := "res://assets/music/I've Got Your Back! (Main Loop).ogg"
+const WORLD1_MUSIC_VOLUME_DB := -6.0
+const TUTORIAL_MUSIC_PATH := "res://assets/music/Origins.ogg"
 const WORLD2_BATTLE_MUSIC_PATH := "res://assets/music/Battle Mage.ogg"
 const WORLD3_BATTLE_MUSIC_PATH := "res://assets/music/HaroldParanormalInstigatorTheme_Loopable.ogg"
 const GAME_OVER_MUSIC_PATH := "res://assets/music/To Suffer a Loss (Game Over).ogg"
@@ -1793,19 +1795,14 @@ func _on_army_recycle_confirmed(army: ArmyEntity) -> void:
 
 
 func _get_world_music_path(phase: BattleManager.Phase) -> String:
+	var stage := _resolve_active_stage()
+	if stage != null and stage.is_tutorial:
+		return TUTORIAL_MUSIC_PATH
 	if phase == BattleManager.Phase.DEFEAT:
 		return GAME_OVER_MUSIC_PATH
 	if phase == BattleManager.Phase.VICTORY:
 		return VICTORY_MUSIC_PATH
-	var stage := _resolve_active_stage()
 	if stage == null:
-		return ""
-	if stage.is_tutorial:
-		match phase:
-			BattleManager.Phase.PREP, BattleManager.Phase.INTER_WAVE:
-				return WORLD1_PREP_MUSIC_PATH
-			BattleManager.Phase.BATTLE:
-				return WORLD1_BATTLE_MUSIC_PATH
 		return ""
 	match get_effective_world_index(stage):
 		1:
@@ -1829,6 +1826,14 @@ func dev_show_world3_outro() -> void:
 
 func _sync_stage_music(phase: BattleManager.Phase) -> void:
 	var target_path := _get_world_music_path(phase)
+	if target_path == TUTORIAL_MUSIC_PATH:
+		if AudioManager != null:
+			AudioManager.play_persistent_music(TUTORIAL_MUSIC_PATH)
+		_active_world_music_index = -1
+		_active_world_music_path = target_path
+		return
+	if AudioManager != null:
+		AudioManager.stop_persistent_music()
 	if target_path.is_empty():
 		if _active_world_music_index >= 0:
 			_fade_world_music_out(_active_world_music_index)
@@ -1860,7 +1865,8 @@ func _sync_stage_music(phase: BattleManager.Phase) -> void:
 	_active_world_music_index = next_index
 	_active_world_music_path = target_path
 	var fade_in := create_tween()
-	fade_in.tween_property(next_player, "volume_db", 0.0, 0.55)
+	var target_volume_db := WORLD1_MUSIC_VOLUME_DB if target_path in [WORLD1_PREP_MUSIC_PATH, WORLD1_BATTLE_MUSIC_PATH] else 0.0
+	fade_in.tween_property(next_player, "volume_db", target_volume_db, 0.55)
 	_world_music_tweens[next_index] = fade_in
 	if previous_index >= 0 and previous_index != next_index:
 		_fade_world_music_out(previous_index)

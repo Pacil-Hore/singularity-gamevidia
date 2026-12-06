@@ -130,6 +130,11 @@ func _setup_title_music() -> void:
 		music_path = "res://assets/music/Spider's Grotto.ogg"
 	elif RunState != null and RunState.current_world_index == 3:
 		music_path = "res://assets/music/Altered Paths.ogg"
+	if music_path == "res://assets/music/Origins.ogg" and AudioManager != null:
+		AudioManager.play_persistent_music(music_path)
+		return
+	if AudioManager != null:
+		AudioManager.stop_persistent_music()
 	var music := load(music_path) as AudioStreamOggVorbis
 	if music == null:
 		push_warning("Title screen music could not be loaded: %s" % music_path)

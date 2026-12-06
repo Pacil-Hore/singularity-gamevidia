@@ -389,6 +389,7 @@ func _try_step(dir: Vector2i) -> bool:
 	walk_emit_timer = step_time
 
 	_trigger_move_kick(dir)
+	EventBus.sfx_requested.emit(&"player_step")
 	stepped_onto.emit(target_cell)
 	refresh_tile_visual()
 	return true

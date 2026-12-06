@@ -56,6 +56,7 @@ signal dialogue_requested(speaker: String, lines: PackedStringArray, on_finished
 signal status_toast_requested(world_pos: Vector2, text: String)
 @warning_ignore("unused_signal")
 signal sfx_requested(event_id: StringName)
+signal sfx_requested_unthrottled(event_id: StringName)
 
 var log_to_console: bool = false
 var recent_events: Array[String] = []

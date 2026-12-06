@@ -387,6 +387,8 @@ func _perform_medic_heal_pulse() -> void:
 			continue
 		if global_position.distance_to(ally.global_position) <= radius:
 			ally.heal(heal_amount)
+			if EventBus != null:
+				EventBus.sfx_requested_unthrottled.emit(&"medic_heal")
 			healed_any = true
 
 	for node in get_tree().get_nodes_in_group("player"):

@@ -56,6 +56,8 @@ func _ready() -> void:
 
 
 func _setup_intro_music() -> void:
+	if AudioManager != null:
+		AudioManager.stop_persistent_music()
 	var music := load("res://assets/music/Temple of Tomb.ogg") as AudioStreamOggVorbis
 	if music == null:
 		push_warning("Intro music could not be loaded: Temple of Tomb.ogg")
