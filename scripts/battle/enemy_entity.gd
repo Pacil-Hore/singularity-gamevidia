@@ -21,6 +21,7 @@ signal damaged(enemy: EnemyEntity, amount: float)
 
 var enemy_def: EnemyDef
 var is_gold: bool = false
+var hp_multiplier: float = 1.0
 var max_hp: float = 20.0
 var current_hp: float = 20.0
 var time_scale_multiplier: float = 1.0
@@ -51,9 +52,10 @@ func _ready() -> void:
 		_apply_def()
 
 
-func setup(p_def: EnemyDef, p_gold: bool = false) -> void:
+func setup(p_def: EnemyDef, p_gold: bool = false, p_hp_multiplier: float = 1.0) -> void:
 	enemy_def = p_def
 	is_gold = p_gold and (p_def == null or p_def.is_gold_variant_allowed)
+	hp_multiplier = maxf(0.1, p_hp_multiplier)
 	if is_node_ready():
 		_apply_def()
 
@@ -232,7 +234,7 @@ func _find_best_target() -> Node2D:
 
 
 func _apply_def() -> void:
-	max_hp = enemy_def.max_hp
+	max_hp = enemy_def.max_hp * hp_multiplier
 	current_hp = max_hp
 	var tex := _bake_enemy_texture()
 	if visual != null:
