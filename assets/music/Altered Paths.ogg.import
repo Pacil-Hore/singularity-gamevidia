@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://if48sovtctrh"
+path="res://.godot/imported/Altered Paths.ogg-27a60cbba3bfff07b3cf9b6dd70c8dc1.oggvorbisstr"
+
+[deps]
+
+source_file="res://assets/music/Altered Paths.ogg"
+dest_files=["res://.godot/imported/Altered Paths.ogg-27a60cbba3bfff07b3cf9b6dd70c8dc1.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

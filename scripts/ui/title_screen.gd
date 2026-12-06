@@ -44,6 +44,7 @@ var _world3_title_base_captured: bool = false
 var _world3_glitch_material: ShaderMaterial = null
 var _world3_glitch_countdown: float = 0.0
 var _world3_glitch_remaining: float = 0.0
+var _title_music_player: AudioStreamPlayer
 
 const WORLD2_INK_BLACK: Color = Color("#111111")
 const WORLD2_PANEL_BG: Color = Color("#1A1114")
@@ -74,6 +75,7 @@ var _anim_t: float = 0.0
 
 
 func _ready() -> void:
+	_setup_title_music()
 	if play_button != null:
 		play_button.pressed.connect(_on_play_pressed)
 	if tutorial_button != null:
@@ -142,6 +144,26 @@ func _on_ui_button_pressed() -> void:
 func _on_ui_button_hovered(btn: BaseButton) -> void:
 	if btn != null and not btn.disabled:
 		EventBus.sfx_requested.emit(&"ui_hover")
+
+
+func _setup_title_music() -> void:
+	var music_path := "res://assets/music/Origins.ogg"
+	if RunState != null and RunState.current_world_index == 2:
+		music_path = "res://assets/music/Spider's Grotto.ogg"
+	elif RunState != null and RunState.current_world_index == 3:
+		music_path = "res://assets/music/Altered Paths.ogg"
+	var music := load(music_path) as AudioStreamOggVorbis
+	if music == null:
+		push_warning("Title screen music could not be loaded: %s" % music_path)
+		return
+	music.loop = true
+	_title_music_player = AudioStreamPlayer.new()
+	_title_music_player.name = "TitleMusic"
+	_title_music_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	_title_music_player.stream = music
+	_title_music_player.bus = &"Music"
+	add_child(_title_music_player)
+	_title_music_player.play()
 
 
 func _process(delta: float) -> void:

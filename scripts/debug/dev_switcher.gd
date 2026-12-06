@@ -3,6 +3,7 @@ extends CanvasLayer
 var _status_label: Label
 var _status_badge: PanelContainer
 var _world_buttons: Array[Button] = []
+var _outro_button: Button
 var _last_themed_world: int = -1
 
 
@@ -15,7 +16,7 @@ func _ready() -> void:
 	container.anchor_bottom = 1.0
 	container.offset_left = 6.0
 	container.offset_top = -26.0
-	container.offset_right = 152.0
+	container.offset_right = 200.0
 	container.offset_bottom = -6.0
 	container.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	container.add_theme_constant_override("separation", 2)
@@ -72,6 +73,23 @@ func _ready() -> void:
 		container.add_child(button)
 		_world_buttons.append(button)
 
+	_outro_button = Button.new()
+	_outro_button.text = "OUTRO"
+	_outro_button.tooltip_text = "Preview the World 3 ending dialogue"
+	_outro_button.custom_minimum_size = Vector2(42.0, 18.0)
+	_outro_button.add_theme_font_size_override("font_size", 9)
+	_outro_button.add_theme_stylebox_override("normal", btn_normal)
+	_outro_button.add_theme_stylebox_override("hover", btn_hover)
+	_outro_button.add_theme_stylebox_override("focus", btn_hover)
+	_outro_button.add_theme_stylebox_override("pressed", btn_pressed)
+	_outro_button.add_theme_color_override("font_color", Color("#F4F1EA"))
+	_outro_button.add_theme_color_override("font_hover_color", Color("#F4F1EA"))
+	_outro_button.add_theme_color_override("font_pressed_color", Color("#F4F1EA"))
+	_outro_button.focus_mode = Control.FOCUS_NONE
+	_outro_button.visible = true
+	_outro_button.pressed.connect(_preview_world3_outro)
+	container.add_child(_outro_button)
+
 
 func _process(_delta: float) -> void:
 	if RunState != null:
@@ -119,6 +137,11 @@ func _apply_world_palette(world_index: int) -> void:
 		btn.add_theme_stylebox_override("hover", btn_hover)
 		btn.add_theme_stylebox_override("focus", btn_hover)
 		btn.add_theme_stylebox_override("pressed", btn_pressed)
+	if _outro_button != null:
+		_outro_button.add_theme_stylebox_override("normal", btn_normal)
+		_outro_button.add_theme_stylebox_override("hover", btn_hover)
+		_outro_button.add_theme_stylebox_override("focus", btn_hover)
+		_outro_button.add_theme_stylebox_override("pressed", btn_pressed)
 
 
 func _input(event: InputEvent) -> void:
@@ -137,3 +160,12 @@ func _switch_to_world(target_world: int) -> void:
 	RunState.dev_starting_ink_override = 75
 	RunState.run_ink = 75
 	get_tree().reload_current_scene()
+
+
+func _preview_world3_outro() -> void:
+	var scene := get_tree().current_scene
+	if scene != null and scene.has_method("dev_show_world3_outro"):
+		scene.call("dev_show_world3_outro")
+		return
+	if _status_label != null:
+		_status_label.text = "Load a W3 stage first"

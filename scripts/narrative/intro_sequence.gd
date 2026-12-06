@@ -23,12 +23,17 @@ var _lines: Array[Dictionary] = [
 var _line_idx: int = 0
 var _awaiting_choice: bool = false
 var _transitioning: bool = false
+var _intro_music_player: AudioStreamPlayer
+var _explosion_sfx_player: AudioStreamPlayer
+var _bit_bomb_sfx_player: AudioStreamPlayer
 var _anim_t: float = 0.0
 var _invert_progress: float = 0.0
 var _char_accumulator: float = 0.0
 
 
 func _ready() -> void:
+	_setup_intro_music()
+	_setup_explosion_sfx()
 	flash_rect.visible = false
 	flash_rect.color = Color(1.0, 1.0, 1.0, 0.0)
 	yes_button.pressed.connect(_on_yes_pressed)
@@ -56,6 +61,46 @@ func _ready() -> void:
 			},
 		]
 	_show_line(0)
+
+
+func _setup_intro_music() -> void:
+	var music := load("res://assets/music/Temple of Tomb.ogg") as AudioStreamOggVorbis
+	if music == null:
+		push_warning("Intro music could not be loaded: Temple of Tomb.ogg")
+		return
+	music.loop = true
+	_intro_music_player = AudioStreamPlayer.new()
+	_intro_music_player.name = "IntroMusic"
+	_intro_music_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	_intro_music_player.stream = music
+	_intro_music_player.bus = &"Music"
+	add_child(_intro_music_player)
+	_intro_music_player.play()
+
+
+func _setup_explosion_sfx() -> void:
+	var explosion := load("res://assets/music/DSGNImpt_EXPLOSION-Fire Hit_HY_PC-005.wav") as AudioStreamWAV
+	if explosion != null:
+		_explosion_sfx_player = _create_intro_sfx_player("IntroExplosionSFX", explosion, -6.0)
+	else:
+		push_warning("Intro explosion SFX could not be loaded.")
+
+	var bit_bomb := load("res://assets/music/DSGNImpt_EXPLOSION-Bit Bomb_HY_PC-005.wav") as AudioStreamWAV
+	if bit_bomb != null:
+		_bit_bomb_sfx_player = _create_intro_sfx_player("IntroBitBombSFX", bit_bomb, -6.0)
+	else:
+		push_warning("Intro bit bomb SFX could not be loaded.")
+
+
+func _create_intro_sfx_player(player_name: String, stream: AudioStreamWAV, volume_db: float) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.name = player_name
+	player.bus = &"SFX"
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	player.volume_db = volume_db
+	player.stream = stream
+	add_child(player)
+	return player
 
 
 func _process(delta: float) -> void:
@@ -154,6 +199,10 @@ func _on_yes_pressed() -> void:
 	tw.tween_property(flash_rect, "color:a", 1.0, 0.55).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void:
 		_invert_progress = 1.0
+		if _explosion_sfx_player != null:
+			_explosion_sfx_player.play()
+		if _bit_bomb_sfx_player != null:
+			_bit_bomb_sfx_player.play()
 		dialogue_panel.visible = false
 		skip_button.visible = false
 	)
