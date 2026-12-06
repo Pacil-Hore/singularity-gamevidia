@@ -6,12 +6,77 @@ extends Node
 signal buffs_changed
 signal petak_expansion_applied(add_cols: int, add_rows: int)
 
+const WORLD2_BUFF_FRACTAL_SPLIT: StringName = &"fractal_split"
+const WORLD2_BUFF_OVERCLOCKED_GEOMETRY: StringName = &"overclocked_geometry"
+const WORLD2_BUFF_SLAM_VAMPIRISM: StringName = &"slam_vampirism"
+
 ## Key: pattern_id (StringName) -> BuffDef (one unified subpixel buff per pattern;
 ## different patterns stack per role so each role can have multiple subpixel buffs).
 var subpixel_buffs: Dictionary = {}
 ## Global permanent/multi-wave BuffDefs -> { "buff": BuffDef, "remaining_waves": int }
 var global_buffs: Array[Dictionary] = []
 var _petak_expansions_bought: int = 0
+var _world2_special_buffs: Array[BuffDef] = []
+
+
+func is_world2_special_buff(buff_id: StringName) -> bool:
+	return (
+		buff_id == WORLD2_BUFF_FRACTAL_SPLIT
+		or buff_id == WORLD2_BUFF_OVERCLOCKED_GEOMETRY
+		or buff_id == WORLD2_BUFF_SLAM_VAMPIRISM
+	)
+
+
+func has_special_buff(buff_id: StringName) -> bool:
+	for entry: Dictionary in global_buffs:
+		var gb: BuffDef = entry.get("buff") as BuffDef
+		if gb != null and gb.id == buff_id:
+			return true
+	return false
+
+
+func _get_effective_world_index() -> int:
+	var parent_node: Node = get_parent()
+	if parent_node != null and parent_node.has_method("get_effective_world_index"):
+		return int(parent_node.call("get_effective_world_index"))
+	if RunState != null:
+		return RunState.current_world_index
+	return 1
+
+
+func _get_world2_special_buffs() -> Array[BuffDef]:
+	if not _world2_special_buffs.is_empty():
+		return _world2_special_buffs
+
+	var fractal: BuffDef = BuffDef.new()
+	fractal.id = WORLD2_BUFF_FRACTAL_SPLIT
+	fractal.display_name = "Fractal Split"
+	fractal.description = "Every 4 pixels lost on an army fires 2 ink shards at nearby enemies."
+	fractal.category = BuffDef.Category.PERMANENT
+	fractal.cost_ink = 6
+	fractal.duration_waves = 0
+	fractal.rarity_weight = 1.6
+
+	var overclocked: BuffDef = BuffDef.new()
+	overclocked.id = WORLD2_BUFF_OVERCLOCKED_GEOMETRY
+	overclocked.display_name = "Overclocked Geometry"
+	overclocked.description = "Doubles (2x) all subpixel pattern bonuses (2x2, Line3, T-Shape) and enlarges armies +20%."
+	overclocked.category = BuffDef.Category.PERMANENT
+	overclocked.cost_ink = 7
+	overclocked.duration_waves = 0
+	overclocked.rarity_weight = 1.6
+
+	var vampirism: BuffDef = BuffDef.new()
+	vampirism.id = WORLD2_BUFF_SLAM_VAMPIRISM
+	vampirism.display_name = "Slam Vampirism"
+	vampirism.description = "Kills with Lasso Slam or Battle Runes restore +2 Ink and heal 1 damaged pixel."
+	vampirism.category = BuffDef.Category.PERMANENT
+	vampirism.cost_ink = 6
+	vampirism.duration_waves = 0
+	vampirism.rarity_weight = 1.6
+
+	_world2_special_buffs = [fractal, overclocked, vampirism]
+	return _world2_special_buffs
 
 
 func get_existing_subpixel_buff(buff: BuffDef) -> BuffDef:
@@ -80,7 +145,11 @@ func roll_offers(petaks: Array[PetakPlot], count: int = 3, require_pattern_buff:
 	if DataRegistry == null:
 		return []
 	var pool: Array[BuffDef] = []
-	for b: BuffDef in DataRegistry.get_all_buffs():
+	var candidates: Array[BuffDef] = DataRegistry.get_all_buffs()
+	if _get_effective_world_index() >= 2:
+		for special_buff: BuffDef in _get_world2_special_buffs():
+			candidates.append(special_buff)
+	for b: BuffDef in candidates:
 		if _is_buff_compatible(b, petaks):
 			pool.append(b)
 
@@ -107,6 +176,8 @@ func _is_pattern_buff(buff: BuffDef) -> bool:
 func _is_buff_compatible(buff: BuffDef, petaks: Array[PetakPlot]) -> bool:
 	if buff == null:
 		return false
+	if is_world2_special_buff(buff.id):
+		return _get_effective_world_index() >= 2 and not has_special_buff(buff.id)
 	if buff.category == BuffDef.Category.SUBPIXEL_PATTERN:
 		var existing := get_existing_subpixel_buff(buff)
 		if existing != null and existing.id == buff.id:
@@ -147,37 +218,46 @@ func _pick_weighted_index(pool: Array[BuffDef]) -> int:
 ## Computes additive capped stat modifiers for a role + active patterns (E-03, E-06).
 func get_modifiers_for_army(role_id: StringName, found_patterns: Array[StringName]) -> Dictionary:
 	var active_subpixel_buffs: Array[BuffDef] = []
-	var mods := {
+	var has_overclocked: bool = has_special_buff(WORLD2_BUFF_OVERCLOCKED_GEOMETRY)
+	var pattern_mult: float = 2.0 if has_overclocked else 1.0
+	var mods: Dictionary = {
 		"hp_per_pixel": 0.0,
 		"atk_flat": 0,
 		"atk_mult": 0.0,
 		"speed_mult": 0.0,
 		"damage_reduction": 0.0,
 		"hitbox_shrink": 0.0,
+		"army_scale_mult": 1.20 if has_overclocked else 1.0,
+		"fractal_split_active": has_special_buff(WORLD2_BUFF_FRACTAL_SPLIT),
+		"slam_vampirism_active": has_special_buff(WORLD2_BUFF_SLAM_VAMPIRISM),
 		"active_subpixel_buffs": active_subpixel_buffs,
 		"active_labels": PackedStringArray(),
 	}
 
 	for pid: StringName in found_patterns:
-		var b := subpixel_buffs.get(pid) as BuffDef
+		var b: BuffDef = subpixel_buffs.get(pid) as BuffDef
 		if b == null:
 			continue
-		var eff := b.get_effect_for_role(role_id)
+		var eff: Dictionary = b.get_effect_for_role(role_id)
 		if eff.is_empty():
 			continue
 		active_subpixel_buffs.append(b)
-		_accumulate_effect(mods, int(eff["stat_target"]), float(eff["value"]), float(eff["hard_cap"]))
+		var scaled_value: float = float(eff["value"]) * pattern_mult
+		_accumulate_effect(mods, int(eff["stat_target"]), scaled_value, float(eff["hard_cap"]))
 
 	for entry: Dictionary in global_buffs:
-		var gb := entry.get("buff") as BuffDef
+		var gb: BuffDef = entry.get("buff") as BuffDef
 		if gb == null:
 			continue
-		var eff := gb.get_effect_for_role(role_id)
+		if is_world2_special_buff(gb.id):
+			mods["active_labels"].append(gb.display_name)
+			continue
+		var eff: Dictionary = gb.get_effect_for_role(role_id)
 		if eff.is_empty():
 			continue
 		_accumulate_effect(mods, int(eff["stat_target"]), float(eff["value"]), float(eff["hard_cap"]))
 		var rem: int = int(entry.get("remaining_waves", 0))
-		var wave_tag := " (%dw)" % rem if rem > 0 else ""
+		var wave_tag: String = " (%dw)" % rem if rem > 0 else ""
 		mods["active_labels"].append("%s (%s)%s" % [gb.display_name, gb.get_short_effect_text(role_id), wave_tag])
 
 	return mods
@@ -188,11 +268,14 @@ func get_active_global_hud_summary() -> String:
 		return ""
 	var parts: PackedStringArray = []
 	for entry: Dictionary in global_buffs:
-		var gb := entry.get("buff") as BuffDef
+		var gb: BuffDef = entry.get("buff") as BuffDef
 		if gb == null:
 			continue
+		if is_world2_special_buff(gb.id):
+			parts.append(gb.display_name)
+			continue
 		var rem: int = int(entry.get("remaining_waves", 0))
-		var wave_tag := " (%dw)" % rem if rem > 0 else ""
+		var wave_tag: String = " (%dw)" % rem if rem > 0 else ""
 		parts.append("%s%s" % [gb.get_short_effect_text(gb.target_role_id), wave_tag])
 	return "Buffs: " + ", ".join(parts) if not parts.is_empty() else ""
 

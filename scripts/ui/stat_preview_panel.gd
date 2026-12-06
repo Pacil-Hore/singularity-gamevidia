@@ -26,6 +26,108 @@ var _army_actions_box: VBoxContainer
 var _edit_army_button: Button
 var _recycle_army_button: Button
 var _inspected_army: ArmyEntity
+var _world2_theme: bool = false
+var _world3_theme: bool = false
+
+
+func set_world3_theme(enabled: bool) -> void:
+	_world3_theme = enabled
+	_world2_theme = false
+	if not _world3_theme:
+		return
+	var dyn_buttons: Array[Button] = [_repair_button, _edit_army_button, _recycle_army_button, deploy_button]
+	for btn: Button in dyn_buttons:
+		if btn != null:
+			_apply_world3_button_style(btn)
+	if _mirror_badge_label != null:
+		_mirror_badge_label.add_theme_color_override("font_color", Color("#C77DFF"))
+	if _near_miss_row != null and _near_miss_row.get_child_count() > 0:
+		var nm_lbl: Label = _near_miss_row.get_child(0) as Label
+		if nm_lbl != null:
+			nm_lbl.add_theme_color_override("font_color", Color("#FFD166"))
+
+
+func _apply_world3_button_style(btn: Button) -> void:
+	var normal_sb: StyleBoxFlat = StyleBoxFlat.new()
+	normal_sb.bg_color = Color("#0C0B10")
+	normal_sb.border_color = Color("#F4F1EA")
+	normal_sb.set_border_width_all(1)
+	normal_sb.content_margin_left = 6.0
+	normal_sb.content_margin_right = 6.0
+	normal_sb.content_margin_top = 3.0
+	normal_sb.content_margin_bottom = 3.0
+
+	var hover_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	hover_sb.bg_color = Color("#1E1A2B")
+	hover_sb.border_color = Color("#FFD166")
+
+	var pressed_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	pressed_sb.bg_color = Color("#050508")
+	pressed_sb.border_color = Color("#F4F1EA")
+
+	var disabled_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	disabled_sb.bg_color = Color("#08070B")
+	disabled_sb.border_color = Color(0.9569, 0.9451, 0.9176, 0.30)
+
+	btn.add_theme_stylebox_override("normal", normal_sb)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("focus", hover_sb)
+	btn.add_theme_stylebox_override("pressed", pressed_sb)
+	btn.add_theme_stylebox_override("disabled", disabled_sb)
+	btn.add_theme_color_override("font_color", Color("#F4F1EA"))
+	btn.add_theme_color_override("font_hover_color", Color("#F4F1EA"))
+	btn.add_theme_color_override("font_focus_color", Color("#F4F1EA"))
+	btn.add_theme_color_override("font_pressed_color", Color("#FFD166"))
+	btn.add_theme_color_override("font_disabled_color", Color(0.9569, 0.9451, 0.9176, 0.42))
+
+
+func set_world2_theme(enabled: bool) -> void:
+	_world2_theme = enabled
+	if not _world2_theme:
+		return
+	var dyn_buttons: Array[Button] = [_repair_button, _edit_army_button, _recycle_army_button, deploy_button]
+	for btn: Button in dyn_buttons:
+		if btn != null:
+			_apply_world2_button_style(btn)
+	if _mirror_badge_label != null:
+		_mirror_badge_label.add_theme_color_override("font_color", Color("#FF4D6D"))
+	if _near_miss_row != null and _near_miss_row.get_child_count() > 0:
+		var nm_lbl: Label = _near_miss_row.get_child(0) as Label
+		if nm_lbl != null:
+			nm_lbl.add_theme_color_override("font_color", Color("#FF4D6D"))
+
+
+func _apply_world2_button_style(btn: Button) -> void:
+	var normal_sb: StyleBoxFlat = StyleBoxFlat.new()
+	normal_sb.bg_color = Color("#261217")
+	normal_sb.border_color = Color("#C82841")
+	normal_sb.set_border_width_all(2)
+	normal_sb.content_margin_left = 6.0
+	normal_sb.content_margin_right = 6.0
+	normal_sb.content_margin_top = 3.0
+	normal_sb.content_margin_bottom = 3.0
+
+	var hover_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	hover_sb.bg_color = Color("#471522")
+	hover_sb.border_color = Color("#FF4D6D")
+
+	var pressed_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	pressed_sb.bg_color = Color("#14090C")
+
+	var disabled_sb: StyleBoxFlat = normal_sb.duplicate() as StyleBoxFlat
+	disabled_sb.bg_color = Color("#181214")
+	disabled_sb.border_color = Color(0.55, 0.22, 0.28, 0.55)
+
+	btn.add_theme_stylebox_override("normal", normal_sb)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("focus", hover_sb)
+	btn.add_theme_stylebox_override("pressed", pressed_sb)
+	btn.add_theme_stylebox_override("disabled", disabled_sb)
+	btn.add_theme_color_override("font_color", Color("#F4F1EA"))
+	btn.add_theme_color_override("font_hover_color", Color("#F4F1EA"))
+	btn.add_theme_color_override("font_focus_color", Color("#F4F1EA"))
+	btn.add_theme_color_override("font_pressed_color", Color("#F4F1EA"))
+	btn.add_theme_color_override("font_disabled_color", Color(0.9569, 0.9451, 0.9176, 0.42))
 
 
 func _ready() -> void:
@@ -234,34 +336,37 @@ func _apply_subpixel_buffs(subpixel_buffs: Array, role_id: StringName = &"") -> 
 
 	if subpixel_buffs.is_empty():
 		subpixel_label.text = "Subpixel buff: none"
-		subpixel_label.add_theme_color_override("font_color", Color(0.08, 0.08, 0.1, 1.0))
+		var none_col: Color = Color("#F4F1EA") if (_world2_theme or _world3_theme) else Color(0.08, 0.08, 0.1, 1.0)
+		subpixel_label.add_theme_color_override("font_color", none_col)
 		subpixel_buffs_list.visible = false
 		return
 
 	subpixel_label.text = "Subpixel buff:"
-	subpixel_label.add_theme_color_override("font_color", Color(0.1, 0.38, 0.15, 1.0))
+	var active_col: Color = Color("#FFD166") if _world3_theme else (Color("#FF4D6D") if _world2_theme else Color(0.1, 0.38, 0.15, 1.0))
+	subpixel_label.add_theme_color_override("font_color", active_col)
 	subpixel_buffs_list.visible = true
 
 	for item in subpixel_buffs:
-		var b := item as BuffDef
+		var b: BuffDef = item as BuffDef
 		if b == null:
 			continue
-		var callout := b.get_effect_callout_text(role_id)
+		var callout: String = b.get_effect_callout_text(role_id)
 		if callout.is_empty():
 			continue
-		var row := HBoxContainer.new()
+		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 5)
 
-		var pdef := DataRegistry.get_pattern(b.pattern_id) if DataRegistry != null else null
+		var pdef: PatternDef = DataRegistry.get_pattern(b.pattern_id) if DataRegistry != null else null
 		if pdef != null:
-			var slot := PatternSpriteSlot.new()
+			var slot: PatternSpriteSlot = PatternSpriteSlot.new()
 			slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			slot.setup(pdef, 12.0)
 			row.add_child(slot)
 
-		var lbl := Label.new()
+		var lbl: Label = Label.new()
 		lbl.text = callout
-		lbl.add_theme_color_override("font_color", Color(0.1, 0.38, 0.15, 1.0))
+		var callout_col: Color = Color("#F4F1EA") if (_world2_theme or _world3_theme) else Color(0.1, 0.38, 0.15, 1.0)
+		lbl.add_theme_color_override("font_color", callout_col)
 		lbl.add_theme_font_size_override("font_size", 10)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL

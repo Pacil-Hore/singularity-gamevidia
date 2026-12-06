@@ -5,6 +5,7 @@ extends CharacterBody2D
 
 signal died(enemy: EnemyEntity, was_gold_bonus: bool)
 signal damaged(enemy: EnemyEntity, amount: float)
+signal colossus_fractured(colossus: EnemyEntity)
 
 @export_range(0.2, 2.0, 0.05) var target_scale: float = 0.50
 @export var gold_outline_color: Color = Color(1.0, 0.88, 0.14, 1.0)
@@ -21,11 +22,17 @@ signal damaged(enemy: EnemyEntity, amount: float)
 
 var enemy_def: EnemyDef
 var is_gold: bool = false
+var is_colossus: bool = false
+var hp_multiplier: float = 1.0
+var speed_multiplier: float = 1.0
+var attack_multiplier: float = 1.0
+var glass_damage_multiplier: float = 1.0
 var max_hp: float = 20.0
 var current_hp: float = 20.0
 var time_scale_multiplier: float = 1.0
 var slow_ratio: float = 0.0
 var stun_timer: float = 0.0
+var _colossus_fractured: bool = false
 
 var _attack_timer: float = 0.0
 var _alive_time: float = 0.0
@@ -51,9 +58,23 @@ func _ready() -> void:
 		_apply_def()
 
 
-func setup(p_def: EnemyDef, p_gold: bool = false) -> void:
+func setup(
+	p_def: EnemyDef,
+	p_gold: bool = false,
+	p_hp_multiplier: float = 1.0,
+	p_speed_multiplier: float = 1.0,
+	p_attack_multiplier: float = 1.0,
+	p_glass_multiplier: float = 1.0,
+	p_is_colossus: bool = false
+) -> void:
 	enemy_def = p_def
 	is_gold = p_gold and (p_def == null or p_def.is_gold_variant_allowed)
+	is_colossus = p_is_colossus
+	_colossus_fractured = false
+	hp_multiplier = maxf(0.1, p_hp_multiplier)
+	speed_multiplier = maxf(0.1, p_speed_multiplier)
+	attack_multiplier = maxf(0.1, p_attack_multiplier)
+	glass_damage_multiplier = maxf(0.1, p_glass_multiplier)
 	if is_node_ready():
 		_apply_def()
 
@@ -78,7 +99,8 @@ func _physics_process(delta: float) -> void:
 		visual.scale = visual.scale.lerp(Vector2.ONE * target_scale, 1.0 - exp(-14.0 * delta))
 
 	if _knockback_vel.length_squared() > 4.0:
-		global_position += _knockback_vel * delta
+		velocity = _knockback_vel
+		move_and_slide()
 		_knockback_vel *= exp(-12.0 * delta)
 	else:
 		_knockback_vel = Vector2.ZERO
@@ -106,7 +128,7 @@ func _physics_process(delta: float) -> void:
 		if enemy_def.ai_behavior_id == &"swarm":
 			var perp := Vector2(-dir.y, dir.x)
 			dir = (dir + perp * sin(_alive_time * 5.0 + _weave_phase) * 0.35).normalized()
-		var speed := enemy_def.move_speed * maxf(0.2, 1.0 - slow_ratio) * time_scale_multiplier
+		var speed: float = enemy_def.move_speed * speed_multiplier * maxf(0.2, 1.0 - slow_ratio) * time_scale_multiplier
 		velocity = dir * speed
 		move_and_slide()
 	else:
@@ -133,10 +155,20 @@ func apply_stun(duration: float) -> void:
 func take_damage(amount: float) -> void:
 	if amount <= 0.0 or current_hp <= 0.0:
 		return
-	var zone_mult := NeutralZone.get_damage_multiplier_at(get_tree(), global_position)
-	var final_damage := amount * zone_mult
+	var zone_mult: float = NeutralZone.get_damage_multiplier_at(get_tree(), global_position)
+	var final_damage: float = amount * glass_damage_multiplier * zone_mult
 	current_hp = maxf(0.0, current_hp - final_damage)
 	_update_hp_bar()
+	if is_colossus and not _colossus_fractured and current_hp > 0.0 and current_hp <= max_hp * 0.5:
+		_colossus_fractured = true
+		var frac_fx: ArenaEffects = ArenaEffects.get_active(get_tree())
+		if frac_fx != null:
+			frac_fx.trigger_flash(0.35)
+			frac_fx.add_trauma(0.45)
+			frac_fx.spawn_burst(global_position, Color("#FFD166"), 16)
+		if get_parent() != null:
+			FloatingText.spawn(get_parent(), global_position + Vector2(0.0, -34.0), "CORE FRACTURE!", Color("#FFD166"))
+		colossus_fractured.emit(self)
 	if visual != null:
 		visual.modulate = Color(0.9, 0.2, 0.2, 1.0)
 		visual.scale = Vector2(1.22, 0.78) * target_scale
@@ -175,16 +207,17 @@ func get_ink_reward(gold_bonus: bool) -> int:
 
 
 func _perform_attack(target: Node2D) -> void:
+	var dealt_damage: float = enemy_def.attack_damage * attack_multiplier * glass_damage_multiplier
 	if target is ArmyEntity:
-		var army := target as ArmyEntity
-		army.take_damage(enemy_def.attack_damage)
+		var army: ArmyEntity = target as ArmyEntity
+		army.take_damage(dealt_damage)
 		if enemy_def.destroys_pixels and is_instance_valid(army) and army.current_hp > 0.0:
 			# Medics slow pixel loss during battle (Issue #5).
-			var medic_protected := ArmyEntity.has_medic_in_range(get_tree(), army.global_position)
+			var medic_protected: bool = ArmyEntity.has_medic_in_range(get_tree(), army.global_position)
 			if not medic_protected or randf() >= 0.5:
 				army.erode_one_pixel(global_position)
 	elif target.has_method("take_damage"):
-		target.take_damage(enemy_def.attack_damage)
+		target.take_damage(dealt_damage)
 
 
 func _find_best_target() -> Node2D:
@@ -231,7 +264,7 @@ func _find_best_target() -> Node2D:
 
 
 func _apply_def() -> void:
-	max_hp = enemy_def.max_hp
+	max_hp = enemy_def.max_hp * hp_multiplier
 	current_hp = max_hp
 	var tex := _bake_enemy_texture()
 	if visual != null:
@@ -242,13 +275,27 @@ func _apply_def() -> void:
 	_bounds_px = tex.get_size() if tex != null else Vector2(32.0, 32.0)
 
 	if collision_shape != null:
-		var rect := RectangleShape2D.new()
-		rect.size = (_bounds_px * target_scale).max(Vector2(12.0, 12.0))
+		var rect: RectangleShape2D = RectangleShape2D.new()
+		if is_colossus:
+			rect.size = Vector2(36.0, 36.0)
+		else:
+			rect.size = (_bounds_px * target_scale).max(Vector2(12.0, 12.0))
 		collision_shape.shape = rect
 
 	if name_label != null:
 		name_label.text = ("* " if is_gold else "") + enemy_def.display_name
+		if _is_world3_void_mode():
+			name_label.add_theme_color_override("font_color", Color("#FF4D6D"))
 	_update_hp_bar()
+
+
+func _is_world3_void_mode() -> bool:
+	var scene_root: Node = get_tree().current_scene if get_tree() != null else null
+	if scene_root != null and scene_root.has_method("get_effective_world_index"):
+		return int(scene_root.call("get_effective_world_index")) == 3
+	if RunState != null:
+		return RunState.current_world_index == 3
+	return false
 
 
 func _get_base_modulate() -> Color:
@@ -340,9 +387,17 @@ func _bake_enemy_texture() -> Texture2D:
 	for c: Vector2i in cells:
 		cell_set[c] = true
 
-	var fill_col := enemy_def.visual_color
-	var seam_col := fill_col.lightened(0.2)
-	var border_col := fill_col.darkened(0.55)
+	var fill_col: Color = enemy_def.visual_color
+	if _is_world3_void_mode():
+		var boosted: Color = Color(
+			clampf(fill_col.r * 1.35, 0.0, 1.0),
+			clampf(fill_col.g * 1.35, 0.0, 1.0),
+			clampf(fill_col.b * 1.35, 0.0, 1.0),
+			fill_col.a
+		)
+		fill_col = boosted.lerp(Color("#FF4D6D"), 0.45)
+	var seam_col: Color = fill_col.lightened(0.2)
+	var border_col: Color = fill_col.darkened(0.45) if _is_world3_void_mode() else fill_col.darkened(0.55)
 	border_col.a = 1.0
 
 	var center_local := Vector2(bounds.position) + Vector2(bounds.size) * 0.5
@@ -382,7 +437,26 @@ func _draw_face_overlay() -> void:
 		return
 	var cream := Color(0.98, 0.94, 0.86, 0.96)
 	var look_off := _look_dir.normalized() * 2.5
-	if enemy_def.id == &"boss_core":
+	if is_colossus:
+		var pulse: float = 0.80 + 0.25 * sin(_alive_time * 5.5)
+		var outer_r: float = 18.0 * pulse
+		var inner_r: float = 10.0 * pulse
+		var c: Vector2 = _face_anchor_local
+		var purple_pts: PackedVector2Array = PackedVector2Array([
+			c + Vector2(0.0, -outer_r),
+			c + Vector2(outer_r, 0.0),
+			c + Vector2(0.0, outer_r),
+			c + Vector2(-outer_r, 0.0),
+		])
+		var gold_pts: PackedVector2Array = PackedVector2Array([
+			c + Vector2(0.0, -inner_r),
+			c + Vector2(inner_r, 0.0),
+			c + Vector2(0.0, inner_r),
+			c + Vector2(-inner_r, 0.0),
+		])
+		_face_overlay.draw_colored_polygon(purple_pts, Color("#9D4EDD"))
+		_face_overlay.draw_colored_polygon(gold_pts, Color("#FFD166"))
+	elif enemy_def.id == &"boss_core":
 		var pulse := 0.75 + 0.25 * sin(_alive_time * 5.0)
 		var r := 7.0 * pulse
 		var c := _face_anchor_local

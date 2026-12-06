@@ -66,6 +66,8 @@ signal active_state_changed(petak_id: StringName, is_active: bool)
 
 var origin_cell: Vector2i = Vector2i.ZERO
 var is_active: bool = false
+var is_jammed: bool = false
+var purge_progress: float = 0.0
 
 var _allowed_local: Array[Vector2i] = []
 var _allowed_local_set: Dictionary = {}
@@ -76,6 +78,35 @@ var _scar_local_set: Dictionary = {}
 var recalled_current_hp: float = -1.0
 var recalled_pixel_count: int = 0
 var _reference_layer: TileMapLayer
+var _world3_dark_mode: bool = false
+
+
+func set_jammed(jammed: bool) -> void:
+	if is_jammed == jammed:
+		return
+	is_jammed = jammed
+	if not is_jammed:
+		purge_progress = 0.0
+	_refresh_visuals()
+
+
+func set_purge_progress(ratio: float) -> void:
+	var clamped: float = clampf(ratio, 0.0, 1.0)
+	if is_equal_approx(purge_progress, clamped):
+		return
+	purge_progress = clamped
+	queue_redraw()
+
+
+func set_world3_dark_mode(enabled: bool) -> void:
+	_world3_dark_mode = enabled
+	if _world3_dark_mode:
+		idle_border_color = Color(0.96, 0.95, 0.92, 0.72)
+		active_border_color = Color("#FFFFFF")
+		idle_fill_color = Color(0.96, 0.95, 0.92, 0.05)
+		active_fill_color = Color(0.96, 0.95, 0.92, 0.14)
+		protected_fill_color = Color(1.0, 0.30, 0.42, 0.32)
+	_refresh_visuals()
 
 
 func _ready() -> void:
@@ -131,12 +162,16 @@ func has_drawn_world_cell(world_cell: Vector2i) -> bool:
 
 
 func can_draw_world_cell(world_cell: Vector2i) -> bool:
-	var local := world_cell - origin_cell
+	if is_jammed:
+		return false
+	var local: Vector2i = world_cell - origin_cell
 	return _allowed_local_set.has(local) and not _protected_local_set.has(local) and not _drawn_local_set.has(local)
 
 
 func can_erase_world_cell(world_cell: Vector2i) -> bool:
-	var local := world_cell - origin_cell
+	if is_jammed:
+		return false
+	var local: Vector2i = world_cell - origin_cell
 	return _allowed_local_set.has(local) and not _protected_local_set.has(local) and _drawn_local_set.has(local)
 
 
@@ -355,7 +390,13 @@ func _refresh_visuals() -> void:
 			else:
 				title_text = String(petak_id)
 		title_label.text = title_text
-		title_label.modulate = active_border_color if is_active else idle_border_color
+		if _world3_dark_mode:
+			title_label.add_theme_color_override("font_color", Color("#9D4EDD") if is_jammed else Color("#F4F1EA"))
+			title_label.modulate = Color("#FFFFFF") if is_active else Color(0.96, 0.95, 0.92, 0.82)
+			if is_jammed:
+				title_label.text = title_text + " [JAMMED]"
+		else:
+			title_label.modulate = active_border_color if is_active else idle_border_color
 	queue_redraw()
 
 
@@ -376,7 +417,17 @@ func _draw() -> void:
 			draw_line(rect.position + Vector2(ts - 4, 4), rect.position + Vector2(4, ts - 4), protected_fill_color * 1.4, 1.5)
 		else:
 			draw_rect(rect, fill_col, true)
-			draw_rect(rect, Color(0.12, 0.12, 0.15, 0.11), false, 1.0)
+			var cell_grid_col: Color = Color(0.96, 0.95, 0.92, 0.32) if _world3_dark_mode else Color(0.12, 0.12, 0.15, 0.11)
+			draw_rect(rect, cell_grid_col, false, 1.0)
+			if is_jammed:
+				draw_rect(rect, Color(0.03, 0.02, 0.05, 0.78), true)
+				var sub: float = ts * 0.5
+				var parity: int = (c.x + c.y) % 2
+				var jam_col: Color = Color(0.62, 0.31, 0.87, 0.55) if parity == 0 else Color(0.08, 0.06, 0.12, 0.88)
+				draw_rect(Rect2(rect.position, Vector2(sub, sub)), jam_col, true)
+				draw_rect(Rect2(rect.position + Vector2(sub, sub), Vector2(sub, sub)), jam_col, true)
+				draw_line(rect.position + Vector2(3.0, 3.0), rect.end - Vector2(3.0, 3.0), Color("#9D4EDD"), 1.2)
+				draw_line(rect.position + Vector2(ts - 3.0, 3.0), rect.position + Vector2(3.0, ts - 3.0), Color("#9D4EDD"), 1.2)
 			if _scar_local_set.has(c):
 				var scar_col := Color(0.82, 0.14, 0.14, 0.85)
 				draw_rect(rect.grow(-3.0), Color(0.82, 0.14, 0.14, 0.18), true)
@@ -401,6 +452,40 @@ func _draw() -> void:
 			draw_line(top_right + Vector2(0.0, -pad), bottom_right + Vector2(0.0, pad), border_col, border_width)
 
 	# Draw architectural corner L-brackets around bounding area when player stands inside this plot.
+	if is_jammed:
+		var jam_bounds: Rect2i = ShapeUtils.get_bounds(_allowed_local)
+		if jam_bounds.size != Vector2i.ZERO:
+			var center_px: Vector2 = (Vector2(jam_bounds.position) + Vector2(jam_bounds.size) * 0.5) * ts
+			var bar_w: float = clampf(float(jam_bounds.size.x) * ts - 16.0, 56.0, 112.0)
+			var bar_h: float = 8.0
+			var bar_rect: Rect2 = Rect2(center_px - Vector2(bar_w * 0.5, bar_h * 0.5), Vector2(bar_w, bar_h))
+			draw_rect(bar_rect, Color("#050508"), true)
+			if purge_progress > 0.0:
+				var fill_w: float = maxf(0.0, (bar_w - 4.0) * purge_progress)
+				draw_rect(Rect2(bar_rect.position + Vector2(2.0, 2.0), Vector2(fill_w, bar_h - 4.0)), Color("#F4F1EA"), true)
+			draw_rect(bar_rect, Color("#FFD166"), false, 1.5)
+
+			var prompt_font: Font = ThemeDB.fallback_font
+			if prompt_font != null:
+				var prompt_text: String = "HOLD ERASE TO PURGE"
+				var font_sz: int = 9
+				var text_sz: Vector2 = prompt_font.get_string_size(prompt_text, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_sz)
+				var pill_rect: Rect2 = Rect2(
+					Vector2(center_px.x - text_sz.x * 0.5 - 4.0, bar_rect.position.y - text_sz.y - 6.0),
+					Vector2(text_sz.x + 8.0, text_sz.y + 4.0)
+				)
+				draw_rect(pill_rect, Color(0.02, 0.02, 0.03, 0.90), true)
+				draw_rect(pill_rect, Color("#FFD166"), false, 1.0)
+				draw_string(
+					prompt_font,
+					Vector2(center_px.x - text_sz.x * 0.5, pill_rect.end.y - 3.0),
+					prompt_text,
+					HORIZONTAL_ALIGNMENT_LEFT,
+					-1.0,
+					font_sz,
+					Color("#FFD166")
+				)
+
 	if is_active:
 		var bounds := ShapeUtils.get_bounds(_allowed_local)
 		if bounds.size != Vector2i.ZERO:

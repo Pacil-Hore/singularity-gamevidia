@@ -10,6 +10,24 @@ const NOTE_COLOR := Color(0.18, 0.24, 0.36, 1.0)
 
 var _vbox: VBoxContainer
 var _last_key: String = ""
+var _world2_theme: bool = false
+var _world3_theme: bool = false
+
+
+func set_world2_theme(enabled: bool) -> void:
+	if _world2_theme == enabled:
+		return
+	_world2_theme = enabled
+	_world3_theme = false
+	_last_key = ""
+
+
+func set_world3_theme(enabled: bool) -> void:
+	if _world3_theme == enabled:
+		return
+	_world3_theme = enabled
+	_world2_theme = false
+	_last_key = ""
 
 
 func _ready() -> void:
@@ -36,14 +54,25 @@ func set_items(items: Array) -> void:
 		var lbl := Label.new()
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lbl.add_theme_font_size_override("font_size", 9)
-		var text := String(item.get("text", ""))
+		var text: String = String(item.get("text", ""))
+		var note_col: Color = NOTE_COLOR
+		var done_col: Color = DONE_COLOR
+		var todo_col: Color = TODO_COLOR
+		if _world3_theme:
+			note_col = Color("#C77DFF")
+			done_col = Color(0.9569, 0.9451, 0.9176, 0.48)
+			todo_col = Color("#F4F1EA")
+		elif _world2_theme:
+			note_col = Color("#FF4D6D")
+			done_col = Color(0.9569, 0.9451, 0.9176, 0.52)
+			todo_col = Color("#F4F1EA")
 		if bool(item.get("note", false)):
 			lbl.text = text
-			lbl.add_theme_color_override("font_color", NOTE_COLOR)
+			lbl.add_theme_color_override("font_color", note_col)
 		elif bool(item.get("done", false)):
 			lbl.text = "[x] " + text
-			lbl.add_theme_color_override("font_color", DONE_COLOR)
+			lbl.add_theme_color_override("font_color", done_col)
 		else:
 			lbl.text = "[ ] " + text
-			lbl.add_theme_color_override("font_color", TODO_COLOR)
+			lbl.add_theme_color_override("font_color", todo_col)
 		_vbox.add_child(lbl)
