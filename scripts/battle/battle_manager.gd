@@ -233,6 +233,10 @@ func _check_out_of_resources_defeat() -> bool:
 		return false
 	if _ink_manager.can_afford(_ink_manager.get_pixel_cost()):
 		return false
+	if _spawn_parent != null and _spawn_parent.has_method("get_uncommitted_spell_ink"):
+		var held_spell_ink: int = int(_spawn_parent.call("get_uncommitted_spell_ink"))
+		if held_spell_ink > 0:
+			return false
 
 	for node in get_tree().get_nodes_in_group("armies"):
 		if node is ArmyEntity:

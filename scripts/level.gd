@@ -130,15 +130,18 @@ func _ready() -> void:
 		)
 		manipulation_controller.recall_requested.connect(_on_lasso_recall_requested)
 
+	if RunState != null:
+		RunState.stage_start_ink_snapshot = RunState.run_ink
+		RunState.stage_start_win_count_snapshot = RunState.win_count
+		RunState.stage_start_world_index_snapshot = RunState.current_world_index
+
 	if ink_manager != null:
 		if active_stage != null:
-			var carry := RunState.run_ink if RunState != null else 0
-			if RunState != null:
-				RunState.stage_start_ink_snapshot = carry
+			var carry: int = RunState.run_ink if RunState != null else 0
 			ink_manager.reset(carry + active_stage.starting_ink)
 		hud.set_ink(ink_manager.ink)
 	if hud != null and RunState != null:
-		hud.set_world_header(RunState.current_world_index)
+		hud.set_world_header(_get_effective_world_index(active_stage))
 
 	if player.has_signal("hp_changed"):
 		player.hp_changed.connect(func(cur: float, mx: float) -> void: hud.set_player_hp(cur, mx))
@@ -210,8 +213,8 @@ func _update_start_wave_hold(delta: float) -> void:
 	if not enter_pressed:
 		_start_wave_waiting_for_release = false
 
-	var in_prep := battle_manager != null and battle_manager.current_phase == BattleManager.Phase.PREP
-	var modal_open := hud == null or hud.is_blocking_modal_open()
+	var in_prep: bool = battle_manager != null and battle_manager.is_prep_or_inter_wave()
+	var modal_open: bool = hud == null or hud.is_blocking_modal_open()
 	var deployable_petak := _get_deployable_petak_under_player()
 	if enter_pressed and (not in_prep or modal_open or deployable_petak != null):
 		_start_wave_waiting_for_release = true
@@ -439,16 +442,6 @@ func _on_tutorial_stages_pressed() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	var key_event := event as InputEventKey
-	if key_event != null and key_event.pressed and not key_event.echo and key_event.keycode == KEY_F9:
-		if RunState != null:
-			RunState.current_world_index = (RunState.current_world_index % 3) + 1
-			if hud != null:
-				hud.set_world_header(RunState.current_world_index)
-			print("Active world: %d" % RunState.current_world_index)
-		get_viewport().set_input_as_handled()
-		return
-
 	var controls_free: bool = not bool(player.get("controls_locked"))
 	var mb := event as InputEventMouseButton
 	var toggle_zone := event.is_action_pressed("spell_zone") or (mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT)
@@ -609,7 +602,7 @@ func _connect_hud() -> void:
 	)
 	hud.dialogue_closed.connect(func() -> void:
 		_block_wave_hold_until_enter_release()
-		player.set_deferred("controls_locked", false)
+		call_deferred("_sync_player_controls_lock")
 		call_deferred("_sync_battle_slowdown")
 	)
 	hud.modal_opened.connect(func() -> void:
@@ -618,7 +611,7 @@ func _connect_hud() -> void:
 	)
 	hud.modal_closed.connect(func() -> void:
 		_block_wave_hold_until_enter_release()
-		player.set_deferred("controls_locked", false)
+		call_deferred("_sync_player_controls_lock")
 		call_deferred("_sync_battle_slowdown")
 	)
 	hud.pause_state_changed.connect(func(is_paused: bool) -> void:
@@ -643,6 +636,25 @@ func _connect_hud() -> void:
 	hud.repair_scars_requested.connect(_on_repair_scars_requested)
 	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
 	hud.cancel_spell_zone_requested.connect(func() -> void: _cancel_spell_zone(true))
+
+
+func _sync_player_controls_lock() -> void:
+	if player == null:
+		return
+	var is_dead: bool = float(player.get("current_hp")) <= 0.0
+	var modal_blocking: bool = hud != null and hud.is_blocking_modal_open()
+	player.controls_locked = modal_blocking or is_dead
+
+
+func get_uncommitted_spell_ink() -> int:
+	return _spell_ink_spent
+
+
+func _get_effective_world_index(stage: StageDef = null) -> int:
+	var resolved_stage: StageDef = stage if stage != null else _resolve_active_stage()
+	if resolved_stage != null and resolved_stage.is_tutorial:
+		return 1
+	return RunState.current_world_index if RunState != null else 1
 
 
 func _on_player_stepped_onto(cell: Vector2i) -> void:
@@ -1046,7 +1058,17 @@ func _sync_wave_hud() -> void:
 			phase_label = "Defeat"
 	var wave_num := mini(battle_manager.current_wave_idx + 1, maxi(1, battle_manager.get_total_waves()))
 	var can_start := battle_manager.is_prep_or_inter_wave()
-	hud.set_wave_ui(phase_label, wave_num, battle_manager.get_total_waves(), can_start)
+	var world_index: int = _get_effective_world_index()
+	var stage_index: int = RunState.current_stage_index if RunState != null else 1
+	hud.set_wave_ui(
+		phase_label,
+		wave_num,
+		battle_manager.get_total_waves(),
+		can_start,
+		world_index,
+		stage_index,
+		STAGES_PER_WORLD
+	)
 	hud.update_wave_intel(battle_manager.get_current_wave_def(), wave_num, battle_manager.get_total_waves(), can_start)
 
 
@@ -1079,6 +1101,8 @@ func _on_retry_pressed() -> void:
 			await SceneTransition.reload_current_scene()
 			return
 		RunState.run_ink = RunState.stage_start_ink_snapshot
+		RunState.win_count = RunState.stage_start_win_count_snapshot
+		RunState.current_world_index = RunState.stage_start_world_index_snapshot
 	await SceneTransition.reload_current_scene()
 
 

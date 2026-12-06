@@ -12,6 +12,8 @@ extends Control
 
 @onready var backdrop_canvas: Control = get_node_or_null("BackdropCanvas") as Control
 @onready var emblem_slot: Control = get_node_or_null("CenterBox/Panel/VBox/EmblemSlot") as Control
+@onready var title_label: Label = get_node_or_null("CenterBox/Panel/VBox/TitleLabel") as Label
+@onready var subtitle_label: Label = get_node_or_null("CenterBox/Panel/VBox/SubtitleLabel") as Label
 @onready var play_button: Button = $CenterBox/Panel/VBox/PlayButton
 @onready var tutorial_button: Button = $CenterBox/Panel/VBox/TutorialButton
 @onready var quit_button: Button = $CenterBox/Panel/VBox/QuitButton
@@ -22,6 +24,12 @@ extends Control
 @onready var tutorial_back_button: Button = $CenterBox/TutorialPanel/VBox/BackButton
 
 var _tutorial_list_open: bool = false
+var _world2_distortion_countdown: float = 0.0
+var _world2_distortion_remaining: float = 0.0
+var _world2_distortion_active: bool = false
+var _world2_title_base_position: Vector2 = Vector2.ZERO
+var _world2_title_base_color: Color = Color(0.05, 0.05, 0.06, 1.0)
+var _world2_ink_specks: Array[Vector2] = []
 
 const DRIFT_SHAPES := [
 	[Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)],
@@ -52,6 +60,14 @@ func _ready() -> void:
 		tutorial_panel.visible = false
 	if RunState != null:
 		RunState.open_tutorial_list_on_title = false
+		if RunState.current_world_index == 2:
+			if play_button != null:
+				play_button.text = "Continue [Win: %d]" % RunState.win_count
+			if subtitle_label != null:
+				subtitle_label.text = "Draw your army pixel by pixel.\nTether it, l@sso it, f1ght b3side it."
+			if title_label != null:
+				_world2_title_base_color = title_label.get_theme_color("font_color")
+			_world2_distortion_countdown = randf_range(1.5, 3.0)
 	if quit_button != null:
 		quit_button.pressed.connect(_on_quit_pressed)
 		if OS.has_feature("web"):
@@ -66,6 +82,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_anim_t += delta
+	if RunState != null and RunState.current_world_index == 2:
+		_update_world2_distortion(delta)
 	var view_size := get_viewport_rect().size
 	if view_size.x <= 0.0 or view_size.y <= 0.0:
 		view_size = Vector2(480.0, 270.0)
@@ -84,6 +102,47 @@ func _process(delta: float) -> void:
 		backdrop_canvas.queue_redraw()
 	if emblem_slot != null:
 		emblem_slot.queue_redraw()
+
+
+func _update_world2_distortion(delta: float) -> void:
+	if _world2_distortion_active:
+		_world2_distortion_remaining -= delta
+		if _world2_distortion_remaining <= 0.0:
+			_world2_distortion_active = false
+			_world2_distortion_countdown = randf_range(1.5, 3.0)
+			_world2_ink_specks.clear()
+			if title_label != null:
+				title_label.position = _world2_title_base_position
+				title_label.modulate = Color.WHITE
+				title_label.add_theme_color_override("font_color", _world2_title_base_color)
+			return
+
+		if title_label != null:
+			var jitter_direction: float = -1.0 if randf() < 0.5 else 1.0
+			title_label.position.x = _world2_title_base_position.x + jitter_direction * randf_range(2.0, 4.0)
+			title_label.modulate = Color(1.0, 0.82, 0.88, 1.0)
+			var flicker_color: Color = Color(0.32, 0.12, 0.17, 1.0) if randf() < 0.5 else Color(0.16, 0.07, 0.1, 1.0)
+			title_label.add_theme_color_override("font_color", flicker_color)
+		for speck_index: int in range(_world2_ink_specks.size()):
+			var speck_position: Vector2 = _world2_ink_specks[speck_index]
+			speck_position += Vector2(randf_range(-4.0, 4.0), randf_range(-3.0, 3.0)) * delta
+			_world2_ink_specks[speck_index] = speck_position
+		return
+
+	_world2_distortion_countdown -= delta
+	if _world2_distortion_countdown > 0.0:
+		return
+
+	_world2_distortion_active = true
+	_world2_distortion_remaining = 0.12
+	if title_label != null:
+		_world2_title_base_position = title_label.position
+	_world2_ink_specks.clear()
+	var view_size: Vector2 = get_viewport_rect().size
+	if view_size.x <= 0.0 or view_size.y <= 0.0:
+		view_size = Vector2(480.0, 270.0)
+	for speck_index: int in range(4):
+		_world2_ink_specks.append(Vector2(randf_range(0.0, view_size.x), randf_range(0.0, view_size.y)))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -202,6 +261,12 @@ func _draw_backdrop() -> void:
 			var eye_col := Color(0.96, 0.945, 0.90, 0.95)
 			backdrop_canvas.draw_rect(Rect2(eye_origin, Vector2(1.6, 2.2)), eye_col, true)
 			backdrop_canvas.draw_rect(Rect2(eye_origin + Vector2(cs * 0.35, 0.0), Vector2(1.6, 2.2)), eye_col, true)
+	for speck_position: Vector2 in _world2_ink_specks:
+		backdrop_canvas.draw_rect(
+			Rect2(speck_position, Vector2(2.0, 2.0)),
+			Color(0.035, 0.035, 0.05, 0.9),
+			true
+		)
 
 
 func _draw_emblem() -> void:

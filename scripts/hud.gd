@@ -29,7 +29,8 @@ var is_spell_zone_active: Callable
 @onready var hp_badge: PanelContainer = $TopLeftBar/TopRow/HPBadge
 @onready var hp_heart_icon: TextureRect = $TopLeftBar/TopRow/HPBadge/HBox/HeartIcon
 @onready var hp_label: Label = $TopLeftBar/TopRow/HPBadge/HBox/HPLabel
-@onready var wave_label: Label = $TopCenterBar/WaveBadge/WaveLabel
+@onready var wave_label: Label = $TopCenterBar/WaveBadge/WaveBannerContent/WaveLabel
+@onready var wave_badge: PanelContainer = $TopCenterBar/WaveBadge
 @onready var wave_progress_bar: ProgressBar = $TopCenterBar/WaveBadge/WaveBannerContent/WaveProgressBar
 @onready var world_label: Label = $TopCenterBar/WorldLabel
 
@@ -71,6 +72,11 @@ var _selected_army: ArmyEntity
 var _pending_refund: int = 0
 var _inspected_refund: int = 0
 var _is_battle_spells_active: bool = false
+var _world2_prep_jitter_enabled: bool = false
+var _world2_prep_jitter_active: bool = false
+var _world2_prep_jitter_countdown: float = 0.0
+var _world2_prep_jitter_remaining: float = 0.0
+var _world2_wave_label_base_position: Vector2 = Vector2.ZERO
 var objective_list: ObjectiveList
 
 
@@ -136,6 +142,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_world2_prep_jitter(delta)
 	if not _dialogue_panel.visible or not _dialogue_is_typing():
 		return
 	_dialogue_char_accumulator += delta * dialogue_chars_per_second
@@ -264,12 +271,58 @@ func _build_heart_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-func set_wave_ui(phase_name: String, current_wave: int, total_waves: int, can_start: bool) -> void:
-	if phase_name == "Prep" and can_start:
-		wave_label.text = "Prep - Wave %d/%d\nHold [Enter] to Start" % [current_wave, total_waves]
+func set_wave_ui(
+	phase_name: String,
+	current_wave: int,
+	total_waves: int,
+	can_start: bool,
+	world_index: int = 1,
+	stage_index: int = 1,
+	stage_count: int = 3
+) -> void:
+	if wave_label == null:
+		return
+	var banner_prefix: String = "W%d • Stage %d/%d — " % [world_index, stage_index, stage_count]
+	if can_start:
+		wave_label.text = "%sPrep Wave %d/%d  |  Hold [Enter]" % [banner_prefix, current_wave, total_waves]
 	else:
-		wave_label.text = "%s - Wave %d/%d" % [phase_name, current_wave, total_waves]
+		var phase_text: String = "Wave" if phase_name == "Battle" else "%s Wave" % phase_name
+		wave_label.text = "%s%s %d/%d" % [banner_prefix, phase_text, current_wave, total_waves]
 		reset_wave_start_hold()
+	_set_world2_prep_jitter(world_index == 2 and can_start)
+
+
+func _set_world2_prep_jitter(enabled: bool) -> void:
+	if enabled and not _world2_prep_jitter_enabled:
+		_world2_prep_jitter_countdown = randf_range(1.5, 3.0)
+	elif not enabled and _world2_prep_jitter_enabled and _world2_prep_jitter_active:
+		if wave_label != null:
+			wave_label.position = _world2_wave_label_base_position
+		_world2_prep_jitter_active = false
+	_world2_prep_jitter_enabled = enabled
+
+
+func _update_world2_prep_jitter(delta: float) -> void:
+	if not _world2_prep_jitter_enabled or wave_label == null:
+		return
+	if _world2_prep_jitter_active:
+		_world2_prep_jitter_remaining -= delta
+		if _world2_prep_jitter_remaining <= 0.0:
+			wave_label.position = _world2_wave_label_base_position
+			_world2_prep_jitter_active = false
+			_world2_prep_jitter_countdown = randf_range(1.5, 3.0)
+			return
+		var horizontal_offset: float = -1.0 if randf() < 0.5 else 1.0
+		wave_label.position.x = _world2_wave_label_base_position.x + horizontal_offset
+		return
+
+	_world2_prep_jitter_countdown -= delta
+	if _world2_prep_jitter_countdown <= 0.0:
+		_world2_prep_jitter_active = true
+		_world2_prep_jitter_remaining = 0.12
+		_world2_wave_label_base_position = wave_label.position
+		var initial_horizontal_offset: float = -1.0 if randf() < 0.5 else 1.0
+		wave_label.position.x = _world2_wave_label_base_position.x + initial_horizontal_offset
 
 
 func set_wave_start_hold_progress(ratio: float) -> void:

@@ -57,6 +57,10 @@ shader_parameter/distortion = 0.2500000037253
 shader_parameter/wave_scale = 4.0
 shader_parameter/wave_speed = 0.75
 shader_parameter/grain = 0.08
+shader_parameter/vignette_strength = 0.18
+shader_parameter/slowmo_mix = 0.0
+shader_parameter/flash_amount = 0.0
+shader_parameter/invert_amount = 0.0
 shader_parameter/world_view_size = Vector2(800, 450)
 shader_parameter/camera_pos = Vector2(16, 16)
 
@@ -64,25 +68,14 @@ shader_parameter/camera_pos = Vector2(16, 16)
 shader = ExtResource("2_dotted_shader")
 shader_parameter/tile_size = 32.0
 shader_parameter/dot_size = 2.0
+shader_parameter/major_interval = 4.0
 shader_parameter/background_color = Color(0, 0, 0, 0)
 shader_parameter/dot_color = Color(0.5, 0.5, 0.5, 0.25)
+shader_parameter/major_line_color = Color(0.24, 0.22, 0.18, 0.06)
+shader_parameter/crosshair_color = Color(0.22, 0.2, 0.16, 0.36)
 
 [node name="TestLevel" type="Node2D" unique_id=1849073452]
 script = ExtResource("1_level_script")
-starting_mode = null
-draw_on_move = null
-drawn_tiles_walkable = null
-restrict_drawing_to_petaks = null
-draw_source_id = null
-draw_atlas_coords = null
-show_grid_dots = null
-min_zoom = null
-max_zoom = null
-default_zoom = null
-zoom_step = null
-zoom_smooth_speed = null
-legacy_stencils_enabled = null
-debug_log_events = null
 
 [node name="Background" type="ColorRect" parent="." unique_id=342310738]
 z_index = -10

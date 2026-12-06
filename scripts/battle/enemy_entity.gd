@@ -78,7 +78,8 @@ func _physics_process(delta: float) -> void:
 		visual.scale = visual.scale.lerp(Vector2.ONE * target_scale, 1.0 - exp(-14.0 * delta))
 
 	if _knockback_vel.length_squared() > 4.0:
-		global_position += _knockback_vel * delta
+		velocity = _knockback_vel
+		move_and_slide()
 		_knockback_vel *= exp(-12.0 * delta)
 	else:
 		_knockback_vel = Vector2.ZERO
