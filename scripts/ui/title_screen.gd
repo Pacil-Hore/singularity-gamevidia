@@ -94,7 +94,7 @@ func _ready() -> void:
 			if play_button != null:
 				play_button.text = "Continue [Win: %d]" % RunState.win_count
 			if subtitle_label != null:
-				subtitle_label.text = "Draw your army pixel by pixel.\nTether it, l@sso it, f1ght b3side it."
+				subtitle_label.text = "A w@r f0ught with whatever you c@n dr@w."
 			_apply_world2_menu_theme()
 			_setup_world2_glitch_overlay()
 			if title_label != null:
