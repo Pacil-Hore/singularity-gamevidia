@@ -22,6 +22,10 @@ const WORLD3_WHITE: Color = Color("#F4F1EA")
 const WORLD3_CRIMSON: Color = Color("#FF4D6D")
 const WORLD3_PURPLE: Color = Color("#9D4EDD")
 const WORLD3_GOLD: Color = Color("#FFD166")
+const COLOSSUS_JAM_DURATION: float = 7.0
+const COLOSSUS_JAM_COOLDOWN: float = 5.0
+const COLOSSUS_PURGE_DURATION: float = 1.2
+const COLOSSUS_PURGE_INK_REWARD: int = 2
 
 @export_group("Stage")
 @export var stage_def_override: StageDef
@@ -107,6 +111,13 @@ var _world3_fx_time: float = 0.0
 var _world3_glitch_material: ShaderMaterial = null
 var _world3_glitch_countdown: float = 0.0
 var _world3_glitch_remaining: float = 0.0
+var _world3_extra_pixel_cost: int = 0
+var _world3_jammed_petak: PetakPlot = null
+var _colossus_alive: bool = false
+var _colossus_jam_timer: float = 0.0
+var _colossus_jam_cooldown: float = 0.0
+var _colossus_last_jammed_petak: PetakPlot = null
+var _colossus_purge_progress: float = 0.0
 
 
 func _ready() -> void:
@@ -246,6 +257,7 @@ func _process(delta: float) -> void:
 	_update_start_wave_hold(delta)
 	_update_world2_effects(delta)
 	_update_world3_effects(delta)
+	_update_colossus_jam_cycle(delta)
 	if _get_effective_mode() != _last_effective_mode:
 		_sync_battle_slowdown()
 	_update_interact_prompt()
@@ -287,7 +299,10 @@ func _update_start_wave_hold(delta: float) -> void:
 	hud.reset_wave_start_hold()
 	if EventBus != null:
 		EventBus.sfx_requested.emit(&"deploy")
-	battle_manager.start_next_wave()
+	if get_effective_world_index() == 3:
+		_open_world3_roulette()
+	else:
+		battle_manager.start_next_wave()
 
 
 func _is_enter_key_pressed() -> bool:
@@ -306,8 +321,8 @@ func _block_wave_hold_until_enter_release() -> void:
 func _get_deployable_petak_under_player() -> PetakPlot:
 	if player == null or army_manager == null:
 		return null
-	var petak := find_petak_at_cell(player.grid_cell)
-	if petak == null or army_manager.has_deployed_army(petak.petak_id):
+	var petak: PetakPlot = find_petak_at_cell(player.grid_cell)
+	if petak == null or petak.is_jammed or army_manager.has_deployed_army(petak.petak_id):
 		return null
 	return petak if not petak.get_drawn_local_cells().is_empty() else null
 
@@ -692,6 +707,7 @@ func _connect_hud() -> void:
 	hud.buff_purchase_requested.connect(_on_buff_purchase_requested)
 	hud.buff_shop_closed.connect(_refresh_stat_preview)
 	hud.repair_scars_requested.connect(_on_repair_scars_requested)
+	hud.roulette_completed.connect(_on_hud_roulette_completed)
 	hud.is_spell_zone_active = func() -> bool: return spell_zone != null and spell_zone.is_active
 	hud.cancel_spell_zone_requested.connect(func() -> void: _cancel_spell_zone(true))
 
@@ -746,6 +762,152 @@ func on_slam_or_rune_kill(world_pos: Vector2) -> void:
 	FloatingText.spawn(self, world_pos + Vector2(0.0, -30.0), msg, Color(0.12, 0.55, 0.25, 1.0))
 
 
+func _open_world3_roulette() -> void:
+	if hud == null or battle_manager == null or not battle_manager.is_prep_or_inter_wave():
+		return
+	var stage_idx: int = RunState.current_stage_index if RunState != null else 1
+	var roll: int = _roll_world3_d10(stage_idx)
+	var law_id: StringName = &""
+	if stage_idx == 2:
+		var laws: Array[StringName] = [&"gravity_well", &"hyper_lasso", &"glass_singularity"]
+		law_id = laws[randi() % laws.size()]
+	hud.open_world3_roulette(roll, law_id, stage_idx)
+
+
+func _roll_world3_d10(stage_idx: int) -> int:
+	if stage_idx >= 3:
+		if randf() < 0.70:
+			var extremes: Array[int] = [1, 2, 9, 10]
+			return extremes[randi() % extremes.size()]
+		var mids: Array[int] = [3, 4, 5, 6, 7, 8]
+		return mids[randi() % mids.size()]
+	return randi_range(1, 10)
+
+
+func _on_hud_roulette_completed(roll: int, law_id: StringName, is_jackpot: bool) -> void:
+	if battle_manager == null or not battle_manager.is_prep_or_inter_wave():
+		return
+	var t: float = float(roll - 1) / 9.0
+	var enemy_speed_mult: float = 0.55 + 1.85 * pow(t, 1.25)
+	var enemy_attack_mult: float = 0.65 + 1.95 * pow(1.0 - t, 1.25)
+	var enemy_hp_mult: float = 1.45 - 0.65 * t
+
+	if is_jackpot and ink_manager != null:
+		ink_manager.add(4)
+		if player != null:
+			FloatingText.spawn(self, player.global_position + Vector2(0.0, -32.0), "OVERLOAD JACKPOT: +4 INK", WORLD3_GOLD)
+
+	battle_manager.set_world3_wave_modifiers(enemy_speed_mult, enemy_attack_mult, enemy_hp_mult, law_id)
+	_world3_extra_pixel_cost = 1 if law_id == &"hyper_lasso" else 0
+	if manipulation_controller != null:
+		manipulation_controller.set_hyper_lasso_active(law_id == &"hyper_lasso")
+
+	if hud != null:
+		var badge_text: String = "D10:[%d] %.2fx SPD / %.2fx ATK" % [roll, enemy_speed_mult, enemy_attack_mult]
+		if law_id == &"gravity_well":
+			badge_text += " | GRAVITY WELL"
+		elif law_id == &"hyper_lasso":
+			badge_text += " | HYPER-LASSO"
+		elif law_id == &"glass_singularity":
+			badge_text += " | GLASS 1.5x"
+		hud.set_roulette_badge(badge_text)
+
+	battle_manager.start_next_wave()
+
+
+func sync_colossus_plot_jam(active: bool) -> void:
+	if not active:
+		_colossus_alive = false
+		_colossus_jam_timer = 0.0
+		_colossus_jam_cooldown = 0.0
+		_colossus_purge_progress = 0.0
+		if _world3_jammed_petak != null and is_instance_valid(_world3_jammed_petak):
+			_world3_jammed_petak.set_jammed(false)
+			_world3_jammed_petak.set_purge_progress(0.0)
+		_world3_jammed_petak = null
+		for petak: PetakPlot in _petaks:
+			if is_instance_valid(petak) and petak.is_jammed:
+				petak.set_jammed(false)
+				petak.set_purge_progress(0.0)
+		return
+	if _colossus_alive:
+		return
+	_colossus_alive = true
+	_colossus_jam_cooldown = 0.0
+	_colossus_purge_progress = 0.0
+	_pick_and_jam_next_petak()
+
+
+func _pick_and_jam_next_petak() -> void:
+	var candidates: Array[PetakPlot] = []
+	for petak: PetakPlot in _petaks:
+		if is_instance_valid(petak):
+			candidates.append(petak)
+	if candidates.is_empty():
+		return
+	var filtered: Array[PetakPlot] = []
+	if candidates.size() > 1 and _colossus_last_jammed_petak != null:
+		for petak: PetakPlot in candidates:
+			if petak != _colossus_last_jammed_petak:
+				filtered.append(petak)
+	var pool: Array[PetakPlot] = filtered if not filtered.is_empty() else candidates
+	var chosen: PetakPlot = pool[randi() % pool.size()]
+	_world3_jammed_petak = chosen
+	_colossus_last_jammed_petak = chosen
+	_colossus_jam_timer = COLOSSUS_JAM_DURATION
+	_colossus_purge_progress = 0.0
+	chosen.set_jammed(true)
+	chosen.set_purge_progress(0.0)
+	FloatingText.spawn(self, chosen.get_world_center() + Vector2(0.0, -28.0), "PLOT JAMMED!", WORLD3_PURPLE)
+
+
+func _update_colossus_jam_cycle(delta: float) -> void:
+	if not _colossus_alive:
+		return
+	if _world3_jammed_petak != null and is_instance_valid(_world3_jammed_petak):
+		var controls_free: bool = player != null and not bool(player.get("controls_locked"))
+		var on_jammed_plot: bool = player != null and _world3_jammed_petak.contains_world_cell(player.grid_cell)
+		var holding_erase_key: bool = Input.is_action_pressed("erase_action")
+		var holding_erase_mode: bool = (
+			current_mode == Mode.ERASE
+			and (Input.is_action_pressed("draw_action") or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
+		)
+		var is_purging: bool = controls_free and on_jammed_plot and (holding_erase_key or holding_erase_mode)
+		if is_purging:
+			_colossus_purge_progress += delta
+			_world3_jammed_petak.set_purge_progress(clampf(_colossus_purge_progress / COLOSSUS_PURGE_DURATION, 0.0, 1.0))
+			if _colossus_purge_progress >= COLOSSUS_PURGE_DURATION:
+				var cleared_pos: Vector2 = _world3_jammed_petak.get_world_center()
+				_world3_jammed_petak.set_jammed(false)
+				_world3_jammed_petak.set_purge_progress(0.0)
+				_world3_jammed_petak = null
+				_colossus_purge_progress = 0.0
+				_colossus_jam_timer = 0.0
+				_colossus_jam_cooldown = COLOSSUS_JAM_COOLDOWN
+				if ink_manager != null:
+					ink_manager.add(COLOSSUS_PURGE_INK_REWARD)
+				FloatingText.spawn(self, cleared_pos + Vector2(0.0, -30.0), "PURGED! +2 INK", WORLD3_GOLD)
+				if EventBus != null:
+					EventBus.sfx_requested.emit(&"deploy")
+				return
+		elif _colossus_purge_progress > 0.0:
+			_colossus_purge_progress = maxf(0.0, _colossus_purge_progress - delta * 2.5)
+			_world3_jammed_petak.set_purge_progress(clampf(_colossus_purge_progress / COLOSSUS_PURGE_DURATION, 0.0, 1.0))
+
+		_colossus_jam_timer -= delta
+		if _colossus_jam_timer <= 0.0:
+			_world3_jammed_petak.set_jammed(false)
+			_world3_jammed_petak.set_purge_progress(0.0)
+			_world3_jammed_petak = null
+			_colossus_purge_progress = 0.0
+			_colossus_jam_cooldown = COLOSSUS_JAM_COOLDOWN
+		return
+
+	_colossus_jam_cooldown -= delta
+	if _colossus_jam_cooldown <= 0.0:
+		_pick_and_jam_next_petak()
+
+
 func _on_player_stepped_onto(cell: Vector2i) -> void:
 	if spell_zone != null and spell_zone.is_active and not spell_zone.contains_cell(cell):
 		_cancel_spell_zone(true)
@@ -775,7 +937,8 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 		Mode.DRAW:
 			if can_draw(cell):
 				# Every drawn pixel costs ink, battle runes included (design: "spells cost ink").
-				var pixel_cost := ink_manager.get_pixel_cost() if ink_manager != null else 1
+				var base_pixel_cost: int = ink_manager.get_pixel_cost() if ink_manager != null else 1
+				var pixel_cost: int = base_pixel_cost + _world3_extra_pixel_cost
 				if ink_manager != null and not ink_manager.spend(pixel_cost):
 					FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
 					return false
@@ -1526,6 +1689,9 @@ func _refresh_stat_preview() -> void:
 func _try_deploy_active_petak() -> void:
 	if active_petak == null or army_manager == null:
 		return
+	if active_petak.is_jammed:
+		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "PLOT JAMMED BY COLOSSUS!", WORLD3_PURPLE)
+		return
 	if army_manager.has_deployed_army(active_petak.petak_id):
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Already deployed!", Color(0.55, 0.25, 0.1, 1.0))
 		return
@@ -1603,6 +1769,12 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 	var cds := spell_caster.get_cooldowns() if spell_caster != null else {}
 	hud.set_battle_spells_visible(new_phase == BattleManager.Phase.BATTLE, cds)
 	if new_phase != BattleManager.Phase.BATTLE:
+		_world3_extra_pixel_cost = 0
+		if manipulation_controller != null:
+			manipulation_controller.set_hyper_lasso_active(false)
+		if hud != null:
+			hud.set_roulette_badge("")
+		sync_colossus_plot_jam(false)
 		_cancel_spell_zone(false)
 		if spell_caster != null:
 			spell_caster.clear_barricades()
@@ -1610,9 +1782,13 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 		manipulation_controller.release_on_phase_change()
 
 	if new_phase == BattleManager.Phase.INTER_WAVE and buff_manager != null:
-		var stage_for_offers := _resolve_active_stage()
-		var require_pattern := stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
-		var offers := buff_manager.roll_offers(_petaks, 3, require_pattern)
+		_start_wave_hold_time = 0.0
+		_start_wave_waiting_for_release = true
+		if hud != null:
+			hud.reset_wave_start_hold()
+		var stage_for_offers: StageDef = _resolve_active_stage()
+		var require_pattern: bool = stage_for_offers != null and stage_for_offers.guarantee_pattern_buff_offer
+		var offers: Array[BuffDef] = buff_manager.roll_offers(_petaks, 3, require_pattern)
 		if not offers.is_empty():
 			hud.show_buff_shop(offers, ink_manager.ink if ink_manager != null else 0)
 	elif new_phase == BattleManager.Phase.VICTORY:
@@ -1641,20 +1817,28 @@ func _on_battle_phase_changed(new_phase: BattleManager.Phase) -> void:
 			"x" if ink_star else " ",
 			remaining_ink,
 		]
-		var has_next := _has_next_stage()
-		var true_victory := (
+		var has_next: bool = _has_next_stage()
+		var true_victory: bool = (
 			RunState != null
 			and RunState.current_stage_index >= STAGES_PER_WORLD
 			and RunState.current_world_index >= 3
 		)
 		if not has_next:
-			var outro_lines := [
-				{"speaker": "Being of Light", "text": "The clutter falls away... Only pure primitives remain."},
-				{"speaker": "Being of Light", "text": "You shaped a world from a single pixel, little one."},
-				{"speaker": "Being of Light", "text": "Well done. Until the next Singularity."},
+			if true_victory and _world3_glitch_material != null:
+				_world3_glitch_remaining = 0.0
+				_world3_glitch_countdown = 9999.0
+				var fade_tw: Tween = create_tween()
+				fade_tw.set_parallel(true)
+				fade_tw.tween_property(_world3_glitch_material, "shader_parameter/glitch_intensity", 0.0, 0.5)
+				fade_tw.tween_property(_world3_glitch_material, "shader_parameter/vignette_strength", 0.0, 0.9)
+			var outro_lines: Array = [
+				{"speaker": "SINGULARITY // CORE", "text": "N0... N0!! MY C0RE IS FR@CTURING—THE MOSAIC IS DISS0LVING!!"},
+				{"speaker": "SINGULARITY // CORE", "text": "YOU DREW ORDER OUT OF NOTHING... EVEN IN THE DARK..."},
+				{"speaker": "CANVAS RESTORED", "text": "The void collapses back into pure white paper. The Singularity is broken."},
 			]
+			var true_summary: String = "ALL 3 WORLDS CONQUERED\nThe Distortion and Singularity are broken.\n" + summary
 			hud.show_dialogue_sequence(outro_lines, func() -> void:
-				hud.show_end_screen(true, summary, false, false, true_victory)
+				hud.show_end_screen(true, true_summary, false, false, true_victory)
 			)
 		else:
 			hud.show_end_screen(true, summary, true, false)

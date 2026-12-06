@@ -39,6 +39,11 @@ var _smoothed_velocity: Vector2 = Vector2.ZERO
 var _fling_velocity: Vector2 = Vector2.ZERO
 var _hovered_army: ArmyEntity = null
 var _lasso_cooldown_remaining: float = 0.0
+var _world3_hyper_lasso_active: bool = false
+
+
+func set_hyper_lasso_active(active: bool) -> void:
+	_world3_hyper_lasso_active = active
 
 
 func setup(
@@ -93,6 +98,8 @@ func get_effective_lasso_cooldown() -> float:
 	elif RunState != null:
 		world_index = RunState.current_world_index
 	var cooldown_mult: float = 0.80 if world_index >= 2 else 1.0
+	if _world3_hyper_lasso_active:
+		cooldown_mult *= 0.50
 	return lasso_cooldown_sec * cooldown_mult
 
 
@@ -108,8 +115,10 @@ func toggle_lasso() -> void:
 		FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "Lasso CD: %.1fs" % _lasso_cooldown_remaining, Color(0.45, 0.45, 0.5, 1.0))
 		return
 
-	var target := _army_manager.find_nearest_army(_player.global_position, grab_range)
+	var target: ArmyEntity = _army_manager.find_nearest_army(_player.global_position, grab_range)
 	if target == null or not target.is_deployed:
+		if _try_report_colossus_heavy_mass():
+			return
 		FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "No army in Lasso range", Color(0.45, 0.45, 0.5, 1.0))
 		return
 
@@ -120,6 +129,22 @@ func toggle_lasso() -> void:
 	_fling_velocity = Vector2.ZERO
 	if EventBus != null:
 		EventBus.army_lassoed.emit(lassoed_army.army_id)
+
+
+func _try_report_colossus_heavy_mass() -> bool:
+	if _player == null or get_tree() == null:
+		return false
+	for node: Node in get_tree().get_nodes_in_group("enemies"):
+		if node is EnemyEntity:
+			var enemy: EnemyEntity = node as EnemyEntity
+			if is_instance_valid(enemy) and enemy.current_hp > 0.0 and enemy.is_colossus:
+				if _player.global_position.distance_to(enemy.global_position) <= grab_range + 28.0:
+					var fx: ArenaEffects = ArenaEffects.get_active(get_tree())
+					if fx != null:
+						fx.spawn_burst(enemy.global_position, Color("#9D4EDD"), 10)
+					FloatingText.spawn(get_parent(), enemy.global_position + Vector2(0.0, -34.0), "HEAVY MASS", Color("#9D4EDD"))
+					return true
+	return false
 
 
 func toggle_tether() -> void:

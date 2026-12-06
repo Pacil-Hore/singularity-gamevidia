@@ -19,6 +19,7 @@ signal buff_shop_closed
 signal cancel_spell_zone_requested
 signal repair_scars_requested
 signal mode_selected(mode_index: int)
+signal roulette_completed(roll: int, law_id: StringName, is_jackpot: bool)
 
 var is_spell_zone_active: Callable
 
@@ -83,6 +84,23 @@ var _active_world_theme: int = 1
 var _world3_mosaic_overlay: Control = null
 var _world3_mosaic_timer: float = 0.0
 var _world3_mosaic_seed: int = 1
+var _roulette_panel: PanelContainer = null
+var _roulette_roll_label: Label = null
+var _roulette_stats_label: Label = null
+var _roulette_law_label: Label = null
+var _roulette_jackpot_label: Label = null
+var _roulette_prompt_label: Label = null
+var _roulette_lever_canvas: Control = null
+var _roulette_state: int = 0
+var _roulette_timer: float = 0.0
+var _roulette_cycle_accum: float = 0.0
+var _roulette_lever_progress: float = 0.0
+var _roulette_target_roll: int = 5
+var _roulette_target_law: StringName = &""
+var _roulette_stage_index: int = 1
+var _roulette_base_pos: Vector2 = Vector2.ZERO
+var _roulette_badge: PanelContainer = null
+var _roulette_badge_label: Label = null
 var objective_list: ObjectiveList
 
 const WORLD2_PANEL_BG: Color = Color("#1A1114")
@@ -163,6 +181,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_world2_prep_jitter(delta)
+	_update_roulette_modal(delta)
 	if _active_world_theme == 3 and _world3_mosaic_overlay != null:
 		_world3_mosaic_timer += delta
 		if _world3_mosaic_timer >= 0.30:
@@ -185,6 +204,23 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _roulette_panel != null and _roulette_panel.visible:
+		if _roulette_state == 1:
+			var rmb: InputEventMouseButton = event as InputEventMouseButton
+			var pull_pressed: bool = (
+				event.is_action_pressed("draw_action")
+				or event.is_action_pressed("ui_accept")
+				or event.is_action_pressed("deploy")
+				or (rmb != null and rmb.pressed and rmb.button_index == MOUSE_BUTTON_LEFT)
+			)
+			if pull_pressed:
+				get_viewport().set_input_as_handled()
+				_start_roulette_spin()
+		else:
+			if event is InputEventKey or event is InputEventMouseButton:
+				get_viewport().set_input_as_handled()
+		return
+
 	if _dialogue_panel.visible:
 		var mb := event as InputEventMouseButton
 		var dismiss: bool = (
@@ -396,8 +432,10 @@ func reset_wave_start_hold() -> void:
 
 
 func is_blocking_modal_open() -> bool:
+	var roulette_open: bool = _roulette_panel != null and _roulette_panel.visible
 	return (
-		_dialogue_panel.visible
+		roulette_open
+		or _dialogue_panel.visible
 		or buff_shop_view.is_any_open()
 		or pause_panel.visible
 		or end_screen_panel.visible
@@ -412,8 +450,10 @@ func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visib
 
 
 func _sync_wave_intel_modal_visibility() -> void:
+	var roulette_open: bool = _roulette_panel != null and _roulette_panel.visible
 	var blocked: bool = (
-		_dialogue_panel.visible
+		roulette_open
+		or _dialogue_panel.visible
 		or buff_shop_view.is_any_open()
 		or end_screen_panel.visible
 		or pause_panel.visible
@@ -792,6 +832,252 @@ func _make_world3_panel_style(pad_h: float, pad_v: float) -> StyleBoxFlat:
 	return sb
 
 
+func open_world3_roulette(target_roll: int, target_law: StringName, stage_index: int) -> void:
+	if _roulette_panel == null:
+		_build_roulette_modal()
+	_roulette_target_roll = clampi(target_roll, 1, 10)
+	_roulette_target_law = target_law
+	_roulette_stage_index = stage_index
+	_roulette_state = 1
+	_roulette_timer = 0.0
+	_roulette_cycle_accum = 0.0
+	_roulette_lever_progress = 0.0
+
+	var title_lbl: Label = _roulette_panel.get_node_or_null("HBox/LeftCol/TitleLabel") as Label
+	if title_lbl != null:
+		if stage_index == 2:
+			title_lbl.text = "DU@L ROULETTE // STAT + LAW"
+		elif stage_index >= 3:
+			title_lbl.text = "CH@OS ROULETTE // BIMODAL D10"
+		else:
+			title_lbl.text = "S1NGULAR1TY ROULETTE // D10"
+	_roulette_roll_label.text = "[ ? ]"
+	_roulette_stats_label.text = "SPD: ???   ATK: ???   HP: ???"
+	_roulette_law_label.visible = (stage_index == 2)
+	_roulette_law_label.text = "ARENA LAW: [ ??? ]"
+	_roulette_jackpot_label.visible = false
+	_roulette_prompt_label.text = "PULL THE LEVER [SPACE / ENTER / CLICK]"
+	_roulette_prompt_label.visible = true
+	if _roulette_lever_canvas != null:
+		_roulette_lever_canvas.queue_redraw()
+
+	_roulette_panel.visible = true
+	_center_roulette_panel()
+	_sync_wave_intel_modal_visibility()
+	modal_opened.emit()
+
+
+func set_roulette_badge(text: String) -> void:
+	if text.is_empty():
+		if _roulette_badge != null:
+			_roulette_badge.visible = false
+		return
+	if _roulette_badge == null:
+		var top_center: VBoxContainer = get_node_or_null("TopCenterBar") as VBoxContainer
+		if top_center == null:
+			return
+		_roulette_badge = PanelContainer.new()
+		_roulette_badge.name = "RouletteBadge"
+		_roulette_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_roulette_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_roulette_badge.add_theme_stylebox_override("panel", _make_world3_panel_style(6.0, 1.0))
+		_roulette_badge_label = Label.new()
+		_roulette_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_roulette_badge_label.add_theme_font_size_override("font_size", 9)
+		_roulette_badge_label.add_theme_color_override("font_color", WORLD3_GOLD)
+		_roulette_badge.add_child(_roulette_badge_label)
+		top_center.add_child(_roulette_badge)
+	_roulette_badge_label.text = text
+	_roulette_badge.visible = true
+
+
+func _build_roulette_modal() -> void:
+	_roulette_panel = PanelContainer.new()
+	_roulette_panel.name = "SingularityRoulettePanel"
+	_roulette_panel.visible = false
+	_roulette_panel.custom_minimum_size = Vector2(286.0, 126.0)
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color("#050508")
+	sb.border_color = Color("#F4F1EA")
+	sb.set_border_width_all(2)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.95)
+	sb.shadow_size = 2
+	sb.shadow_offset = Vector2(4.0, 4.0)
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 10.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	_roulette_panel.add_theme_stylebox_override("panel", sb)
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.name = "HBox"
+	hbox.add_theme_constant_override("separation", 10)
+	_roulette_panel.add_child(hbox)
+
+	var left_col: VBoxContainer = VBoxContainer.new()
+	left_col.name = "LeftCol"
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_col.add_theme_constant_override("separation", 3)
+	hbox.add_child(left_col)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.name = "TitleLabel"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 11)
+	title_lbl.add_theme_color_override("font_color", WORLD3_GOLD)
+	left_col.add_child(title_lbl)
+
+	_roulette_roll_label = Label.new()
+	_roulette_roll_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roulette_roll_label.add_theme_font_size_override("font_size", 24)
+	_roulette_roll_label.add_theme_color_override("font_color", WORLD3_TEXT)
+	left_col.add_child(_roulette_roll_label)
+
+	_roulette_stats_label = Label.new()
+	_roulette_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roulette_stats_label.add_theme_font_size_override("font_size", 10)
+	_roulette_stats_label.add_theme_color_override("font_color", WORLD3_TEXT)
+	left_col.add_child(_roulette_stats_label)
+
+	_roulette_law_label = Label.new()
+	_roulette_law_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roulette_law_label.add_theme_font_size_override("font_size", 10)
+	_roulette_law_label.add_theme_color_override("font_color", WORLD3_LIGHT_PURPLE)
+	left_col.add_child(_roulette_law_label)
+
+	_roulette_jackpot_label = Label.new()
+	_roulette_jackpot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roulette_jackpot_label.add_theme_font_size_override("font_size", 10)
+	_roulette_jackpot_label.add_theme_color_override("font_color", WORLD3_GOLD)
+	_roulette_jackpot_label.text = "OVERLOAD JACKPOT: +4 INK"
+	_roulette_jackpot_label.visible = false
+	left_col.add_child(_roulette_jackpot_label)
+
+	_roulette_prompt_label = Label.new()
+	_roulette_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roulette_prompt_label.add_theme_font_size_override("font_size", 9)
+	_roulette_prompt_label.add_theme_color_override("font_color", WORLD3_CRIMSON)
+	left_col.add_child(_roulette_prompt_label)
+
+	_roulette_lever_canvas = Control.new()
+	_roulette_lever_canvas.name = "LeverCanvas"
+	_roulette_lever_canvas.custom_minimum_size = Vector2(36.0, 96.0)
+	_roulette_lever_canvas.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_roulette_lever_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roulette_lever_canvas.draw.connect(_draw_roulette_lever)
+	hbox.add_child(_roulette_lever_canvas)
+
+	add_child(_roulette_panel)
+
+
+func _center_roulette_panel() -> void:
+	if _roulette_panel == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var sz: Vector2 = _roulette_panel.get_combined_minimum_size()
+	sz.x = maxf(sz.x, 286.0)
+	_roulette_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_roulette_panel.size = sz
+	_roulette_base_pos = (vp - sz) * 0.5
+	_roulette_panel.position = _roulette_base_pos
+
+
+func _start_roulette_spin() -> void:
+	_roulette_state = 2
+	_roulette_timer = 0.0
+	_roulette_cycle_accum = 0.0
+	_roulette_prompt_label.text = "SPINNING..."
+	if EventBus != null:
+		EventBus.sfx_requested.emit(&"deploy")
+
+
+func _update_roulette_modal(delta: float) -> void:
+	if _roulette_panel == null or not _roulette_panel.visible:
+		return
+	if _roulette_state == 2:
+		_roulette_timer += delta
+		var progress: float = clampf(_roulette_timer / 1.1, 0.0, 1.0)
+		_roulette_lever_progress = clampf(_roulette_timer / 0.42, 0.0, 1.0)
+		if _roulette_lever_canvas != null:
+			_roulette_lever_canvas.queue_redraw()
+
+		var amp: float = lerpf(7.0, 4.0, progress)
+		_roulette_panel.position = _roulette_base_pos + Vector2(randf_range(-amp, amp), randf_range(-amp, amp))
+
+		_roulette_cycle_accum += delta
+		if _roulette_cycle_accum >= 0.06:
+			_roulette_cycle_accum = 0.0
+			var fake_roll: int = randi_range(1, 10)
+			_roulette_roll_label.text = "[ %d ]" % fake_roll
+			if _roulette_stage_index == 2:
+				var preview_laws: Array[String] = ["GRAVITY WELL", "HYPER-LASSO", "GLASS SINGULARITY"]
+				_roulette_law_label.text = "ARENA LAW: %s" % preview_laws[randi() % preview_laws.size()]
+
+		if _roulette_timer >= 1.1:
+			_lock_roulette_result()
+	elif _roulette_state == 3:
+		_roulette_timer += delta
+		if _roulette_timer >= 0.9:
+			_roulette_state = 0
+			_roulette_panel.visible = false
+			_roulette_panel.position = _roulette_base_pos
+			_sync_wave_intel_modal_visibility()
+			modal_closed.emit()
+			var is_jp: bool = _roulette_target_roll <= 2 or _roulette_target_roll >= 9
+			roulette_completed.emit(_roulette_target_roll, _roulette_target_law, is_jp)
+
+
+func _lock_roulette_result() -> void:
+	_roulette_state = 3
+	_roulette_timer = 0.0
+	_roulette_lever_progress = 1.0
+	_roulette_panel.position = _roulette_base_pos
+	if _roulette_lever_canvas != null:
+		_roulette_lever_canvas.queue_redraw()
+
+	var t: float = float(_roulette_target_roll - 1) / 9.0
+	var spd_m: float = 0.55 + 1.85 * pow(t, 1.25)
+	var atk_m: float = 0.65 + 1.95 * pow(1.0 - t, 1.25)
+	var hp_m: float = 1.45 - 0.65 * t
+	var is_jackpot: bool = _roulette_target_roll <= 2 or _roulette_target_roll >= 9
+	_roulette_roll_label.text = "[ %d ]" % _roulette_target_roll
+	_roulette_roll_label.add_theme_color_override("font_color", WORLD3_GOLD if is_jackpot else WORLD3_TEXT)
+	_roulette_stats_label.text = "%.2fx SPD  |  %.2fx ATK  |  %.2fx HP" % [spd_m, atk_m, hp_m]
+	if _roulette_stage_index == 2:
+		_roulette_law_label.text = "ARENA LAW: %s" % _format_arena_law_name(_roulette_target_law)
+	_roulette_jackpot_label.visible = is_jackpot
+	_roulette_prompt_label.text = "LOCKED."
+
+
+func _format_arena_law_name(law_id: StringName) -> String:
+	if law_id == &"gravity_well":
+		return "GRAVITY WELL"
+	if law_id == &"hyper_lasso":
+		return "HYPER-LASSO"
+	if law_id == &"glass_singularity":
+		return "GLASS SINGULARITY"
+	return "NONE"
+
+
+func _draw_roulette_lever() -> void:
+	if _roulette_lever_canvas == null:
+		return
+	var sz: Vector2 = _roulette_lever_canvas.size
+	var cx: float = sz.x * 0.5
+	var track_rect: Rect2 = Rect2(Vector2(cx - 5.0, 12.0), Vector2(10.0, sz.y - 24.0))
+	_roulette_lever_canvas.draw_rect(track_rect, Color("#1A1922"), true)
+	_roulette_lever_canvas.draw_rect(track_rect, WORLD3_TEXT, false, 1.5)
+
+	var top_y: float = 18.0
+	var bot_y: float = sz.y - 18.0
+	var knob_y: float = lerpf(top_y, bot_y, _roulette_lever_progress)
+	var pivot: Vector2 = Vector2(cx, sz.y * 0.5)
+	_roulette_lever_canvas.draw_line(pivot, Vector2(cx, knob_y), WORLD3_TEXT, 3.0)
+	var knob_col: Color = WORLD3_GOLD if _roulette_lever_progress > 0.5 else WORLD3_CRIMSON
+	_roulette_lever_canvas.draw_circle(Vector2(cx, knob_y), 9.0, knob_col)
+	_roulette_lever_canvas.draw_arc(Vector2(cx, knob_y), 9.0, 0.0, TAU, 24, WORLD3_TEXT, 1.5, true)
+
+
 func show_end_screen(
 	victory: bool,
 	summary: String,
@@ -802,7 +1088,7 @@ func show_end_screen(
 	close_buff_shop()
 	if _active_world_theme == 3 and not is_tutorial:
 		if victory:
-			end_title_label.text = "S1NGULAR1TY SH@TTERED" if true_victory else "V0ID BR3ACHED"
+			end_title_label.text = "TRUE VICTORY // CYCLE BROKEN" if true_victory else "V0ID BR3ACHED"
 		else:
 			end_title_label.text = "C0NSUMED BY V0ID"
 	elif _is_world2_theme and not is_tutorial:
@@ -828,16 +1114,26 @@ func show_end_screen(
 				end_subtitle_label.text = "World %d Cleared!" % RunState.current_world_index
 			end_subtitle_label.visible = true
 		elif true_victory:
-			end_next_button.text = "Return to Title"
+			end_next_button.text = "Begin Anew (Reset Cycle)" if _active_world_theme == 3 else "Return to Title"
 			if _active_world_theme == 3:
 				end_subtitle_label.text = "The Architect has gone silent. The canvas is yours."
 				end_subtitle_label.visible = true
+		elif _active_world_theme == 3:
+			end_next_button.text = "Next St@ge"
 	if is_tutorial:
 		end_retry_button.text = "Retry Tutorial"
+		end_retry_button.visible = true
+	elif _active_world_theme == 3 and true_victory:
+		end_retry_button.visible = false
+	elif _active_world_theme == 3:
+		end_retry_button.text = "Retry St@ge"
+		end_retry_button.visible = true
 	elif _is_world2_theme:
 		end_retry_button.text = "Try Ag@in"
+		end_retry_button.visible = true
 	else:
 		end_retry_button.text = "Retry Stage"
+		end_retry_button.visible = true
 	end_screen_panel.visible = true
 	_sync_wave_intel_modal_visibility()
 	call_deferred("_fit_end_screen_to_content")

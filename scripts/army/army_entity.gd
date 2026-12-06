@@ -67,6 +67,7 @@ var is_deployed: bool = false
 var is_lassoed: bool = false
 var battle_active: bool = false
 var time_scale_multiplier: float = 1.0
+var glass_damage_multiplier: float = 1.0
 
 var glide_velocity: Vector2 = Vector2.ZERO
 var tethered_partner: ArmyEntity = null
@@ -255,7 +256,7 @@ func _physics_process(delta: float) -> void:
 			var dir := to_target / maxf(dist, 0.001)
 			_play_attack_lunge(dir)
 			CombatSlashVFX.spawn(get_parent(), target.global_position, dir, Color(0.08, 0.08, 0.1, 0.92), 15.0)
-			target.take_damage(atk)
+			target.take_damage(atk * glass_damage_multiplier)
 
 
 ## Initializes this army from drawn petak cells, RoleDef, and StatCalculator output.
@@ -331,8 +332,8 @@ func play_deploy_pop() -> void:
 func take_damage(amount: float, allow_guardian_absorb: bool = true) -> void:
 	if amount <= 0.0 or current_hp <= 0.0:
 		return
-	var zone_mult := NeutralZone.get_damage_multiplier_at(get_tree(), global_position) if allow_guardian_absorb else 1.0
-	var final_damage := amount * zone_mult * (1.0 - clampf(damage_reduction, 0.0, 0.5))
+	var zone_mult: float = NeutralZone.get_damage_multiplier_at(get_tree(), global_position) if allow_guardian_absorb else 1.0
+	var final_damage: float = amount * glass_damage_multiplier * zone_mult * (1.0 - clampf(damage_reduction, 0.0, 0.5))
 	if allow_guardian_absorb and not is_guardian_role():
 		var guardian := find_nearest_guardian_in_range(get_tree(), global_position, self)
 		if guardian != null:
@@ -639,8 +640,8 @@ func _check_lasso_slam() -> void:
 	var bal: GameBalance = DataRegistry.balance if DataRegistry != null else null
 	if bal == null or glide_velocity.length() <= bal.lasso_slam_min_speed:
 		return
-	var slam_dir := glide_velocity.normalized()
-	var slam_dmg := maxf(bal.lasso_slam_min_damage, atk * bal.lasso_slam_atk_ratio)
+	var slam_dir: Vector2 = glide_velocity.normalized()
+	var slam_dmg: float = maxf(bal.lasso_slam_min_damage, atk * bal.lasso_slam_atk_ratio) * glass_damage_multiplier
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if not (node is EnemyEntity):
 			continue

@@ -39,6 +39,8 @@ var _world2_glitch_remaining: float = 0.0
 var _world3_mosaic_overlay: Control = null
 var _world3_mosaic_timer: float = 0.0
 var _world3_mosaic_seed: int = 1
+var _world3_title_base_pos: Vector2 = Vector2.ZERO
+var _world3_title_base_captured: bool = false
 var _world3_glitch_material: ShaderMaterial = null
 var _world3_glitch_countdown: float = 0.0
 var _world3_glitch_remaining: float = 0.0
@@ -103,9 +105,9 @@ func _ready() -> void:
 				paper_bg.material = null
 				paper_bg.color = WORLD3_VOID_BG
 			if play_button != null:
-				play_button.text = "ENTER S1NGULAR1TY [WIN: %d]" % RunState.win_count
+				play_button.text = "Enter Singularity [Win: %d]" % RunState.win_count
 			if subtitle_label != null:
-				subtitle_label.text = "THE CANVAS COLLAPSES. WHITE BECOMES VOID."
+				subtitle_label.text = "The canvas collapses. White becomes void."
 			_apply_world3_menu_theme()
 			_setup_world3_mosaic_and_glitch()
 	if quit_button != null:
@@ -359,6 +361,14 @@ func _setup_world3_mosaic_and_glitch() -> void:
 
 
 func _update_world3_mosaic_and_glitch(delta: float) -> void:
+	var w3_stage: int = clampi(RunState.current_stage_index, 1, 3) if RunState != null else 1
+	if title_label != null and w3_stage >= 2:
+		if not _world3_title_base_captured:
+			_world3_title_base_pos = title_label.position
+			_world3_title_base_captured = true
+		var shake_amp: float = 3.5 if w3_stage >= 3 else 1.8
+		title_label.position = _world3_title_base_pos + Vector2(randf_range(-shake_amp, shake_amp), randf_range(-shake_amp * 0.5, shake_amp * 0.5))
+
 	_world3_mosaic_timer += delta
 	if _world3_mosaic_timer >= 0.30:
 		_world3_mosaic_timer = 0.0
@@ -384,32 +394,64 @@ func _update_world3_mosaic_and_glitch(delta: float) -> void:
 
 
 func _draw_world3_ui_mosaic() -> void:
-	if _world3_mosaic_overlay == null or menu_panel == null or not menu_panel.visible:
+	if _world3_mosaic_overlay == null:
 		return
-	var r: Rect2 = menu_panel.get_global_rect()
+	var w3_stage: int = clampi(RunState.current_stage_index, 1, 3) if RunState != null else 1
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 3001 + _world3_mosaic_seed * 17
 	var colors: Array[Color] = [Color("#050508"), Color("#1A1922"), Color("#3A3845")]
-	var count: int = 18
-	for i: int in range(count):
-		var sz: float = 8.0 if (i % 3) == 0 else 4.0
-		var edge: int = i % 4
-		var px: float = 0.0
-		var py: float = 0.0
-		if edge == 0:
-			px = rng.randf_range(r.position.x - 2.0, r.end.x - sz + 2.0)
-			py = r.position.y - sz * 0.5
-		elif edge == 1:
-			px = rng.randf_range(r.position.x - 2.0, r.end.x - sz + 2.0)
-			py = r.end.y - sz * 0.5
-		elif edge == 2:
-			px = r.position.x - sz * 0.5
-			py = rng.randf_range(r.position.y - 2.0, r.end.y - sz + 2.0)
-		else:
-			px = r.end.x - sz * 0.5
-			py = rng.randf_range(r.position.y - 2.0, r.end.y - sz + 2.0)
-		var col: Color = colors[rng.randi() % colors.size()]
-		_world3_mosaic_overlay.draw_rect(Rect2(Vector2(px, py), Vector2(sz, sz)), col, true)
+
+	if menu_panel != null and menu_panel.visible:
+		var r: Rect2 = menu_panel.get_global_rect()
+		var edge_count: int = 16 if w3_stage == 1 else (28 if w3_stage == 2 else 40)
+		for i: int in range(edge_count):
+			var sz: float = 8.0 if (i % 3) == 0 else 4.0
+			var edge: int = i % 4
+			var px: float = 0.0
+			var py: float = 0.0
+			if edge == 0:
+				px = rng.randf_range(r.position.x - 2.0, r.end.x - sz + 2.0)
+				py = r.position.y - sz * 0.5
+			elif edge == 1:
+				px = rng.randf_range(r.position.x - 2.0, r.end.x - sz + 2.0)
+				py = r.end.y - sz * 0.5
+			elif edge == 2:
+				px = r.position.x - sz * 0.5
+				py = rng.randf_range(r.position.y - 2.0, r.end.y - sz + 2.0)
+			else:
+				px = r.end.x - sz * 0.5
+				py = rng.randf_range(r.position.y - 2.0, r.end.y - sz + 2.0)
+			var col: Color = colors[rng.randi() % colors.size()]
+			_world3_mosaic_overlay.draw_rect(Rect2(Vector2(px, py), Vector2(sz, sz)), col, true)
+
+	if w3_stage >= 2:
+		var vp: Vector2 = get_viewport_rect().size
+		if vp.x <= 0.0 or vp.y <= 0.0:
+			vp = Vector2(480.0, 270.0)
+		var encroach_ratio: float = 0.35 if w3_stage == 2 else 0.65
+		var screen_blocks: int = 44 if w3_stage == 2 else 96
+		for b_idx: int in range(screen_blocks):
+			var b_sz: float = 12.0 if (b_idx % 3) == 0 else 8.0
+			var side: int = b_idx % 4
+			var depth: float = rng.randf_range(0.0, encroach_ratio * 0.5)
+			var bx: float = 0.0
+			var by: float = 0.0
+			if side == 0:
+				bx = depth * vp.x
+				by = rng.randf_range(0.0, vp.y - b_sz)
+			elif side == 1:
+				bx = vp.x - depth * vp.x - b_sz
+				by = rng.randf_range(0.0, vp.y - b_sz)
+			elif side == 2:
+				bx = rng.randf_range(0.0, vp.x - b_sz)
+				by = depth * vp.y
+			else:
+				bx = rng.randf_range(0.0, vp.x - b_sz)
+				by = vp.y - depth * vp.y - b_sz
+			var b_col: Color = colors[rng.randi() % colors.size()]
+			if w3_stage >= 3 and (b_idx % 9) == 0:
+				b_col = WORLD3_GOLD if (b_idx % 18) == 0 else WORLD3_PURPLE
+			_world3_mosaic_overlay.draw_rect(Rect2(Vector2(bx, by), Vector2(b_sz, b_sz)), b_col, true)
 
 
 func _setup_world2_glitch_overlay() -> void:

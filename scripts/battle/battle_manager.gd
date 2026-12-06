@@ -37,6 +37,25 @@ var _wave_elapsed: float = 0.0
 var _pickup_spawn_timer: float = 6.0
 var _active_enemies: Array[EnemyEntity] = []
 var _arena_rect_world: Rect2 = Rect2(-576, -320, 1152, 640)
+var _w3_speed_mult: float = 1.0
+var _w3_attack_mult: float = 1.0
+var _w3_hp_mult: float = 1.0
+var _w3_arena_law: StringName = &""
+var _colossus_def_cache: EnemyDef = null
+
+
+func set_world3_wave_modifiers(speed_mult: float, attack_mult: float, hp_mult: float, arena_law: StringName) -> void:
+	_w3_speed_mult = speed_mult
+	_w3_attack_mult = attack_mult
+	_w3_hp_mult = hp_mult
+	_w3_arena_law = arena_law
+
+
+func clear_world3_wave_modifiers() -> void:
+	_w3_speed_mult = 1.0
+	_w3_attack_mult = 1.0
+	_w3_hp_mult = 1.0
+	_w3_arena_law = &""
 
 
 func setup(
@@ -101,6 +120,8 @@ func start_next_wave() -> void:
 
 	var wave: WaveDef = stage_def.waves[current_wave_idx]
 	_build_spawn_queue(wave)
+	if _pending_spawns.is_empty():
+		return
 	_wave_elapsed = 0.0
 	_pickup_spawn_timer = 5.0
 	if _telegraph != null:
@@ -128,7 +149,11 @@ func _process(delta: float) -> void:
 		_try_spawn_zone_pickup()
 	while not _pending_spawns.is_empty() and float(_pending_spawns[0]["time"]) <= _wave_elapsed:
 		var item: Dictionary = _pending_spawns.pop_front()
-		_spawn_enemy(item["enemy_id"], item["pos"], item["gold"])
+		var item_colossus: bool = bool(item.get("colossus", false))
+		_spawn_enemy(item["enemy_id"], item["pos"], bool(item["gold"]), item_colossus)
+
+	if _w3_arena_law == &"gravity_well":
+		_apply_gravity_well_pull(delta * sim_time_scale)
 
 	# Clean dead references
 	for i in range(_active_enemies.size() - 1, -1, -1):
@@ -183,10 +208,93 @@ func _build_spawn_queue(wave: WaveDef) -> void:
 				"enemy_id": entry.enemy_id,
 				"pos": pos,
 				"gold": make_gold,
+				"colossus": false,
 			})
+	if world_index == 3 and _should_spawn_colossus():
+		var colossus_pos: Vector2 = Vector2(_arena_rect_world.end.x, _arena_rect_world.get_center().y)
+		_pending_spawns.append({
+			"time": 1.6,
+			"enemy_id": &"singularity_colossus",
+			"pos": colossus_pos,
+			"gold": false,
+			"colossus": true,
+		})
 	_pending_spawns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["time"]) < float(b["time"])
 	)
+
+
+func _should_spawn_colossus() -> bool:
+	if RunState == null or _get_effective_world_index() != 3:
+		return false
+	if RunState.current_stage_index == 2 and current_wave_idx == 2:
+		return true
+	if RunState.current_stage_index >= 3:
+		return true
+	return false
+
+
+func _get_colossus_def() -> EnemyDef:
+	if _colossus_def_cache != null:
+		return _colossus_def_cache
+	var cdef: EnemyDef = EnemyDef.new()
+	cdef.id = &"singularity_colossus"
+	cdef.display_name = "Singularity Colossus"
+	cdef.max_hp = 210.0
+	cdef.attack_damage = 14.0
+	cdef.attack_interval = 1.5
+	cdef.move_speed = 20.0
+	cdef.attack_range_px = 38.0
+	cdef.ink_reward = 10
+	cdef.destroys_pixels = false
+	cdef.is_gold_variant_allowed = false
+	cdef.target_army_bias = 1.4
+	cdef.visual_color = Color("#FF4D6D")
+	var mask: Array[Vector2i] = []
+	for mx: int in range(5):
+		for my: int in range(5):
+			mask.append(Vector2i(mx, my))
+	cdef.pixel_mask = mask
+	_colossus_def_cache = cdef
+	return _colossus_def_cache
+
+
+func _apply_gravity_well_pull(sim_dt: float) -> void:
+	var center: Vector2 = _arena_rect_world.get_center()
+	var pull_step: float = 18.0 * sim_dt
+	for node: Node in get_tree().get_nodes_in_group("armies"):
+		if node is ArmyEntity:
+			var army: ArmyEntity = node as ArmyEntity
+			if is_instance_valid(army) and army.is_deployed and not army.is_lassoed and army.current_hp > 0.0:
+				var to_c: Vector2 = center - army.global_position
+				if to_c.length() > 16.0:
+					army.global_position += to_c.normalized() * pull_step
+	for enemy: EnemyEntity in _active_enemies:
+		if is_instance_valid(enemy) and enemy.current_hp > 0.0:
+			var to_c: Vector2 = center - enemy.global_position
+			if to_c.length() > 16.0:
+				enemy.global_position += to_c.normalized() * pull_step
+
+
+func _sync_colossus_jam_state() -> void:
+	if _spawn_parent == null or not _spawn_parent.has_method("sync_colossus_plot_jam"):
+		return
+	var has_alive_colossus: bool = false
+	for enemy: EnemyEntity in _active_enemies:
+		if is_instance_valid(enemy) and enemy.is_colossus and enemy.current_hp > 0.0:
+			has_alive_colossus = true
+			break
+	_spawn_parent.call("sync_colossus_plot_jam", has_alive_colossus)
+
+
+func _on_colossus_fractured(colossus: EnemyEntity) -> void:
+	if colossus == null or not is_instance_valid(colossus):
+		return
+	var top_y: float = lerpf(_arena_rect_world.position.y, _arena_rect_world.end.y, 0.22)
+	var bottom_y: float = lerpf(_arena_rect_world.position.y, _arena_rect_world.end.y, 0.78)
+	var spawn_x: float = clampf(colossus.global_position.x, _arena_rect_world.position.x + 32.0, _arena_rect_world.end.x)
+	_spawn_enemy(&"line_runner", Vector2(spawn_x, top_y), false, false, 1.2)
+	_spawn_enemy(&"line_runner", Vector2(spawn_x, bottom_y), false, false, 1.2)
 
 
 func _get_effective_world_index() -> int:
@@ -362,10 +470,16 @@ func _get_clustered_edge_spawn_pos(edge: WaveSpawnEntry.Edge, index: int, total:
 			return Vector2(lerpf(_arena_rect_world.position.x, _arena_rect_world.end.x, t), _arena_rect_world.end.y)
 
 
-func _spawn_enemy(enemy_id: StringName, world_pos: Vector2, is_gold: bool) -> void:
+func _spawn_enemy(
+	enemy_id: StringName,
+	world_pos: Vector2,
+	is_gold: bool,
+	is_colossus: bool = false,
+	extra_speed_mult: float = 1.0
+) -> void:
 	if enemy_scene == null or DataRegistry == null:
 		return
-	var edef: EnemyDef = DataRegistry.get_enemy(enemy_id)
+	var edef: EnemyDef = _get_colossus_def() if is_colossus else DataRegistry.get_enemy(enemy_id)
 	if edef == null:
 		return
 
@@ -376,14 +490,24 @@ func _spawn_enemy(enemy_id: StringName, world_pos: Vector2, is_gold: bool) -> vo
 	enemy.time_scale_multiplier = sim_time_scale
 	if _buff_manager != null:
 		enemy.slow_ratio = _buff_manager.get_enemy_slow_ratio()
-	var hp_mult: float = _get_enemy_hp_multiplier()
-	enemy.setup(edef, is_gold, hp_mult)
+	var is_w3: bool = _get_effective_world_index() == 3
+	var hp_mult: float = _get_enemy_hp_multiplier() * (_w3_hp_mult if is_w3 else 1.0)
+	var spd_mult: float = (_w3_speed_mult if is_w3 else 1.0) * extra_speed_mult
+	var atk_mult: float = _w3_attack_mult if is_w3 else 1.0
+	var glass_mult: float = 1.5 if (is_w3 and _w3_arena_law == &"glass_singularity") else 1.0
+	enemy.setup(edef, is_gold, hp_mult, spd_mult, atk_mult, glass_mult, is_colossus)
 	enemy.died.connect(_on_enemy_died)
+	if is_colossus:
+		enemy.colossus_fractured.connect(_on_colossus_fractured)
 	_active_enemies.append(enemy)
+	if is_colossus:
+		_sync_colossus_jam_state()
 
 
 func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 	_active_enemies.erase(enemy)
+	if enemy != null and enemy.is_colossus:
+		_sync_colossus_jam_state()
 	if was_gold_bonus:
 		gold_kills += 1
 		EventBus.sfx_requested.emit(&"gold_kill")
@@ -398,9 +522,13 @@ func _on_enemy_died(enemy: EnemyEntity, was_gold_bonus: bool) -> void:
 
 
 func _on_wave_cleared() -> void:
+	if current_phase != Phase.BATTLE:
+		return
 	_clear_zone_pickups()
 	_set_armies_battle_active(false)
-	var wave := stage_def.waves[current_wave_idx]
+	clear_world3_wave_modifiers()
+	_sync_colossus_jam_state()
+	var wave: WaveDef = stage_def.waves[current_wave_idx] if (stage_def != null and current_wave_idx < stage_def.waves.size()) else null
 	if _ink_manager != null and wave != null and wave.clear_ink_bonus > 0:
 		_ink_manager.add(wave.clear_ink_bonus)
 	if _buff_manager != null:
@@ -410,14 +538,15 @@ func _on_wave_cleared() -> void:
 		EventBus.wave_cleared.emit(current_wave_idx + 1)
 
 	current_wave_idx += 1
-	if current_wave_idx >= get_total_waves():
+	var total_waves: int = get_total_waves()
+	if total_waves > 0 and current_wave_idx >= total_waves:
 		_set_phase(Phase.VICTORY)
 		if EventBus != null and stage_def != null:
 			EventBus.stage_completed.emit(stage_def.id)
 	else:
 		_set_phase(Phase.INTER_WAVE)
 		_refresh_telegraphs()
-		wave_updated.emit(current_wave_idx + 1, get_total_waves())
+		wave_updated.emit(current_wave_idx + 1, total_waves)
 
 
 func _on_player_died() -> void:
@@ -463,11 +592,13 @@ func _check_out_of_resources_defeat() -> bool:
 
 
 func _set_armies_battle_active(active: bool) -> void:
+	var glass_mult: float = 1.5 if (active and _get_effective_world_index() == 3 and _w3_arena_law == &"glass_singularity") else 1.0
 	for node in get_tree().get_nodes_in_group("armies"):
 		if node is ArmyEntity:
-			var army := node as ArmyEntity
+			var army: ArmyEntity = node as ArmyEntity
 			army.battle_active = active
 			army.time_scale_multiplier = sim_time_scale
+			army.glass_damage_multiplier = glass_mult
 
 
 ## Sets the combat simulation speed multiplier (used for Draw-mode battle slowdown, B-09).
