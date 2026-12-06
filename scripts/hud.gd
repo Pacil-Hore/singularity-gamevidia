@@ -149,6 +149,7 @@ func _ready() -> void:
 	)
 	buff_shop_view.purchase_requested.connect(func(b: BuffDef, ok: bool) -> void: buff_purchase_requested.emit(b, ok))
 	buff_shop_view.shop_closed.connect(func() -> void:
+		_fade_out_shop_dim()
 		_sync_wave_intel_modal_visibility()
 		modal_closed.emit()
 		buff_shop_closed.emit()
@@ -597,7 +598,7 @@ func apply_world_theme(world_index: int) -> void:
 
 
 func _apply_world2_theme_recursive(node: Node) -> void:
-	if node is PanelContainer or node is Panel:
+	if (node is PanelContainer or node is Panel) and node != buff_shop_view:
 		var ctrl: Control = node as Control
 		var is_card: bool = node.name.begins_with("Card")
 		var pad_h: float = 5.0 if is_card else 7.0
@@ -750,11 +751,12 @@ func _draw_world3_hud_mosaic() -> void:
 		objective_list,
 		wave_intel_panel,
 		stat_preview_panel,
-		buff_shop_view,
 		end_screen_panel,
 		_dialogue_panel,
 		pause_panel,
 	]
+	if buff_shop_view != null:
+		targets.append_array(buff_shop_view.get_card_panels())
 	var colors: Array[Color] = [Color("#050508"), Color("#1A1922"), Color("#3A3845")]
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 4099 + _world3_mosaic_seed * 23
@@ -787,7 +789,7 @@ func _draw_world3_hud_mosaic() -> void:
 
 
 func _apply_world3_theme_recursive(node: Node) -> void:
-	if node is PanelContainer or node is Panel:
+	if (node is PanelContainer or node is Panel) and node != buff_shop_view:
 		var ctrl: Control = node as Control
 		var is_card: bool = node.name.begins_with("Card")
 		var pad_h: float = 5.0 if is_card else 7.0
@@ -1185,6 +1187,11 @@ func _fit_end_screen_to_content() -> void:
 
 func show_buff_shop(offers: Array[BuffDef], current_ink: int) -> void:
 	_cancel_wave_clear_transition()
+	_ensure_wave_clear_overlay()
+	_wave_clear_overlay.visible = true
+	_wave_clear_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_clear_band.visible = false
+	_wave_clear_dim.color = Color(0.02, 0.02, 0.04, 0.42)
 	buff_shop_view.open_offers(offers, current_ink)
 	_sync_wave_intel_modal_visibility()
 	modal_opened.emit()
@@ -1204,6 +1211,8 @@ func show_wave_clear_then_shop(offers: Array[BuffDef], current_ink: int) -> void
 	var band_y := (vp.y - band_h) * 0.5
 
 	_wave_clear_overlay.visible = true
+	_wave_clear_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_wave_clear_band.visible = true
 	_wave_clear_dim.color = Color(0.02, 0.02, 0.04, 0.0)
 	_wave_clear_band.position = Vector2(0.0, band_y)
 	_wave_clear_band.size = Vector2(vp.x, band_h)
@@ -1256,22 +1265,19 @@ func _play_wave_clear_exit(offers: Array[BuffDef], current_ink: int, vp: Vector2
 	_wave_clear_tween.tween_property(_wave_clear_strip, "scale:y", 0.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN).set_delay(0.02)
 	_wave_clear_tween.tween_property(_wave_clear_top_line, "position:x", vp.x, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN).set_delay(0.02)
 	_wave_clear_tween.tween_property(_wave_clear_bot_line, "size:x", 0.0, 0.18).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN).set_delay(0.02)
-	_wave_clear_tween.tween_property(_wave_clear_dim, "color:a", 0.0, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).set_delay(0.02)
+	_wave_clear_tween.tween_property(_wave_clear_dim, "color:a", 0.42, 0.20).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT).set_delay(0.02)
 
 	_wave_clear_tween.set_parallel(false)
 	_wave_clear_tween.tween_callback(func() -> void:
 		_wave_clear_transition_active = false
 		if _wave_clear_overlay != null:
-			_wave_clear_overlay.visible = false
+			_wave_clear_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _wave_clear_band != null:
+			_wave_clear_band.visible = false
 		var latest_ink: int = current_ink
 		if get_parent() != null and get_parent().get("ink_manager") != null:
 			latest_ink = int(get_parent().get("ink_manager").get("ink"))
 		buff_shop_view.open_offers(offers, latest_ink)
-		var shop_sz := buff_shop_view.size if buff_shop_view.size != Vector2.ZERO else buff_shop_view.get_combined_minimum_size()
-		buff_shop_view.pivot_offset = shop_sz * 0.5
-		buff_shop_view.scale = Vector2(0.92, 0.92)
-		var shop_tw := create_tween()
-		shop_tw.tween_property(buff_shop_view, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		_sync_wave_intel_modal_visibility()
 	)
 
@@ -1355,6 +1361,22 @@ func _apply_wave_clear_theme() -> void:
 		_wave_clear_title.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
 
 
+func _fade_out_shop_dim() -> void:
+	if _wave_clear_overlay == null or not _wave_clear_overlay.visible:
+		return
+	if _wave_clear_tween != null and _wave_clear_tween.is_valid():
+		_wave_clear_tween.kill()
+	_wave_clear_transition_active = false
+	if _wave_clear_band != null:
+		_wave_clear_band.visible = false
+	_wave_clear_tween = create_tween()
+	_wave_clear_tween.tween_property(_wave_clear_dim, "color:a", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_wave_clear_tween.tween_callback(func() -> void:
+		if _wave_clear_overlay != null:
+			_wave_clear_overlay.visible = false
+	)
+
+
 func _cancel_wave_clear_transition() -> void:
 	if _wave_clear_tween != null and _wave_clear_tween.is_valid():
 		_wave_clear_tween.kill()
@@ -1371,7 +1393,7 @@ func show_buff_overwrite_confirm(new_buff: BuffDef, old_buff: BuffDef) -> void:
 
 
 func close_buff_shop() -> void:
-	_cancel_wave_clear_transition()
+	_fade_out_shop_dim()
 	buff_shop_view.close_shop()
 	_sync_wave_intel_modal_visibility()
 
