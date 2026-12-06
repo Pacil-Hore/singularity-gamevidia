@@ -58,6 +58,7 @@ var is_spell_zone_active: Callable
 @onready var rune_bar_panel: RuneBarPanel = get_node_or_null("SpellBarPanel") as RuneBarPanel
 @onready var pause_panel: PanelContainer = $PausePanel
 @onready var pause_resume_button: Button = $PausePanel/VBox/ResumeButton
+@onready var pause_settings_button: Button = get_node_or_null("PausePanel/VBox/SettingsButton") as Button
 @onready var pause_restart_button: Button = $PausePanel/VBox/RestartButton
 @onready var pause_title_button: Button = $PausePanel/VBox/TitleButton
 
@@ -84,16 +85,20 @@ var _active_world_theme: int = 1
 var _world3_mosaic_overlay: Control = null
 var _world3_mosaic_timer: float = 0.0
 var _world3_mosaic_seed: int = 1
-var _roulette_panel: PanelContainer = null
-var _roulette_roll_label: Label = null
+var _roulette_panel: HBoxContainer = null
+var _roulette_title_label: Label = null
+var _roulette_reel_canvas: Control = null
+var _roulette_lever_canvas: Control = null
 var _roulette_stats_label: Label = null
 var _roulette_law_label: Label = null
 var _roulette_jackpot_label: Label = null
+var _roulette_prompt_row: HBoxContainer = null
 var _roulette_prompt_label: Label = null
-var _roulette_lever_canvas: Control = null
 var _roulette_state: int = 0
 var _roulette_timer: float = 0.0
-var _roulette_cycle_accum: float = 0.0
+var _roulette_reel_pos: float = 0.0
+var _roulette_reel_target_pos: float = 0.0
+var _roulette_last_tick_idx: int = -1
 var _roulette_lever_progress: float = 0.0
 var _roulette_target_roll: int = 5
 var _roulette_target_law: StringName = &""
@@ -111,6 +116,10 @@ var _wave_clear_text_wrap: Control = null
 var _wave_clear_title: Label = null
 var _wave_clear_tween: Tween = null
 var _wave_clear_transition_active: bool = false
+var _wave_start_hint_row: HBoxContainer = null
+var _wave_start_hint_label: Label = null
+var _wave_start_keycap_label: Label = null
+var _settings_panel: SettingsPanel = null
 var objective_list: ObjectiveList
 
 const WORLD2_PANEL_BG: Color = Color("#1A1114")
@@ -156,6 +165,7 @@ func _ready() -> void:
 	)
 
 	_build_objective_list()
+	_build_wave_start_hint()
 	if hp_heart_icon != null:
 		hp_heart_icon.texture = _build_heart_texture()
 	if mode_switcher != null:
@@ -166,6 +176,8 @@ func _ready() -> void:
 	end_retry_button.pressed.connect(func() -> void: retry_pressed.emit())
 	end_tutorial_stages_button.pressed.connect(func() -> void: tutorial_stages_pressed.emit())
 	pause_resume_button.pressed.connect(toggle_pause)
+	if pause_settings_button != null:
+		pause_settings_button.pressed.connect(_open_pause_settings)
 	pause_restart_button.pressed.connect(func() -> void:
 		set_paused(false)
 		retry_pressed.emit()
@@ -185,6 +197,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(func() -> void:
 		if end_screen_panel.visible:
 			call_deferred("_fit_end_screen_to_content")
+		if _settings_panel != null and _settings_panel.visible:
+			call_deferred("_center_settings_panel")
 	)
 	_connect_ui_button_clicks(self)
 	_sync_wave_intel_modal_visibility()
@@ -235,6 +249,20 @@ func _input(event: InputEvent) -> void:
 			if pull_pressed:
 				get_viewport().set_input_as_handled()
 				_start_roulette_spin()
+		elif _roulette_state == 3 and _roulette_timer >= 0.25:
+			var close_mb: InputEventMouseButton = event as InputEventMouseButton
+			var close_pressed: bool = (
+				event.is_action_pressed("draw_action")
+				or event.is_action_pressed("ui_accept")
+				or event.is_action_pressed("deploy")
+				or event.is_action_pressed("ui_cancel")
+				or (close_mb != null and close_mb.pressed and close_mb.button_index == MOUSE_BUTTON_LEFT)
+			)
+			if close_pressed:
+				get_viewport().set_input_as_handled()
+				_confirm_close_roulette()
+			elif event is InputEventKey or event is InputEventMouseButton:
+				get_viewport().set_input_as_handled()
 		else:
 			if event is InputEventKey or event is InputEventMouseButton:
 				get_viewport().set_input_as_handled()
@@ -275,7 +303,9 @@ func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	get_viewport().set_input_as_handled()
-	if recycle_confirm_panel.visible:
+	if _settings_panel != null and _settings_panel.visible:
+		_close_pause_settings()
+	elif recycle_confirm_panel.visible:
 		close_army_modals()
 	elif _wave_clear_transition_active:
 		return
@@ -295,9 +325,43 @@ func toggle_pause() -> void:
 
 func set_paused(paused: bool) -> void:
 	pause_panel.visible = paused
+	if not paused and _settings_panel != null:
+		_settings_panel.visible = false
 	get_tree().paused = paused
 	pause_state_changed.emit(paused)
 	_sync_wave_intel_modal_visibility()
+
+
+func _open_pause_settings() -> void:
+	if _settings_panel == null:
+		_settings_panel = SettingsPanel.new()
+		_settings_panel.name = "PauseSettingsPanel"
+		_settings_panel.closed.connect(_close_pause_settings)
+		add_child(_settings_panel)
+	pause_panel.visible = false
+	_settings_panel.open(_active_world_theme)
+	call_deferred("_center_settings_panel")
+	_sync_wave_intel_modal_visibility()
+
+
+func _close_pause_settings() -> void:
+	if _settings_panel != null:
+		_settings_panel.visible = false
+	if get_tree().paused:
+		pause_panel.visible = true
+	_sync_wave_intel_modal_visibility()
+
+
+func _center_settings_panel() -> void:
+	if _settings_panel == null or not _settings_panel.visible:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_settings_panel.reset_size()
+	var sz: Vector2 = _settings_panel.get_combined_minimum_size()
+	sz.x = maxf(sz.x, 236.0)
+	_settings_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_settings_panel.size = sz
+	_settings_panel.position = (vp - sz) * 0.5
 
 
 func set_mode(mode_index: int, is_slowed: bool = false) -> void:
@@ -323,6 +387,54 @@ func _build_objective_list() -> void:
 func set_objectives(items: Array) -> void:
 	if objective_list != null:
 		objective_list.set_items(items)
+
+
+func _build_wave_start_hint() -> void:
+	var top_center: VBoxContainer = get_node_or_null("TopCenterBar") as VBoxContainer
+	if top_center == null:
+		return
+	_wave_start_hint_row = HBoxContainer.new()
+	_wave_start_hint_row.name = "WaveStartHintRow"
+	_wave_start_hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_start_hint_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_wave_start_hint_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_wave_start_hint_row.add_theme_constant_override("separation", 2)
+
+	_wave_start_hint_label = Label.new()
+	_wave_start_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wave_start_hint_label.text = "Hold"
+	_wave_start_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_wave_start_hint_label.add_theme_font_size_override("font_size", 8)
+	_wave_start_hint_label.add_theme_color_override("font_color", ModeSwitcher.HINT_TEXT_COLOR)
+	_wave_start_hint_row.add_child(_wave_start_hint_label)
+
+	var keycap: PanelContainer = ModeSwitcher.make_keycap("Enter")
+	_wave_start_keycap_label = keycap.get_child(0) as Label
+	_wave_start_hint_row.add_child(keycap)
+
+	top_center.add_child(_wave_start_hint_row)
+	if wave_badge != null and wave_badge.get_parent() == top_center:
+		top_center.move_child(_wave_start_hint_row, wave_badge.get_index() + 1)
+
+
+func _update_wave_start_hint(can_start: bool, world_index: int) -> void:
+	if _wave_start_hint_row == null:
+		return
+	_wave_start_hint_row.visible = can_start
+	if _wave_start_hint_label != null:
+		if world_index == 2:
+			_wave_start_hint_label.text = "H0ld"
+		elif world_index == 3:
+			_wave_start_hint_label.text = "H0LD"
+		else:
+			_wave_start_hint_label.text = "Hold"
+	if _wave_start_keycap_label != null:
+		if world_index == 2:
+			_wave_start_keycap_label.text = "Ent3r"
+		elif world_index == 3:
+			_wave_start_keycap_label.text = "ENT3R"
+		else:
+			_wave_start_keycap_label.text = "Enter"
 
 
 func set_ink(amount: int) -> void:
@@ -378,33 +490,36 @@ func set_wave_ui(
 		return
 	if world_index == 2:
 		if can_start:
-			wave_label.text = "St@ge %d/%d — Pr3p W@ve %d/%d  |  H0ld [Ent3r]" % [stage_index, stage_count, current_wave, total_waves]
+			wave_label.text = "St@ge %d/%d — Pr3p W@ve %d/%d" % [stage_index, stage_count, current_wave, total_waves]
 		else:
 			if phase_name == "Battle":
 				wave_label.text = "St@ge %d/%d — W@ve %d/%d // SURV1VE" % [stage_index, stage_count, current_wave, total_waves]
 			else:
 				wave_label.text = "St@ge %d/%d — %s W@ve %d/%d" % [stage_index, stage_count, phase_name, current_wave, total_waves]
 			reset_wave_start_hold()
+		_update_wave_start_hint(can_start, world_index)
 		_set_world2_prep_jitter(can_start)
 		return
 	if world_index == 3:
 		if can_start:
-			wave_label.text = "ST@GE %d/%d — PR3P W@VE %d/%d  |  H0LD [ENT3R]" % [stage_index, stage_count, current_wave, total_waves]
+			wave_label.text = "ST@GE %d/%d — PR3P W@VE %d/%d" % [stage_index, stage_count, current_wave, total_waves]
 		else:
 			if phase_name == "Battle":
 				wave_label.text = "ST@GE %d/%d — W@VE %d/%d // COLL@PSE" % [stage_index, stage_count, current_wave, total_waves]
 			else:
 				wave_label.text = "ST@GE %d/%d — %s W@VE %d/%d" % [stage_index, stage_count, phase_name.to_upper(), current_wave, total_waves]
 			reset_wave_start_hold()
+		_update_wave_start_hint(can_start, world_index)
 		_set_world2_prep_jitter(false)
 		return
-	var banner_prefix: String = "Stage %d/%d — " % [stage_index, stage_count]
+	var banner_prefix: String = "Tutorial — " if stage_index <= 0 else ("Stage %d/%d — " % [stage_index, stage_count])
 	if can_start:
-		wave_label.text = "%sPrep Wave %d/%d  |  Hold [Enter]" % [banner_prefix, current_wave, total_waves]
+		wave_label.text = "%sPrep Wave %d/%d" % [banner_prefix, current_wave, total_waves]
 	else:
 		var phase_text: String = "Wave" if phase_name == "Battle" else "%s Wave" % phase_name
 		wave_label.text = "%s%s %d/%d" % [banner_prefix, phase_text, current_wave, total_waves]
 		reset_wave_start_hold()
+	_update_wave_start_hint(can_start, world_index)
 	_set_world2_prep_jitter(false)
 
 
@@ -465,9 +580,11 @@ func reset_wave_start_hold() -> void:
 
 func is_blocking_modal_open() -> bool:
 	var roulette_open: bool = _roulette_panel != null and _roulette_panel.visible
+	var settings_open: bool = _settings_panel != null and _settings_panel.visible
 	return (
 		_wave_clear_transition_active
 		or roulette_open
+		or settings_open
 		or _dialogue_panel.visible
 		or buff_shop_view.is_any_open()
 		or pause_panel.visible
@@ -480,17 +597,26 @@ func is_wave_clear_transition_active() -> bool:
 	return _wave_clear_transition_active
 
 
-func update_wave_intel(wave_def: WaveDef, wave_num: int, total_waves: int, visible_now: bool) -> void:
+func update_wave_intel(
+	wave_def: WaveDef,
+	wave_num: int,
+	total_waves: int,
+	visible_now: bool,
+	world_index: int = 1,
+	colossus_def: EnemyDef = null
+) -> void:
 	if wave_intel_panel != null:
-		wave_intel_panel.update_wave(wave_def, wave_num, total_waves, visible_now)
+		wave_intel_panel.update_wave(wave_def, wave_num, total_waves, visible_now, world_index, colossus_def)
 	_sync_wave_intel_modal_visibility()
 
 
 func _sync_wave_intel_modal_visibility() -> void:
 	var roulette_open: bool = _roulette_panel != null and _roulette_panel.visible
+	var settings_open: bool = _settings_panel != null and _settings_panel.visible
 	var blocked: bool = (
 		_wave_clear_transition_active
 		or roulette_open
+		or settings_open
 		or _dialogue_panel.visible
 		or buff_shop_view.is_any_open()
 		or end_screen_panel.visible
@@ -539,7 +665,7 @@ func apply_world_theme(world_index: int) -> void:
 		return
 	_is_world2_theme = true
 	var badge_sb: StyleBoxFlat = _make_world2_panel_style(6.0, 2.0)
-	var banner_sb: StyleBoxFlat = _make_world2_panel_style(4.0, 2.0)
+	var banner_sb: StyleBoxFlat = _make_world2_panel_style(0.0, 0.0)
 	if ink_badge != null:
 		ink_badge.add_theme_stylebox_override("panel", badge_sb)
 	if hp_badge != null:
@@ -568,6 +694,11 @@ func apply_world_theme(world_index: int) -> void:
 		world_label.add_theme_constant_override("shadow_offset_y", 1)
 	if wave_label != null:
 		wave_label.add_theme_color_override("font_color", WORLD2_TEXT)
+	if _wave_start_hint_label != null:
+		_wave_start_hint_label.add_theme_color_override("font_color", WORLD2_TEXT)
+		_wave_start_hint_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+		_wave_start_hint_label.add_theme_constant_override("shadow_offset_x", 1)
+		_wave_start_hint_label.add_theme_constant_override("shadow_offset_y", 1)
 	if mode_switcher != null:
 		mode_switcher.set_world2_theme(true)
 	call_deferred("_sync_top_badge_heights")
@@ -681,7 +812,7 @@ func _make_world2_panel_style(pad_h: float, pad_v: float) -> StyleBoxFlat:
 func _apply_world3_theme() -> void:
 	_is_world2_theme = false
 	var badge_sb: StyleBoxFlat = _make_world3_panel_style(6.0, 2.0)
-	var banner_sb: StyleBoxFlat = _make_world3_panel_style(4.0, 2.0)
+	var banner_sb: StyleBoxFlat = _make_world3_panel_style(0.0, 0.0)
 	if ink_badge != null:
 		ink_badge.add_theme_stylebox_override("panel", badge_sb)
 	if hp_badge != null:
@@ -710,6 +841,11 @@ func _apply_world3_theme() -> void:
 		world_label.add_theme_constant_override("shadow_offset_y", 1)
 	if wave_label != null:
 		wave_label.add_theme_color_override("font_color", WORLD3_TEXT)
+	if _wave_start_hint_label != null:
+		_wave_start_hint_label.add_theme_color_override("font_color", WORLD3_TEXT)
+		_wave_start_hint_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+		_wave_start_hint_label.add_theme_constant_override("shadow_offset_x", 1)
+		_wave_start_hint_label.add_theme_constant_override("shadow_offset_y", 1)
 	if mode_switcher != null:
 		mode_switcher.set_world3_theme(true)
 	call_deferred("_sync_top_badge_heights")
@@ -881,24 +1017,28 @@ func open_world3_roulette(target_roll: int, target_law: StringName, stage_index:
 	_roulette_stage_index = stage_index
 	_roulette_state = 1
 	_roulette_timer = 0.0
-	_roulette_cycle_accum = 0.0
+	_roulette_reel_pos = 0.0
+	_roulette_reel_target_pos = 20.0 + float(_roulette_target_roll)
+	_roulette_last_tick_idx = -1
 	_roulette_lever_progress = 0.0
 
-	var title_lbl: Label = _roulette_panel.get_node_or_null("HBox/LeftCol/TitleLabel") as Label
-	if title_lbl != null:
+	if _roulette_title_label != null:
 		if stage_index == 2:
-			title_lbl.text = "DU@L ROULETTE // STAT + LAW"
+			_roulette_title_label.text = "DUAL SLOT // D10 + LAW"
 		elif stage_index >= 3:
-			title_lbl.text = "CH@OS ROULETTE // BIMODAL D10"
+			_roulette_title_label.text = "OVERLOAD SLOT // D10"
 		else:
-			title_lbl.text = "S1NGULAR1TY ROULETTE // D10"
-	_roulette_roll_label.text = "[ ? ]"
+			_roulette_title_label.text = "SINGULARITY SLOT // D10"
 	_roulette_stats_label.text = "SPD: ???   ATK: ???   HP: ???"
 	_roulette_law_label.visible = (stage_index == 2)
-	_roulette_law_label.text = "ARENA LAW: [ ??? ]"
+	_roulette_law_label.text = "LAW: [ ??? ]"
 	_roulette_jackpot_label.visible = false
-	_roulette_prompt_label.text = "PULL THE LEVER [SPACE / ENTER / CLICK]"
-	_roulette_prompt_label.visible = true
+	if _roulette_prompt_row != null:
+		_roulette_prompt_row.visible = true
+	if _roulette_prompt_label != null:
+		_roulette_prompt_label.visible = false
+	if _roulette_reel_canvas != null:
+		_roulette_reel_canvas.queue_redraw()
 	if _roulette_lever_canvas != null:
 		_roulette_lever_canvas.queue_redraw()
 
@@ -933,80 +1073,114 @@ func set_roulette_badge(text: String) -> void:
 
 
 func _build_roulette_modal() -> void:
-	_roulette_panel = PanelContainer.new()
+	_roulette_panel = HBoxContainer.new()
 	_roulette_panel.name = "SingularityRoulettePanel"
 	_roulette_panel.visible = false
-	_roulette_panel.custom_minimum_size = Vector2(286.0, 126.0)
+	_roulette_panel.add_theme_constant_override("separation", 0)
+
+	var cabinet := PanelContainer.new()
+	cabinet.name = "SlotCabinet"
+	cabinet.custom_minimum_size = Vector2(244.0, 0.0)
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = Color("#050508")
-	sb.border_color = Color("#F4F1EA")
+	sb.border_color = WORLD3_TEXT
 	sb.set_border_width_all(2)
 	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.95)
 	sb.shadow_size = 2
-	sb.shadow_offset = Vector2(4.0, 4.0)
-	sb.content_margin_left = 12.0
+	sb.shadow_offset = Vector2(3.0, 3.0)
+	sb.content_margin_left = 10.0
 	sb.content_margin_right = 10.0
 	sb.content_margin_top = 8.0
 	sb.content_margin_bottom = 8.0
-	_roulette_panel.add_theme_stylebox_override("panel", sb)
+	cabinet.add_theme_stylebox_override("panel", sb)
+	_roulette_panel.add_child(cabinet)
 
-	var hbox: HBoxContainer = HBoxContainer.new()
-	hbox.name = "HBox"
-	hbox.add_theme_constant_override("separation", 10)
-	_roulette_panel.add_child(hbox)
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.name = "VBox"
+	vbox.add_theme_constant_override("separation", 5)
+	cabinet.add_child(vbox)
 
-	var left_col: VBoxContainer = VBoxContainer.new()
-	left_col.name = "LeftCol"
-	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_col.add_theme_constant_override("separation", 3)
-	hbox.add_child(left_col)
+	var marquee := PanelContainer.new()
+	var marquee_sb := StyleBoxFlat.new()
+	marquee_sb.bg_color = Color("#0E0D15")
+	marquee_sb.border_color = WORLD3_GOLD
+	marquee_sb.set_border_width_all(1)
+	marquee_sb.content_margin_left = 6.0
+	marquee_sb.content_margin_right = 6.0
+	marquee_sb.content_margin_top = 2.0
+	marquee_sb.content_margin_bottom = 2.0
+	marquee.add_theme_stylebox_override("panel", marquee_sb)
+	vbox.add_child(marquee)
 
-	var title_lbl: Label = Label.new()
-	title_lbl.name = "TitleLabel"
-	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_font_size_override("font_size", 11)
-	title_lbl.add_theme_color_override("font_color", WORLD3_GOLD)
-	left_col.add_child(title_lbl)
+	_roulette_title_label = Label.new()
+	_roulette_title_label.name = "TitleLabel"
+	_roulette_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_roulette_title_label.add_theme_font_size_override("font_size", 10)
+	_roulette_title_label.add_theme_color_override("font_color", WORLD3_GOLD)
+	marquee.add_child(_roulette_title_label)
 
-	_roulette_roll_label = Label.new()
-	_roulette_roll_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_roulette_roll_label.add_theme_font_size_override("font_size", 24)
-	_roulette_roll_label.add_theme_color_override("font_color", WORLD3_TEXT)
-	left_col.add_child(_roulette_roll_label)
+	_roulette_reel_canvas = Control.new()
+	_roulette_reel_canvas.name = "ReelWindow"
+	_roulette_reel_canvas.custom_minimum_size = Vector2(156.0, 54.0)
+	_roulette_reel_canvas.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_roulette_reel_canvas.clip_contents = true
+	_roulette_reel_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roulette_reel_canvas.draw.connect(_draw_roulette_reel)
+	vbox.add_child(_roulette_reel_canvas)
 
 	_roulette_stats_label = Label.new()
 	_roulette_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_roulette_stats_label.add_theme_font_size_override("font_size", 10)
 	_roulette_stats_label.add_theme_color_override("font_color", WORLD3_TEXT)
-	left_col.add_child(_roulette_stats_label)
+	vbox.add_child(_roulette_stats_label)
 
 	_roulette_law_label = Label.new()
 	_roulette_law_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_roulette_law_label.add_theme_font_size_override("font_size", 10)
+	_roulette_law_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_roulette_law_label.add_theme_font_size_override("font_size", 9)
 	_roulette_law_label.add_theme_color_override("font_color", WORLD3_LIGHT_PURPLE)
-	left_col.add_child(_roulette_law_label)
+	vbox.add_child(_roulette_law_label)
 
 	_roulette_jackpot_label = Label.new()
 	_roulette_jackpot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_roulette_jackpot_label.add_theme_font_size_override("font_size", 10)
+	_roulette_jackpot_label.add_theme_font_size_override("font_size", 9)
 	_roulette_jackpot_label.add_theme_color_override("font_color", WORLD3_GOLD)
-	_roulette_jackpot_label.text = "OVERLOAD JACKPOT: +4 INK"
+	_roulette_jackpot_label.text = "EXTREME BONUS: +4 INK"
 	_roulette_jackpot_label.visible = false
-	left_col.add_child(_roulette_jackpot_label)
+	vbox.add_child(_roulette_jackpot_label)
+
+	_roulette_prompt_row = HBoxContainer.new()
+	_roulette_prompt_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_roulette_prompt_row.add_theme_constant_override("separation", 3)
+	_roulette_prompt_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roulette_prompt_row.add_child(ModeSwitcher.make_keycap("Space"))
+	var slash_lbl := Label.new()
+	slash_lbl.text = "/"
+	slash_lbl.add_theme_font_size_override("font_size", 8)
+	slash_lbl.add_theme_color_override("font_color", WORLD3_TEXT)
+	_roulette_prompt_row.add_child(slash_lbl)
+	_roulette_prompt_row.add_child(ModeSwitcher.make_keycap("Enter"))
+	var pull_lbl := Label.new()
+	pull_lbl.text = "or Click to Pull"
+	pull_lbl.add_theme_font_size_override("font_size", 8)
+	pull_lbl.add_theme_color_override("font_color", WORLD3_TEXT)
+	_roulette_prompt_row.add_child(pull_lbl)
+	vbox.add_child(_roulette_prompt_row)
 
 	_roulette_prompt_label = Label.new()
 	_roulette_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_roulette_prompt_label.add_theme_font_size_override("font_size", 9)
-	_roulette_prompt_label.add_theme_color_override("font_color", WORLD3_CRIMSON)
-	left_col.add_child(_roulette_prompt_label)
+	_roulette_prompt_label.add_theme_color_override("font_color", WORLD3_GOLD)
+	_roulette_prompt_label.visible = false
+	vbox.add_child(_roulette_prompt_label)
 
 	_roulette_lever_canvas = Control.new()
 	_roulette_lever_canvas.name = "LeverCanvas"
-	_roulette_lever_canvas.custom_minimum_size = Vector2(36.0, 96.0)
+	_roulette_lever_canvas.custom_minimum_size = Vector2(26.0, 96.0)
 	_roulette_lever_canvas.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_roulette_lever_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_roulette_lever_canvas.draw.connect(_draw_roulette_lever)
-	hbox.add_child(_roulette_lever_canvas)
+	_roulette_panel.add_child(_roulette_lever_canvas)
 
 	add_child(_roulette_panel)
 
@@ -1015,8 +1189,9 @@ func _center_roulette_panel() -> void:
 	if _roulette_panel == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_roulette_panel.reset_size()
 	var sz: Vector2 = _roulette_panel.get_combined_minimum_size()
-	sz.x = maxf(sz.x, 286.0)
+	sz.x = maxf(sz.x, 270.0)
 	_roulette_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_roulette_panel.size = sz
 	_roulette_base_pos = (vp - sz) * 0.5
@@ -1026,8 +1201,15 @@ func _center_roulette_panel() -> void:
 func _start_roulette_spin() -> void:
 	_roulette_state = 2
 	_roulette_timer = 0.0
-	_roulette_cycle_accum = 0.0
-	_roulette_prompt_label.text = "SPINNING..."
+	_roulette_reel_pos = 0.0
+	_roulette_last_tick_idx = -1
+	_roulette_lever_progress = 0.0
+	if _roulette_prompt_row != null:
+		_roulette_prompt_row.visible = false
+	if _roulette_prompt_label != null:
+		_roulette_prompt_label.text = "SPINNING..."
+		_roulette_prompt_label.add_theme_color_override("font_color", WORLD3_TEXT)
+		_roulette_prompt_label.visible = true
 	if EventBus != null:
 		EventBus.sfx_requested.emit(&"deploy")
 
@@ -1037,86 +1219,191 @@ func _update_roulette_modal(delta: float) -> void:
 		return
 	if _roulette_state == 2:
 		_roulette_timer += delta
-		var progress: float = clampf(_roulette_timer / 1.1, 0.0, 1.0)
-		_roulette_lever_progress = clampf(_roulette_timer / 0.42, 0.0, 1.0)
+		var t: float = _roulette_timer
+		if t < 0.36:
+			var p: float = t / 0.36
+			_roulette_lever_progress = 2.0 * p * p if p < 0.5 else 1.0 - pow(-2.0 * p + 2.0, 2.0) * 0.5
+		elif t < 0.56:
+			_roulette_lever_progress = 1.0
+		elif t < 0.98:
+			var p: float = (t - 0.56) / 0.42
+			_roulette_lever_progress = pow(1.0 - p, 3.0)
+		else:
+			_roulette_lever_progress = 0.0
+
+		var reel_p: float = clampf((t - 0.12) / 2.13, 0.0, 1.0)
+		var eased_reel: float = 1.0 - pow(1.0 - reel_p, 3.6)
+		_roulette_reel_pos = eased_reel * _roulette_reel_target_pos
+
+		var tick_idx: int = floori(_roulette_reel_pos)
+		if tick_idx != _roulette_last_tick_idx:
+			_roulette_last_tick_idx = tick_idx
+			if EventBus != null:
+				EventBus.sfx_requested.emit(&"draw_tick")
+			if _roulette_stage_index == 2 and (tick_idx % 2) == 0:
+				var preview_laws: Array[String] = ["GRAVITY WELL", "HYPER-LASSO", "GLASS SINGULARITY"]
+				_roulette_law_label.text = "LAW: %s" % preview_laws[absi(tick_idx / 2) % preview_laws.size()]
+
+		var spin_prog: float = clampf(t / 2.25, 0.0, 1.0)
+		var amp: float = lerpf(3.0, 0.5, spin_prog)
+		_roulette_panel.position = _roulette_base_pos + Vector2(randf_range(-amp, amp), randf_range(-amp, amp))
+
+		if _roulette_reel_canvas != null:
+			_roulette_reel_canvas.queue_redraw()
 		if _roulette_lever_canvas != null:
 			_roulette_lever_canvas.queue_redraw()
 
-		var amp: float = lerpf(7.0, 4.0, progress)
-		_roulette_panel.position = _roulette_base_pos + Vector2(randf_range(-amp, amp), randf_range(-amp, amp))
-
-		_roulette_cycle_accum += delta
-		if _roulette_cycle_accum >= 0.06:
-			_roulette_cycle_accum = 0.0
-			var fake_roll: int = randi_range(1, 10)
-			_roulette_roll_label.text = "[ %d ]" % fake_roll
-			if _roulette_stage_index == 2:
-				var preview_laws: Array[String] = ["GRAVITY WELL", "HYPER-LASSO", "GLASS SINGULARITY"]
-				_roulette_law_label.text = "ARENA LAW: %s" % preview_laws[randi() % preview_laws.size()]
-
-		if _roulette_timer >= 1.1:
+		if t >= 2.25:
 			_lock_roulette_result()
 	elif _roulette_state == 3:
 		_roulette_timer += delta
-		if _roulette_timer >= 0.9:
-			_roulette_state = 0
-			_roulette_panel.visible = false
-			_roulette_panel.position = _roulette_base_pos
-			_sync_wave_intel_modal_visibility()
-			modal_closed.emit()
-			var is_jp: bool = _roulette_target_roll <= 2 or _roulette_target_roll >= 9
-			roulette_completed.emit(_roulette_target_roll, _roulette_target_law, is_jp)
+
+
+func _confirm_close_roulette() -> void:
+	if _roulette_panel == null:
+		return
+	_roulette_state = 0
+	_roulette_panel.visible = false
+	_roulette_panel.position = _roulette_base_pos
+	_sync_wave_intel_modal_visibility()
+	modal_closed.emit()
+	if EventBus != null:
+		EventBus.sfx_requested.emit(&"ui_click")
+	var is_jp: bool = _roulette_target_roll <= 2 or _roulette_target_roll >= 9
+	roulette_completed.emit(_roulette_target_roll, _roulette_target_law, is_jp)
 
 
 func _lock_roulette_result() -> void:
 	_roulette_state = 3
 	_roulette_timer = 0.0
-	_roulette_lever_progress = 1.0
+	_roulette_lever_progress = 0.0
+	_roulette_reel_pos = float(_roulette_target_roll)
 	_roulette_panel.position = _roulette_base_pos
-	if _roulette_lever_canvas != null:
-		_roulette_lever_canvas.queue_redraw()
 
 	var t: float = float(_roulette_target_roll - 1) / 9.0
 	var spd_m: float = 0.55 + 1.85 * pow(t, 1.25)
 	var atk_m: float = 0.65 + 1.95 * pow(1.0 - t, 1.25)
 	var hp_m: float = 1.45 - 0.65 * t
 	var is_jackpot: bool = _roulette_target_roll <= 2 or _roulette_target_roll >= 9
-	_roulette_roll_label.text = "[ %d ]" % _roulette_target_roll
-	_roulette_roll_label.add_theme_color_override("font_color", WORLD3_GOLD if is_jackpot else WORLD3_TEXT)
+	if EventBus != null:
+		EventBus.sfx_requested.emit(&"pickup_collect" if is_jackpot else &"ui_click")
+
 	_roulette_stats_label.text = "%.2fx SPD  |  %.2fx ATK  |  %.2fx HP" % [spd_m, atk_m, hp_m]
 	if _roulette_stage_index == 2:
-		_roulette_law_label.text = "ARENA LAW: %s" % _format_arena_law_name(_roulette_target_law)
+		_roulette_law_label.text = _format_arena_law_text(_roulette_target_law)
 	_roulette_jackpot_label.visible = is_jackpot
-	_roulette_prompt_label.text = "LOCKED."
+	if _roulette_prompt_label != null:
+		_roulette_prompt_label.text = "LOCKED  —  [Space / Enter / Click] to Continue"
+		_roulette_prompt_label.add_theme_color_override("font_color", WORLD3_GOLD if is_jackpot else WORLD3_TEXT)
+		_roulette_prompt_label.visible = true
+	if _roulette_reel_canvas != null:
+		_roulette_reel_canvas.queue_redraw()
+	if _roulette_lever_canvas != null:
+		_roulette_lever_canvas.queue_redraw()
+	_center_roulette_panel()
 
 
-func _format_arena_law_name(law_id: StringName) -> String:
+func _format_arena_law_text(law_id: StringName) -> String:
 	if law_id == &"gravity_well":
-		return "GRAVITY WELL"
+		return "LAW: GRAVITY WELL — Pulls all units toward center"
 	if law_id == &"hyper_lasso":
-		return "HYPER-LASSO"
+		return "LAW: HYPER-LASSO — 1.4x lasso throw, Drawing costs 2 Ink/px"
 	if law_id == &"glass_singularity":
-		return "GLASS SINGULARITY"
-	return "NONE"
+		return "LAW: GLASS SINGULARITY — All damage dealt & taken x1.5"
+	return "LAW: NONE"
+
+
+func _draw_roulette_reel() -> void:
+	if _roulette_reel_canvas == null:
+		return
+	var sz: Vector2 = _roulette_reel_canvas.size
+	var cy: float = sz.y * 0.5
+
+	# Recessed cylinder well + pixel bezel
+	_roulette_reel_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color("#020204"), true)
+	_roulette_reel_canvas.draw_rect(Rect2(Vector2(2.0, cy - 11.0), Vector2(sz.x - 4.0, 22.0)), Color("#12101C"), true)
+
+	var font: Font = _roulette_reel_canvas.get_theme_font("font")
+	if font == null:
+		font = ThemeDB.fallback_font
+	const FONT_SZ := 22
+	var ascent: float = font.get_ascent(FONT_SZ) if font != null else 16.0
+	var descent: float = font.get_descent(FONT_SZ) if font != null else 4.0
+	var baseline_shift: float = (ascent - descent) * 0.5
+
+	if font != null:
+		if _roulette_state == 1:
+			_roulette_reel_canvas.draw_string(font, Vector2(0.0, cy - 22.0 + baseline_shift), "10", HORIZONTAL_ALIGNMENT_CENTER, sz.x, FONT_SZ, Color(WORLD3_GOLD.r, WORLD3_GOLD.g, WORLD3_GOLD.b, 0.25))
+			_roulette_reel_canvas.draw_string(font, Vector2(0.0, cy + baseline_shift), "?", HORIZONTAL_ALIGNMENT_CENTER, sz.x, FONT_SZ, WORLD3_TEXT)
+			_roulette_reel_canvas.draw_string(font, Vector2(0.0, cy + 22.0 + baseline_shift), "1", HORIZONTAL_ALIGNMENT_CENTER, sz.x, FONT_SZ, Color(WORLD3_GOLD.r, WORLD3_GOLD.g, WORLD3_GOLD.b, 0.25))
+		else:
+			var base_idx: int = floori(_roulette_reel_pos)
+			var frac: float = _roulette_reel_pos - float(base_idx)
+			for k: int in range(-1, 3):
+				var idx: int = base_idx + k
+				var y_center: float = cy + (float(k) - frac) * 24.0
+				var num: int = ((idx - 1) % 10 + 10) % 10 + 1
+				var is_extreme: bool = (num <= 2 or num >= 9)
+				var base_col: Color = WORLD3_GOLD if is_extreme else WORLD3_TEXT
+				var dist_norm: float = clampf(absf(y_center - cy) / 26.0, 0.0, 1.0)
+				var alpha: float = lerpf(1.0, 0.28, dist_norm)
+				_roulette_reel_canvas.draw_string(
+					font,
+					Vector2(0.0, y_center + baseline_shift),
+					"%d" % num,
+					HORIZONTAL_ALIGNMENT_CENTER,
+					sz.x,
+					FONT_SZ,
+					Color(base_col.r, base_col.g, base_col.b, alpha)
+				)
+
+	# Top & bottom cylinder depth shade
+	_roulette_reel_canvas.draw_rect(Rect2(Vector2(2.0, 2.0), Vector2(sz.x - 4.0, 10.0)), Color(0.01, 0.01, 0.02, 0.65), true)
+	_roulette_reel_canvas.draw_rect(Rect2(Vector2(2.0, sz.y - 12.0), Vector2(sz.x - 4.0, 10.0)), Color(0.01, 0.01, 0.02, 0.65), true)
+
+	# Bezel borders & crisp side payline pointers
+	_roulette_reel_canvas.draw_rect(Rect2(Vector2(1.0, 1.0), sz - Vector2(2.0, 2.0)), Color("#1A1826"), false, 1.0)
+	_roulette_reel_canvas.draw_rect(Rect2(Vector2(0.5, 0.5), sz - Vector2(1.0, 1.0)), WORLD3_TEXT, false, 1.0)
+
+	var locked_jp: bool = (_roulette_state == 3 and (_roulette_target_roll <= 2 or _roulette_target_roll >= 9))
+	var ptr_col: Color = WORLD3_GOLD if locked_jp else WORLD3_TEXT
+	_roulette_reel_canvas.draw_colored_polygon(PackedVector2Array([
+		Vector2(4.0, cy - 4.0),
+		Vector2(10.0, cy),
+		Vector2(4.0, cy + 4.0),
+	]), ptr_col)
+	_roulette_reel_canvas.draw_colored_polygon(PackedVector2Array([
+		Vector2(sz.x - 4.0, cy - 4.0),
+		Vector2(sz.x - 10.0, cy),
+		Vector2(sz.x - 4.0, cy + 4.0),
+	]), ptr_col)
 
 
 func _draw_roulette_lever() -> void:
 	if _roulette_lever_canvas == null:
 		return
 	var sz: Vector2 = _roulette_lever_canvas.size
-	var cx: float = sz.x * 0.5
-	var track_rect: Rect2 = Rect2(Vector2(cx - 5.0, 12.0), Vector2(10.0, sz.y - 24.0))
-	_roulette_lever_canvas.draw_rect(track_rect, Color("#1A1922"), true)
-	_roulette_lever_canvas.draw_rect(track_rect, WORLD3_TEXT, false, 1.5)
+	var cy: float = sz.y * 0.5
 
-	var top_y: float = 18.0
-	var bot_y: float = sz.y - 18.0
-	var knob_y: float = lerpf(top_y, bot_y, _roulette_lever_progress)
-	var pivot: Vector2 = Vector2(cx, sz.y * 0.5)
-	_roulette_lever_canvas.draw_line(pivot, Vector2(cx, knob_y), WORLD3_TEXT, 3.0)
-	var knob_col: Color = WORLD3_GOLD if _roulette_lever_progress > 0.5 else WORLD3_CRIMSON
-	_roulette_lever_canvas.draw_circle(Vector2(cx, knob_y), 9.0, knob_col)
-	_roulette_lever_canvas.draw_arc(Vector2(cx, knob_y), 9.0, 0.0, TAU, 24, WORLD3_TEXT, 1.5, true)
+	# Bolted mount bracket flush against cabinet wall (x = 0)
+	var mount_rect := Rect2(Vector2(0.0, cy - 14.0), Vector2(9.0, 28.0))
+	_roulette_lever_canvas.draw_rect(mount_rect, Color("#14131C"), true)
+	_roulette_lever_canvas.draw_rect(mount_rect, WORLD3_TEXT, false, 1.0)
+	_roulette_lever_canvas.draw_rect(Rect2(Vector2(3.0, cy - 10.0), Vector2(2.0, 2.0)), Color(WORLD3_TEXT.r, WORLD3_TEXT.g, WORLD3_TEXT.b, 0.55), true)
+	_roulette_lever_canvas.draw_rect(Rect2(Vector2(3.0, cy + 8.0), Vector2(2.0, 2.0)), Color(WORLD3_TEXT.r, WORLD3_TEXT.g, WORLD3_TEXT.b, 0.55), true)
+
+	# Pixel lever elbow + shaft
+	var grip_y: float = lerpf(cy - 30.0, cy + 30.0, _roulette_lever_progress)
+	_roulette_lever_canvas.draw_line(Vector2(9.0, cy), Vector2(16.0, cy), WORLD3_TEXT, 3.0)
+	_roulette_lever_canvas.draw_line(Vector2(16.0, cy), Vector2(16.0, grip_y), WORLD3_TEXT, 3.0)
+	_roulette_lever_canvas.draw_line(Vector2(16.0, cy), Vector2(16.0, grip_y), Color("#050508"), 1.0)
+
+	# Pixel-beveled square handle grip (zero round cartoon knob)
+	var grip_col: Color = WORLD3_GOLD if (_roulette_lever_progress > 0.15 or _roulette_state == 2) else WORLD3_CRIMSON
+	var grip_rect := Rect2(Vector2(16.0 - 6.0, grip_y - 6.0), Vector2(12.0, 12.0))
+	_roulette_lever_canvas.draw_rect(grip_rect, grip_col, true)
+	_roulette_lever_canvas.draw_rect(grip_rect, WORLD3_TEXT, false, 1.0)
+	_roulette_lever_canvas.draw_rect(Rect2(grip_rect.position + Vector2(2.0, 2.0), Vector2(2.0, 2.0)), Color(1.0, 0.98, 0.94, 0.85), true)
 
 
 func show_end_screen(
@@ -1149,7 +1436,7 @@ func show_end_screen(
 		if RunState.current_stage_index >= 3 and RunState.current_world_index < 3:
 			if _is_world2_theme:
 				end_next_button.text = "D3scend Further (Win +1)"
-				end_subtitle_label.text = "W0RLD 2 SH@TTERED!"
+				end_subtitle_label.text = "World 2 Cleared — Ready for World 3"
 			else:
 				end_next_button.text = "Return to Menu (Win +1)"
 				end_subtitle_label.text = "World %d Cleared!" % RunState.current_world_index
@@ -1416,12 +1703,13 @@ func update_stat_preview(
 	missing_host_warning: bool = false,
 	active_buff_labels: PackedStringArray = PackedStringArray(),
 	near_miss_patterns: Array[PatternDef] = [],
-	mirror_draw_on: bool = false
+	mirror_draw_on: bool = false,
+	pixel_ink_cost: int = 1
 ) -> void:
 	stat_preview_panel.show_petak(
 		petak, stats, active_subpixel_buffs,
 		already_deployed, has_recalled_cells, missing_host_warning, active_buff_labels,
-		near_miss_patterns, mirror_draw_on
+		near_miss_patterns, mirror_draw_on, pixel_ink_cost
 	)
 
 

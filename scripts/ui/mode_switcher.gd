@@ -20,6 +20,8 @@ var _buttons_row: HBoxContainer
 var _hints_row: HBoxContainer
 var _buttons: Array[Button] = []
 var _hint_slots: Array[CenterContainer] = []
+var _hint_text_labels: Array[Label] = []
+var _dividers: Array[ColorRect] = []
 
 var _current_mode: int = 0
 var _has_initial_mode: bool = false
@@ -40,6 +42,7 @@ func set_world2_theme(enabled: bool) -> void:
 	if _highlight != null:
 		_highlight.add_theme_stylebox_override("panel", _make_highlight_style())
 	_update_button_colors()
+	_update_theme_accents()
 
 
 func set_world3_theme(enabled: bool) -> void:
@@ -52,6 +55,7 @@ func set_world3_theme(enabled: bool) -> void:
 	if _highlight != null:
 		_highlight.add_theme_stylebox_override("panel", _make_highlight_style())
 	_update_button_colors()
+	_update_theme_accents()
 
 
 func _ready() -> void:
@@ -70,6 +74,8 @@ func _build_ui() -> void:
 		child.queue_free()
 	_buttons.clear()
 	_hint_slots.clear()
+	_hint_text_labels.clear()
+	_dividers.clear()
 
 	_slider_panel = PanelContainer.new()
 	_slider_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,6 +118,7 @@ func _build_ui() -> void:
 			sep.color = Color(0.06, 0.06, 0.08, 0.25)
 			sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_buttons_row.add_child(sep)
+			_dividers.append(sep)
 
 		var btn := Button.new()
 		btn.text = MODE_NAMES[i]
@@ -181,6 +188,7 @@ func _build_ui() -> void:
 				lbl.add_theme_font_size_override("font_size", 8)
 				lbl.add_theme_color_override("font_color", HINT_TEXT_COLOR)
 				line.add_child(lbl)
+				_hint_text_labels.append(lbl)
 
 		_hint_slots.append(slot)
 
@@ -246,6 +254,26 @@ func _update_button_colors() -> void:
 		btn.add_theme_color_override("font_hover_color", hover_color)
 		btn.add_theme_color_override("font_hover_pressed_color", active_col)
 		btn.add_theme_color_override("font_pressed_color", active_col)
+
+
+func _update_theme_accents() -> void:
+	var is_dark: bool = _world2_theme or _world3_theme
+	var hint_col: Color = Color("#F4F1EA") if is_dark else HINT_TEXT_COLOR
+	var div_col: Color = Color(0.9569, 0.9451, 0.9176, 0.30) if is_dark else Color(0.06, 0.06, 0.08, 0.25)
+	for lbl: Label in _hint_text_labels:
+		if is_instance_valid(lbl):
+			lbl.add_theme_color_override("font_color", hint_col)
+			if is_dark:
+				lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.95))
+				lbl.add_theme_constant_override("shadow_offset_x", 1)
+				lbl.add_theme_constant_override("shadow_offset_y", 1)
+			else:
+				lbl.remove_theme_color_override("font_shadow_color")
+				lbl.remove_theme_constant_override("shadow_offset_x")
+				lbl.remove_theme_constant_override("shadow_offset_y")
+	for sep: ColorRect in _dividers:
+		if is_instance_valid(sep):
+			sep.color = div_col
 
 
 func _on_buttons_sorted() -> void:
@@ -338,7 +366,7 @@ func _make_highlight_style() -> StyleBoxFlat:
 	return style
 
 
-func _make_keycap(key_text: String) -> PanelContainer:
+static func make_keycap(key_text: String) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -368,3 +396,7 @@ func _make_keycap(key_text: String) -> PanelContainer:
 	label.add_theme_font_size_override("font_size", 8)
 	panel.add_child(label)
 	return panel
+
+
+func _make_keycap(key_text: String) -> PanelContainer:
+	return ModeSwitcher.make_keycap(key_text)

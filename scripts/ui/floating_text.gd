@@ -24,6 +24,7 @@ static func spawn(
 
 
 func _setup(text: String, color: Color, pattern_def: PatternDef = null) -> void:
+	var is_dark_world: bool = RunState != null and RunState.current_world_index >= 2
 	_container = HBoxContainer.new()
 	_container.alignment = BoxContainer.ALIGNMENT_CENTER
 	_container.add_theme_constant_override("separation", 4)
@@ -33,13 +34,18 @@ func _setup(text: String, color: Color, pattern_def: PatternDef = null) -> void:
 		var slot := PatternSpriteSlot.new()
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slot.setup(pattern_def, 12.0)
+		if is_dark_world:
+			slot.set_silhouette_color(Color("#F4F1EA"))
 		_container.add_child(slot)
+
+	var text_col := Color("#F4F1EA") if (is_dark_world and color.get_luminance() < 0.25) else color
+	var outline_col := Color(0.03, 0.03, 0.05, 0.95) if is_dark_world else Color(1.0, 1.0, 1.0, 0.95)
 
 	_label = Label.new()
 	_label.text = text
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.add_theme_color_override("font_color", color)
-	_label.add_theme_color_override("font_outline_color", Color(1.0, 1.0, 1.0, 0.95))
+	_label.add_theme_color_override("font_color", text_col)
+	_label.add_theme_color_override("font_outline_color", outline_col)
 	_label.add_theme_constant_override("outline_size", 3)
 	_label.add_theme_font_size_override("font_size", 11)
 	_container.add_child(_label)

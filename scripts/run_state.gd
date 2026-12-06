@@ -28,4 +28,5 @@ func reset_full_cycle() -> void:
 	reset_run()
 	current_world_index = 1
 	win_count = 0
+	intro_seen = false
 	dev_starting_ink_override = 0

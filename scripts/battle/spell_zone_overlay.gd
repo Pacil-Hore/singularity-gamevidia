@@ -99,17 +99,20 @@ func set_feedback(
 func _update_status_label() -> void:
 	if _status_label == null or not is_active or _reference_layer == null:
 		return
+	var is_dark_world: bool = RunState != null and RunState.current_world_index >= 2
+	var outline_col := Color(0.03, 0.03, 0.05, 0.95) if is_dark_world else Color(1.0, 1.0, 1.0, 0.95)
+	_status_label.add_theme_color_override("font_outline_color", outline_col)
 	match state:
 		ZoneState.VALID:
 			var sname := recognized_spell.display_name if recognized_spell != null else "Rune"
 			_status_label.text = "READY: %s [Enter] to Cast!" % sname
-			_status_label.add_theme_color_override("font_color", Color(0.08, 0.5, 0.18, 1.0))
+			_status_label.add_theme_color_override("font_color", Color("#7AE582") if is_dark_world else Color(0.08, 0.5, 0.18, 1.0))
 		ZoneState.OVERLAP:
 			_status_label.text = "Pattern Overlap"
-			_status_label.add_theme_color_override("font_color", Color(0.85, 0.14, 0.14, 1.0))
+			_status_label.add_theme_color_override("font_color", Color("#FF4D6D") if is_dark_world else Color(0.85, 0.14, 0.14, 1.0))
 		_:
-			_status_label.text = "Draw Rune (WASD / Click)  |  [Enter] Cast  |  [P / RMB] Close"
-			_status_label.add_theme_color_override("font_color", Color(0.16, 0.3, 0.65, 1.0))
+			_status_label.text = "Hold Space + WASD or Click to Draw  |  [Enter] Cast  |  [P / RMB] Close"
+			_status_label.add_theme_color_override("font_color", Color("#F4F1EA") if is_dark_world else Color(0.16, 0.3, 0.65, 1.0))
 
 	_status_label.visible = true
 	_status_label.reset_size()

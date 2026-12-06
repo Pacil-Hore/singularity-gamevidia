@@ -11,8 +11,8 @@ extends Resource
 	"Damage Reduction:4",
 	"Enemy Slow:5",
 	"Ink Bonus:6",
-	"Petak Row:7",
-	"Petak Col:8",
+	"Plot Row:7",
+	"Plot Col:8",
 	"Hitbox Shrink:9"
 ) var stat_target: int = 0
 @export var value: float = 0.0

@@ -66,6 +66,7 @@ func _ready() -> void:
 	_connect_events()
 	EventBus.sfx_requested.connect(play_sfx)
 	EventBus.sfx_requested_unthrottled.connect(play_sfx_unthrottled)
+	SettingsStore.load_and_apply(_balance.music_bus_volume_db, _balance.sfx_bus_volume_db)
 
 
 func _setup_battle_slowdown_filter() -> void:

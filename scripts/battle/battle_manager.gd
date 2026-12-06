@@ -224,6 +224,12 @@ func _build_spawn_queue(wave: WaveDef) -> void:
 	)
 
 
+func get_colossus_def_for_intel(world_index: int) -> EnemyDef:
+	if world_index != 3 or not _should_spawn_colossus():
+		return null
+	return _get_colossus_def()
+
+
 func _should_spawn_colossus() -> bool:
 	if RunState == null or _get_effective_world_index() != 3:
 		return false
@@ -313,6 +319,10 @@ func _get_enemy_hp_multiplier() -> float:
 
 
 func _compute_scaled_entry_counts(entries: Array[WaveSpawnEntry], multiplier: float) -> Array[int]:
+	return BattleManager.compute_scaled_entry_counts(entries, multiplier)
+
+
+static func compute_scaled_entry_counts(entries: Array[WaveSpawnEntry], multiplier: float) -> Array[int]:
 	var counts: Array[int] = []
 	var valid_indices: Array[int] = []
 	var base_total: int = 0

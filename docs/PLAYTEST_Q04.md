@@ -45,7 +45,7 @@ Mainkan dari Title Screen: tekan Tutorial dan ikuti langkahnya sampai selesai, l
 | --- | --- |
 | W A S D | Gerak |
 | 1 / 2 / 3 (atau klik slider mode di kiri atas) | Mode jalan / gambar / hapus |
-| Jalan di mode gambar/hapus | Mengisi/menghapus piksel petak yang dilewati (pakai ink) |
+| Jalan di mode gambar/hapus | Mengisi/menghapus piksel plot yang dilewati (pakai ink) |
 | Tahan Spasi sambil jalan | Menggambar sementara dari mode jalan |
 | Tahan Shift sambil jalan | Menghapus sementara dari mode jalan |
 | M | Gambar cermin (mirror) nyala/mati |

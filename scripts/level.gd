@@ -1690,6 +1690,9 @@ func _refresh_stat_preview() -> void:
 	var role_id := active_petak.role_def.id if active_petak.role_def != null else &""
 	var mods := buff_manager.get_modifiers_for_army(role_id, found) if buff_manager != null else {}
 	var stats := StatCalculator.compute_stats(cells, active_petak.role_def, null, mods)
+	if get_effective_world_index() >= 2 and int(stats.get("pixel_count", 0)) > 0:
+		stats["max_hp"] = roundi(maxf(1.0, float(stats.get("max_hp", 0)) * ArmyEntity.WORLD2_OVERCHARGE_MULT))
+		stats["atk"] = roundi(maxf(1.0, float(stats.get("atk", 0)) * ArmyEntity.WORLD2_OVERCHARGE_MULT))
 	var needs_host := active_petak.role_def != null and active_petak.role_def.requires_tethered_host and (army_manager == null or not army_manager.has_host_army_for_guardian())
 	var near_miss_defs: Array[PatternDef] = []
 	if pattern_detector != null and DataRegistry != null:
@@ -1706,7 +1709,8 @@ func _refresh_stat_preview() -> void:
 		needs_host,
 		mods.get("active_labels", PackedStringArray()),
 		near_miss_defs,
-		mirror_draw_enabled
+		mirror_draw_enabled,
+		1 + _world3_extra_pixel_cost
 	)
 	_refresh_near_miss_overlay()
 
@@ -1801,6 +1805,8 @@ func _get_world_music_path(phase: BattleManager.Phase) -> String:
 	if phase == BattleManager.Phase.DEFEAT:
 		return GAME_OVER_MUSIC_PATH
 	if phase == BattleManager.Phase.VICTORY:
+		if stage != null and not stage.is_tutorial and get_effective_world_index(stage) == 3:
+			return WORLD3_BATTLE_MUSIC_PATH
 		return VICTORY_MUSIC_PATH
 	if stage == null:
 		return ""
@@ -2014,7 +2020,14 @@ func _sync_wave_hud() -> void:
 		stage_index,
 		STAGES_PER_WORLD
 	)
-	hud.update_wave_intel(battle_manager.get_current_wave_def(), wave_num, battle_manager.get_total_waves(), can_start)
+	hud.update_wave_intel(
+		battle_manager.get_current_wave_def(),
+		wave_num,
+		battle_manager.get_total_waves(),
+		can_start,
+		world_index,
+		battle_manager.get_colossus_def_for_intel(world_index)
+	)
 
 
 func _on_next_stage_pressed() -> void:
@@ -2024,6 +2037,7 @@ func _on_next_stage_pressed() -> void:
 				RunState.current_world_index += 1
 				RunState.current_stage_index = 1
 				RunState.run_ink = 0
+				RunState.intro_seen = false
 			else:
 				RunState.reset_full_cycle()
 			await SceneTransition.change_scene_to_file(title_screen_scene)
@@ -2176,7 +2190,7 @@ func _maybe_show_advisor_prompt(stage: StageDef) -> void:
 			2:
 				prompt = {
 					"speaker": "ERR_02 // ARCHITECT",
-					"text": "You survived Stage 1? Ann0ying. My units march sh0ulder to sh0ulder now. Your cute tr1angles won’t cut through unless you sl@m them into the w@lls.",
+					"text": "You survived Stage 1? Ann0ying. My units march sh0ulder to sh0ulder now. Your little shapes won't cut through unless you sl@m them straight into my l1ne.",
 				}
 			3:
 				prompt = {

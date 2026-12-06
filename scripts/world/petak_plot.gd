@@ -467,7 +467,7 @@ func _draw() -> void:
 
 			var prompt_font: Font = ThemeDB.fallback_font
 			if prompt_font != null:
-				var prompt_text: String = "HOLD ERASE TO PURGE"
+				var prompt_text: String = "STAND INSIDE + HOLD [SHIFT] TO PURGE"
 				var font_sz: int = 9
 				var text_sz: Vector2 = prompt_font.get_string_size(prompt_text, HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_sz)
 				var pill_rect: Rect2 = Rect2(

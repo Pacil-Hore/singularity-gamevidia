@@ -171,7 +171,7 @@ func _ready() -> void:
 
 		_edit_army_button = Button.new()
 		_edit_army_button.focus_mode = Control.FOCUS_NONE
-		_edit_army_button.text = "Edit in Petak"
+		_edit_army_button.text = "Edit in Plot"
 		_edit_army_button.add_theme_font_size_override("font_size", 11)
 		_edit_army_button.pressed.connect(func() -> void:
 			if is_instance_valid(_inspected_army):
@@ -199,7 +199,8 @@ func show_petak(
 	missing_host_warning: bool = false,
 	active_buff_labels: PackedStringArray = PackedStringArray(),
 	near_miss_patterns: Array[PatternDef] = [],
-	mirror_draw_on: bool = false
+	mirror_draw_on: bool = false,
+	pixel_ink_cost: int = 1
 ) -> void:
 	_inspected_army = null
 	if _army_actions_box != null:
@@ -247,8 +248,10 @@ func show_petak(
 	if px > 0 and petak.recalled_current_hp >= 0.0:
 		var projected := ceili(petak.compute_redeploy_hp(px, float(hp), float(stats.get("hp_per_pixel", 10.0))))
 		hp_str = "%d/%d" % [projected, hp]
+	var ability := petak.role_def.special_ability_id if petak.role_def != null else &"edge_atk"
+	var atk_str := str(atk) if (ability == &"edge_atk" or ability == &"") else "-"
 	var arm_str := "  ARM: %d%%" % roundi(dr * 100.0) if dr > 0.005 else ""
-	stats_label.text = "PX: %d   HP: %s\nATK: %d  SPD: %d%s" % [px, hp_str, atk, spd, arm_str]
+	stats_label.text = "PX: %d   HP: %s\nATK: %s  SPD: %d%s" % [px, hp_str, atk_str, spd, arm_str]
 
 	var rid := petak.role_def.id if petak.role_def != null else &""
 	_apply_subpixel_buffs(active_subpixel_buffs, rid)
@@ -266,7 +269,7 @@ func show_petak(
 		deploy_button.visible = true
 	else:
 		deploy_hint_label.visible = true
-		deploy_hint_label.text = "Draw inside plot (1px = 1 Ink)"
+		deploy_hint_label.text = "Draw inside plot (1px = %d Ink)" % maxi(1, pixel_ink_cost)
 		deploy_button.visible = false
 	call_deferred("_fit_to_content")
 
@@ -375,6 +378,8 @@ func _apply_subpixel_buffs(subpixel_buffs: Array, role_id: StringName = &"") -> 
 			var slot: PatternSpriteSlot = PatternSpriteSlot.new()
 			slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			slot.setup(pdef, 12.0)
+			if _world2_theme or _world3_theme:
+				slot.set_silhouette_color(Color("#F4F1EA"))
 			row.add_child(slot)
 
 		var lbl: Label = Label.new()
@@ -405,6 +410,8 @@ func _apply_near_miss_patterns(patterns: Array[PatternDef]) -> void:
 		var slot := PatternSpriteSlot.new()
 		slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		slot.setup(pdef, 12.0)
+		if _world2_theme or _world3_theme:
+			slot.set_silhouette_color(Color("#F4F1EA"))
 		_near_miss_row.add_child(slot)
 	_near_miss_row.visible = _near_miss_row.get_child_count() > 1
 
