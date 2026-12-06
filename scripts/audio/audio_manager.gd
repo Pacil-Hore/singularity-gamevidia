@@ -16,6 +16,10 @@ const ERASE_TICK := &"erase_tick"
 const MIX_RATE := 22050
 
 var _streams: Dictionary = {}  # StringName -> AudioStream
+var _stream_lists: Dictionary = {}  # StringName -> Array[AudioStream]
+var _stream_indices: Dictionary = {}  # StringName -> int
+var _follow_ups: Dictionary = {}  # StringName -> Dictionary
+var _pitch_jitters: Dictionary = {}  # StringName -> float
 var _volume_db: Dictionary = {}  # StringName -> float
 var _last_play_msec: Dictionary = {}  # StringName -> int
 var _min_interval_msec: Dictionary = {}  # StringName -> int (per-sound override)
@@ -34,22 +38,48 @@ func _ready() -> void:
 		p.bus = SFX_BUS
 		add_child(p)
 		_voices.append(p)
-	register_sfx(DRAW_TICK, _make_tick(_balance.draw_tick_hz), _balance.tick_volume_db)
-	register_sfx(ERASE_TICK, _make_tick(_balance.erase_tick_hz), _balance.tick_volume_db)
 	EventBus.pixel_drawn.connect(func(_cell: Vector2i) -> void: play_sfx(DRAW_TICK))
 	EventBus.pixel_erased.connect(func(_cell: Vector2i) -> void: play_sfx(ERASE_TICK))
 	var placeholders: PackedStringArray = []
 	for def: SfxDef in DataRegistry.sfx.values():
-		register_sfx(def.id, _synthesize(def), def.volume_db)
+		_register_def(def)
 		if def.min_interval_sec > 0.0:
 			_min_interval_msec[def.id] = int(def.min_interval_sec * 1000.0)
 		if def.placeholder:
 			placeholders.append(String(def.id))
+	if not has_sfx(DRAW_TICK):
+		register_sfx(DRAW_TICK, _make_tick(_balance.draw_tick_hz), _balance.tick_volume_db)
+	if not has_sfx(ERASE_TICK):
+		register_sfx(ERASE_TICK, _make_tick(_balance.erase_tick_hz), _balance.tick_volume_db)
 	if OS.is_debug_build() and not placeholders.is_empty():
 		placeholders.sort()
 		print("[Audio] placeholder SFX: ", ", ".join(placeholders))
 	_connect_events()
 	EventBus.sfx_requested.connect(play_sfx)
+
+
+func _register_def(def: SfxDef) -> void:
+	var valid_list: Array[AudioStream] = []
+	for s: AudioStream in def.streams:
+		if s != null:
+			valid_list.append(s)
+	if not valid_list.is_empty():
+		_stream_lists[def.id] = valid_list
+		_stream_indices[def.id] = 0
+		register_sfx(def.id, valid_list[0], def.volume_db)
+	elif def.stream != null:
+		register_sfx(def.id, def.stream, def.volume_db)
+	else:
+		register_sfx(def.id, _synthesize(def), def.volume_db)
+
+	if def.follow_up_stream != null:
+		_follow_ups[def.id] = {
+			"stream": def.follow_up_stream,
+			"delay": maxf(0.0, def.follow_up_delay_sec),
+			"volume_db": def.follow_up_volume_db,
+		}
+	if def.pitch_jitter >= 0.0:
+		_pitch_jitters[def.id] = def.pitch_jitter
 
 
 ## Gameplay signals -> SfxDef ids (sounds without a signal use sfx_requested).
@@ -67,7 +97,7 @@ func register_sfx(event_id: StringName, stream: AudioStream, volume_db: float = 
 
 
 func has_sfx(event_id: StringName) -> bool:
-	return _streams.has(event_id)
+	return _streams.has(event_id) or _stream_lists.has(event_id)
 
 
 ## Plays a registered sfx on the next free voice. Unknown ids are ignored so
@@ -75,19 +105,49 @@ func has_sfx(event_id: StringName) -> bool:
 ## of the same id inside sfx_min_interval_sec are dropped so drag-painting
 ## stays a crisp tick instead of a buzz.
 func play_sfx(event_id: StringName) -> void:
-	var stream: AudioStream = _streams.get(event_id)
-	if stream == null:
+	if not has_sfx(event_id):
 		return
 	var now := Time.get_ticks_msec()
 	var min_gap := int(_min_interval_msec.get(event_id, int(_balance.sfx_min_interval_sec * 1000.0)))
 	if now - int(_last_play_msec.get(event_id, -min_gap)) < min_gap:
 		return
+	var stream: AudioStream = null
+	if _stream_lists.has(event_id):
+		var list: Array = _stream_lists[event_id]
+		if not list.is_empty():
+			var idx: int = int(_stream_indices.get(event_id, 0)) % list.size()
+			stream = list[idx] as AudioStream
+			_stream_indices[event_id] = (idx + 1) % list.size()
+	else:
+		stream = _streams.get(event_id) as AudioStream
+	if stream == null:
+		return
 	_last_play_msec[event_id] = now
+
+	var jitter := float(_pitch_jitters.get(event_id, _balance.sfx_pitch_jitter))
+	var vol_db := float(_volume_db.get(event_id, 0.0))
+	_play_stream_direct(stream, vol_db, jitter)
+
+	if _follow_ups.has(event_id):
+		var fu: Dictionary = _follow_ups[event_id]
+		var fu_stream := fu.get("stream") as AudioStream
+		var fu_delay := float(fu.get("delay", 0.0))
+		var fu_vol := float(fu.get("volume_db", vol_db))
+		if fu_stream != null:
+			if fu_delay <= 0.005 or get_tree() == null:
+				_play_stream_direct(fu_stream, fu_vol, jitter)
+			else:
+				get_tree().create_timer(fu_delay).timeout.connect(func() -> void:
+					if is_instance_valid(self):
+						_play_stream_direct(fu_stream, fu_vol, jitter)
+				)
+
+
+func _play_stream_direct(stream: AudioStream, volume_db: float, jitter: float) -> void:
 	var player := _pick_voice()
 	player.stream = stream
-	var jitter := _balance.sfx_pitch_jitter
-	player.pitch_scale = 1.0 + randf_range(-jitter, jitter)
-	player.volume_db = float(_volume_db.get(event_id, 0.0))
+	player.pitch_scale = 1.0 + randf_range(-jitter, jitter) if jitter > 0.0 else 1.0
+	player.volume_db = volume_db
 	player.play()
 
 
@@ -97,10 +157,16 @@ func _pick_voice() -> AudioStreamPlayer:
 		if not _voices[idx].playing:
 			_next_voice = (idx + 1) % _voices.size()
 			return _voices[idx]
-	# All busy: steal the oldest (round-robin).
-	var stolen := _voices[_next_voice]
-	_next_voice = (_next_voice + 1) % _voices.size()
-	return stolen
+	# All busy (including silent tails): steal the voice furthest into playback.
+	var best_idx := _next_voice
+	var best_pos := -1.0
+	for i in _voices.size():
+		var pos := _voices[i].get_playback_position()
+		if pos > best_pos:
+			best_pos = pos
+			best_idx = i
+	_next_voice = (best_idx + 1) % _voices.size()
+	return _voices[best_idx]
 
 
 func _ensure_bus(bus_name: StringName, volume_db: float) -> void:

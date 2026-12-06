@@ -1,14 +1,20 @@
 class_name SfxDef
 extends Resource
-## Data definition for one code-synthesized sound effect (S-02).
-## AudioManager renders it to an AudioStreamWAV at startup; no audio files.
-## A sound is a sequence of short notes, each with a pitch sweep, an
-## exponential decay and an optional noise burst on its attack.
+## Data definition for one sound effect (S-02).
+## Uses `streams` (round-robin) or `stream` when assigned; otherwise
+## AudioManager falls back to synthesizing the procedural waveform fields.
 
 enum Waveform { SINE, TRIANGLE, SQUARE, NOISE }
 
 ## Event id played through AudioManager.play_sfx / EventBus.sfx_requested.
 @export var id: StringName = &""
+@export var stream: AudioStream
+@export var streams: Array[AudioStream] = []
+@export var follow_up_stream: AudioStream
+@export_range(0.0, 2.0, 0.01) var follow_up_delay_sec: float = 0.0
+@export_range(-40.0, 6.0, 0.5) var follow_up_volume_db: float = -8.0
+@export_range(-1.0, 0.5, 0.01) var pitch_jitter: float = -1.0
+
 @export var waveform: Waveform = Waveform.SINE
 ## Start pitch of each note, played in order.
 @export var notes_hz: PackedFloat32Array = PackedFloat32Array([880.0])

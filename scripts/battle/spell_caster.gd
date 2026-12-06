@@ -37,13 +37,17 @@ func _process(delta: float) -> void:
 	if _cooldowns.is_empty():
 		return
 	var changed := false
+	var cd_done := false
 	for sid: StringName in _cooldowns.keys():
 		var rem: float = float(_cooldowns[sid]) - delta
 		if rem <= 0.0:
 			_cooldowns.erase(sid)
+			cd_done = true
 		else:
 			_cooldowns[sid] = rem
 		changed = true
+	if cd_done and EventBus != null:
+		EventBus.sfx_requested.emit(&"rune_ready")
 	if changed:
 		cooldowns_updated.emit(_cooldowns)
 
@@ -81,6 +85,8 @@ func try_cast_spell_from_zone(
 
 	var cd_rem := float(_cooldowns.get(spell.id, 0.0))
 	if cd_rem > 0.0:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(_spawn_parent, center_world + Vector2(0.0, -24.0), "%s CD: %.1fs" % [spell.display_name, cd_rem], Color(0.55, 0.25, 0.1, 1.0))
 		return false
 
@@ -93,8 +99,22 @@ func try_cast_spell_from_zone(
 
 	_execute_spell(spell, center_world)
 	spell_cast.emit(spell, center_world)
-	EventBus.sfx_requested.emit(&"spell_cast")
+	if EventBus != null:
+		EventBus.sfx_requested.emit(_sfx_for_spell(spell))
 	return true
+
+
+func _sfx_for_spell(spell: SpellDef) -> StringName:
+	match spell.effect_type:
+		SpellDef.EffectType.HEAL_ALLIES_AND_PLAYER:
+			return &"spell_heal"
+		SpellDef.EffectType.SPEED_BOOST:
+			return &"spell_haste"
+		SpellDef.EffectType.BARRICADE:
+			return &"spell_wall"
+		SpellDef.EffectType.SHOCKWAVE_BLAST:
+			return &"spell_blast"
+	return &"spell_cast"
 
 
 func _execute_spell(spell: SpellDef, world_pos: Vector2) -> void:

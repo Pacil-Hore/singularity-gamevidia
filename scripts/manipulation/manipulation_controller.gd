@@ -112,11 +112,15 @@ func toggle_lasso() -> void:
 		return
 
 	if _lasso_cooldown_remaining > 0.0:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "Lasso CD: %.1fs" % _lasso_cooldown_remaining, Color(0.45, 0.45, 0.5, 1.0))
 		return
 
 	var target: ArmyEntity = _army_manager.find_nearest_army(_player.global_position, grab_range)
 	if target == null or not target.is_deployed:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		if _try_report_colossus_heavy_mass():
 			return
 		FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "No army in Lasso range", Color(0.45, 0.45, 0.5, 1.0))
@@ -163,6 +167,8 @@ func toggle_tether() -> void:
 			FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "Tether cancelled", Color(0.45, 0.45, 0.5, 1.0))
 			pending_tether_army = null
 		else:
+			if EventBus != null:
+				EventBus.sfx_requested.emit(&"error_denied")
 			FloatingText.spawn(get_parent(), _player.global_position + Vector2(0.0, -24.0), "No army in Tether range", Color(0.45, 0.45, 0.5, 1.0))
 		return
 
@@ -184,6 +190,8 @@ func toggle_tether() -> void:
 	var army_b := target
 	pending_tether_army = null
 	if army_a.is_guardian_role() and army_b.is_guardian_role():
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(get_parent(), army_b.global_position + Vector2(0.0, -26.0), "Cannot tether two Guardians", Color(0.7, 0.15, 0.15, 1.0))
 		return
 	army_a.clear_tether()

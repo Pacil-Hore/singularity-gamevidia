@@ -298,7 +298,7 @@ func _update_start_wave_hold(delta: float) -> void:
 	_start_wave_waiting_for_release = true
 	hud.reset_wave_start_hold()
 	if EventBus != null:
-		EventBus.sfx_requested.emit(&"deploy")
+		EventBus.sfx_requested.emit(&"wave_start")
 	if get_effective_world_index() == 3:
 		_open_world3_roulette()
 	else:
@@ -522,6 +522,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif battle_manager == null or battle_manager.current_phase == BattleManager.Phase.BATTLE:
 			_activate_spell_zone()
 		else:
+			if EventBus != null:
+				EventBus.sfx_requested.emit(&"error_denied")
 			FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Runes only in Battle!", Color(0.55, 0.25, 0.1, 1.0))
 		get_viewport().set_input_as_handled()
 		return
@@ -940,6 +942,8 @@ func _apply_single_cell_mode(cell: Vector2i, mode_override: Mode, petak: PetakPl
 				var base_pixel_cost: int = ink_manager.get_pixel_cost() if ink_manager != null else 1
 				var pixel_cost: int = base_pixel_cost + _world3_extra_pixel_cost
 				if ink_manager != null and not ink_manager.spend(pixel_cost):
+					if EventBus != null:
+						EventBus.sfx_requested.emit(&"error_denied")
 					FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
 					return false
 				draw_layer.set_cell(cell, draw_source_id, draw_atlas_coords)
@@ -1690,15 +1694,23 @@ func _try_deploy_active_petak() -> void:
 	if active_petak == null or army_manager == null:
 		return
 	if active_petak.is_jammed:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "PLOT JAMMED BY COLOSSUS!", WORLD3_PURPLE)
 		return
 	if army_manager.has_deployed_army(active_petak.petak_id):
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Already deployed!", Color(0.55, 0.25, 0.1, 1.0))
 		return
 	if active_petak.get_drawn_local_cells().is_empty():
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Draw >= 1 pixel first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 	if active_petak.role_def != null and active_petak.role_def.requires_tethered_host and not army_manager.has_host_army_for_guardian():
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Needs an untethered host army!", Color(0.75, 0.15, 0.15, 1.0))
 		return
 
@@ -1999,6 +2011,8 @@ func _on_repair_scars_requested() -> void:
 		player.refresh_tile_visual()
 		FloatingText.spawn(self, active_petak.get_world_center() + Vector2(0.0, -24.0), "Repaired %d px!" % repaired, Color(0.1, 0.45, 0.18, 1.0))
 	elif ink_manager != null and not ink_manager.can_afford(pixel_cost):
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Out of Ink!", Color(0.7, 0.15, 0.15, 1.0))
 	_refresh_stat_preview()
 
@@ -2235,9 +2249,13 @@ func _try_cast_from_spell_zone() -> void:
 	if spell_zone == null or not spell_zone.is_active:
 		return
 	if spell_zone.state == SpellZoneOverlay.ZoneState.OVERLAP:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Pattern Overlap!", Color(0.85, 0.14, 0.14, 1.0))
 		return
 	if spell_zone.state != SpellZoneOverlay.ZoneState.VALID or spell_zone.recognized_spell == null or spell_caster == null:
+		if EventBus != null:
+			EventBus.sfx_requested.emit(&"error_denied")
 		FloatingText.spawn(self, player.global_position + Vector2(0.0, -24.0), "Draw a rune shape first", Color(0.55, 0.25, 0.1, 1.0))
 		return
 

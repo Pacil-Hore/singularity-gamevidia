@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://unmrbugpw81w"
+path="res://.godot/imported/FGHTImpt_MELEE-Kick Critical_HY_PC-002.wav-781e07e843b5890f39a6e4966dbf421e.sample"
+
+[deps]
+
+source_file="res://assets/sfx/FGHTImpt_MELEE-Kick Critical_HY_PC-002.wav"
+dest_files=["res://.godot/imported/FGHTImpt_MELEE-Kick Critical_HY_PC-002.wav-781e07e843b5890f39a6e4966dbf421e.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2
