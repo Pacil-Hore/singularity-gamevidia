@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://bbjgca8ytq502"
+path="res://.godot/imported/DSGNMisc_HIT-Synth Hit_HY_PC-001.wav-8489802e39d9c4c3f789e36773e8682d.sample"
+
+[deps]
+
+source_file="res://assets/sfx/DSGNMisc_HIT-Synth Hit_HY_PC-001.wav"
+dest_files=["res://.godot/imported/DSGNMisc_HIT-Synth Hit_HY_PC-001.wav-8489802e39d9c4c3f789e36773e8682d.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

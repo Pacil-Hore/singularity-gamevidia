@@ -171,7 +171,10 @@ func _register_def(def: SfxDef) -> void:
 
 ## Gameplay signals -> SfxDef ids (sounds without a signal use sfx_requested).
 func _connect_events() -> void:
+	EventBus.wave_started.connect(func(_wave_index: int) -> void: play_sfx(&"wave_start"))
+	EventBus.wave_cleared.connect(func(_wave_index: int) -> void: play_sfx(&"wave_cleared"))
 	EventBus.army_deployed.connect(func(_id: StringName) -> void: play_sfx(&"deploy"))
+	EventBus.army_recalled.connect(func(_id: StringName) -> void: play_sfx(&"army_recall"))
 	EventBus.army_recycled.connect(func(_id: StringName, _refund: int) -> void: play_sfx(&"army_recycle"))
 	EventBus.army_lassoed.connect(func(_id: StringName) -> void: play_sfx(&"lasso"))
 	EventBus.army_released.connect(func(_id: StringName) -> void: play_sfx(&"lasso_release"))

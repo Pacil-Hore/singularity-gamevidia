@@ -2297,6 +2297,7 @@ func _activate_spell_zone() -> void:
 	_spell_ink_spent = 0
 	_mouse_rune_painting = -1
 	spell_zone.activate(player.grid_cell, draw_layer)
+	EventBus.sfx_requested.emit(&"rune_grid_open")
 	_sync_battle_slowdown()
 	_sync_rune_bar_highlight()
 
@@ -2310,6 +2311,7 @@ func _cancel_spell_zone(show_msg: bool = false) -> void:
 		ink_manager.add(refunded)
 	if spell_zone != null and spell_zone.is_active:
 		spell_zone.deactivate()
+		EventBus.sfx_requested.emit(&"rune_grid_close")
 		_sync_battle_slowdown()
 		_sync_rune_bar_highlight()
 		if show_msg and player != null:
@@ -2392,6 +2394,7 @@ func _try_cast_from_spell_zone() -> void:
 		_mouse_rune_painting = -1
 		_spell_ink_spent = 0
 		spell_zone.deactivate()
+		EventBus.sfx_requested.emit(&"rune_grid_close")
 		_sync_battle_slowdown()
 		_sync_rune_bar_highlight()
 
